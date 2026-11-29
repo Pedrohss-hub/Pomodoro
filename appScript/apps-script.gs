@@ -14,7 +14,7 @@ const TOKEN = 'COLOQUE-AQUI-UM-TOKEN-LONGO-E-ALEATORIO';
 const ESCRITA_LIBERADA = true; // false = o script só consegue LER
 const ABAS_PERMITIDAS = [];    // [] = todas as abas; ou ['Banco', 'Config'] para limitar
 
-const VERSAO = 'v-generico-2';
+const VERSAO = 'v-generico-3';
 
 // ===================== Utilidades =====================
 
@@ -255,6 +255,44 @@ function anexar(p) {
   }
 }
 
+// garantirAba: { aba, cabecalho?: ['Data', 'Valor', ...], formatos?: ['dd/mm/yyyy', '', '@', ...] }
+//   Cria a aba SÓ se ela ainda não existir. Se já existir, NÃO mexe em nada (devolve criada:false).
+//   Quando cria: escreve o cabeçalho na linha 1 (em negrito, linha congelada) e aplica o formato de cada coluna (formatos[i], '' = padrão).
+//   Nunca apaga nem sobrescreve nada. Cabeçalho que começa com = + - ou @ é recusado (viraria fórmula).
+//   criarAba: { aba } é o mesmo pedido sem cabeçalho (o Armazém do site usa).
+function garantirAba(p) {
+  const nome = String(p.aba || '').trim();
+  if (!nome) throw new Error('informe a aba ("aba")');
+  if (nome.length > 100) throw new Error('nome de aba grande demais (máximo 100)');
+  if (ABAS_PERMITIDAS.length && ABAS_PERMITIDAS.indexOf(nome) < 0) throw new Error('aba "' + nome + '" não permitida neste script');
+  if (!ESCRITA_LIBERADA) throw new Error('escrita desligada neste script (ESCRITA_LIBERADA = false)');
+  const cab = (Array.isArray(p.cabecalho) ? p.cabecalho : []).map(c => String(c == null ? '' : c).trim());
+  if (cab.length > 50) throw new Error('cabeçalho grande demais (máximo 50 colunas)');
+  cab.forEach(c => {
+    if (c.length > 100) throw new Error('nome de coluna grande demais: ' + c.slice(0, 20) + '…');
+    if (/^[=+\-@]/.test(c)) throw new Error('nome de coluna não pode começar com = + - ou @: ' + c);
+  });
+  const formatos = Array.isArray(p.formatos) ? p.formatos.map(f => String(f == null ? '' : f)) : [];
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (ss.getSheetByName(nome)) return { ok: true, aba: nome, criada: false };
+  const lock = LockService.getScriptLock();   // duas chamadas juntas não criam a mesma aba duas vezes
+  lock.waitLock(20000);
+  try {
+    if (ss.getSheetByName(nome)) return { ok: true, aba: nome, criada: false };
+    const aba = ss.insertSheet(nome);
+    if (cab.length) {
+      aba.getRange(1, 1, 1, cab.length).setValues([cab]).setFontWeight('bold');
+      aba.setFrozenRows(1);
+      formatos.slice(0, cab.length).forEach((f, i) => { if (f) aba.getRange(2, i + 1, Math.max(aba.getMaxRows() - 1, 1), 1).setNumberFormat(f); });
+    }
+    aviso('Aba criada: ' + nome, 'OK');
+    return { ok: true, aba: nome, criada: true, colunas: cab.length };
+  } finally {
+    lock.releaseLock();
+  }
+}
+function criarAba(p) { return garantirAba({ aba: p.aba }); }
+
 // lote: { itens: [ {acao:'ler', ...}, {acao:'abas'} ] } -> resultados na mesma ordem.
 // Serve para fazer várias coisas numa só chamada (mais rápido que vários pedidos).
 function lote(p) {
@@ -264,7 +302,7 @@ function lote(p) {
 
 // ===================== Roteador =====================
 
-const ACOES = { info, abas, ler, escrever, limpar, anexar, apagarLinha, lote };
+const ACOES = { info, abas, ler, escrever, limpar, anexar, apagarLinha, garantirAba, criarAba, lote };
 const SO_LEITURA = ['info', 'abas', 'ler'];   // as únicas ações aceitas por GET
 
 function executar(p, dentroDeLote) {

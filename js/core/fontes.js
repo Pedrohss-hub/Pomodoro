@@ -25,6 +25,10 @@
      Fontes.descobrir(definicao)                            // lê as primeiras linhas e sugere { cabecalho, campos: [{ chave, cabecalho, tipo }] } (não salva nada)
      Fontes.usos(id)                                        // nomes dos contêineres que escolheram a fonte (campo "fonte" na configuração deles)
      Fontes.chaveDe('Nome da coluna', [chaves já usadas])   // chave válida e única
+     Fontes.planoDeAba(fonte)                               // o que SERIA criado: { aba, cabecalho, formatos, problemas } (não faz nada)
+     Fontes.abasExistentes() / Fontes.temAba(lista, nome)    // nomes das abas que já existem na planilha
+     await Fontes.criarAba(id)                              // modo Automática: cria a aba no Google Sheets SÓ se não existir (nunca altera uma que existe); { aba, criada, colunas }. Script v-generico-3 ou mais novo
+     await Fontes.gravar(id, { data: new Date(), valor: 12.5, … })   // modo Automática: grava um registro novo na 1ª linha livre; achar as colunas pelo cabeçalho; { linha }
      Fontes.adotarExistentes()                              // cria fontes "Minha aba" a partir do que já está configurado (Agenda e Sessões); já é chamado por lista()/obter()
    Avisos (eventos): 'fonte-atualizada' (detail.id: uma leitura terminou) e 'fontes-mudou' (a lista mudou aqui ou veio de outro aparelho).
    Datas: igual à Agenda (data ISO do script em horário local; senão dd/mm/aaaa). Mês/dia invertido (mm/dd) não é entendido.
@@ -256,6 +260,90 @@ const Fontes = (() => {
     return { cabecalho, campos, aviso: campos.length ? '' : 'não achei colunas com dados' };
   }
 
+  /* ---------- modo Automática: criar a aba no Google Sheets (só por botão, nunca em silêncio) e gravar registros ---------- */
+  const FORMATOS = { data: 'dd/mm/yyyy', hora: 'HH:mm', duracao: '[h]:mm:ss', texto: '@', categoria: '@' };   // formato de cada coluna na aba nova ('@' = texto puro: nada vira fórmula)
+  const PERIGO = /^[=+\-@\t\r]/;                                                                          // texto que o Sheets leria como fórmula
+  const mesmaAba = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();           // o Sheets não diferencia maiúscula nos nomes de aba
+
+  // o que SERIA criado: { aba, cabecalho: [nomes], formatos, problemas: [textos] } (não faz nada na planilha)
+  function planoDeAba(def) {
+    const f = limparFonte(Object.assign({ id: 'plano' }, def)); if (!f) return { aba: '', cabecalho: [], formatos: [], problemas: ['fonte inválida'] };
+    const problemas = [], vistos = new Set(), cabecalho = f.campos.map(c => (c.cabecalho || c.chave).trim());
+    if (!f.aba) problemas.push('escolha o nome da aba');
+    if (!f.campos.length) problemas.push('adicione pelo menos um campo');
+    cabecalho.forEach(n => {
+      if (PERIGO.test(n)) problemas.push('o nome de coluna “' + n + '” não pode começar com = + - ou @');
+      if (vistos.has(norm(n))) problemas.push('nome de coluna repetido: “' + n + '”');
+      vistos.add(norm(n));
+    });
+    return { aba: f.aba, cabecalho, formatos: f.campos.map(c => FORMATOS[c.tipo] || ''), problemas };
+  }
+  async function abasExistentes() {
+    const d = await Sheets.abas();
+    if (!d || !d.ok || !Array.isArray(d.abas)) throw new Error((d && d.erro) || 'não consegui listar as abas da planilha');
+    return d.abas.map(String);
+  }
+  const temAba = (lista, nome) => lista.some(x => mesmaAba(x, nome));
+  const erroDoScript = d => new Error(/desconhecida/i.test((d && d.erro) || '')
+    ? 'o script da planilha é antigo: cole o apps-script.gs novo e publique uma nova versão da implantação'
+    : ((d && d.erro) || 'resposta inesperada'));
+
+  // cria a aba no Google Sheets (cabeçalho e formatos já prontos) SÓ se ela não existir; uma aba que já existe nunca é alterada
+  async function criarAba(id) {
+    const f = dados.itens.find(x => x.id === id); if (!f) throw new Error('fonte não encontrada: ' + id);
+    if (f.modo !== 'auto') throw new Error('só fontes no modo Automática criam a aba');
+    const plano = planoDeAba(f); if (plano.problemas.length) throw new Error(plano.problemas[0]);
+    Util.exigirInternet();
+    const d = await Sheets.garantirAba(plano.aba, plano.cabecalho, plano.formatos);
+    if (!d || !d.ok) throw erroDoScript(d);
+    tirarCache(id);
+    return { aba: plano.aba, criada: !!d.criada, colunas: plano.cabecalho.length };
+  }
+
+  // acha, pelo cabeçalho da aba, a letra da coluna de cada campo (assim vale mesmo se você mudar as colunas de lugar no Sheets)
+  async function colunasParaGravar(f) {
+    const q = parteIntervalo(f.intervalo || 'A1:' + COLUNA_FINAL);
+    const r = await Sheets.ler(f.aba, Util.colunaLetra(q.c0) + q.l0 + ':' + Util.colunaLetra(q.c1 || q.c0 + 25) + (q.l0 + VER_CAB - 1), { retorno: ['exibidos'], limite: 20 });
+    if (!r.ok) throw new Error(r.erro || 'não consegui ler o cabeçalho da aba “' + f.aba + '”');
+    const ex = r.exibidos || [], ic = acharCabecalho(ex, f.campos, f.linhaCabecalho);
+    if (ic < 0 || !ex[ic]) throw new Error('não achei o cabeçalho da aba “' + f.aba + '”. Use “Criar aba no Google Sheets” ou confira os nomes dos campos.');
+    const hn = ex[ic].map(norm), colunas = {}, faltando = [];
+    f.campos.forEach(c => { const i = hn.findIndex(x => x && x === norm(c.cabecalho || c.chave)); if (i < 0) faltando.push(c.cabecalho || c.chave); else colunas[c.chave] = Util.colunaLetra(q.c0 + i); });
+    if (faltando.length) throw new Error('não achei na aba as colunas: ' + faltando.join(', '));
+    return { colunas, linhaCabecalho: q.l0 + ic };
+  }
+  // valor do campo -> o que vai para a célula (datas e durações no formato que a própria leitura entende)
+  function paraCelula(c, v) {
+    if (vazio(v)) return '';
+    if (c.tipo === 'data') {
+      const t = v && Array.isArray(v.t) ? v.t : v instanceof Date ? [v.getFullYear(), v.getMonth(), v.getDate()] : (lerData(v, v) || {}).t;
+      if (!t) throw new Error('data inválida em “' + c.chave + '”');
+      return { iso: new Date(t[0], t[1], t[2], 12).toISOString(), como: 'data' };
+    }
+    if (c.tipo === 'hora' || c.tipo === 'duracao') { const n = Number(v); if (!Number.isFinite(n) || n < 0) throw new Error('valor inválido em “' + c.chave + '” (minutos)'); return n / 1440; }
+    if (c.tipo === 'numero') { const n = Number(v); if (!Number.isFinite(n)) throw new Error('número inválido em “' + c.chave + '”'); return n; }
+    if (c.tipo === 'simnao') return !!v;
+    const t = String(v); return PERIGO.test(t) ? ' ' + t : t;                       // texto que parece fórmula ganha um espaço na frente (a leitura tira)
+  }
+  // grava um registro novo na primeira linha livre da aba da fonte (só fontes Automáticas; "Minha aba" nunca é gravada pelo site)
+  // valores: { chave: valor }  (data: Date, 'aaaa-mm-dd' ou { t: [a, m, d] }; hora e duração: minutos; número: número)
+  async function gravar(id, valores = {}) {
+    const f = dados.itens.find(x => x.id === id); if (!f) throw new Error('fonte não encontrada: ' + id);
+    if (f.modo !== 'auto') throw new Error('a fonte “' + f.nome + '” é “Minha aba”: o site só grava em fontes Automáticas');
+    if (!f.aba || !f.campos.length) throw new Error('a fonte “' + f.nome + '” ainda não tem aba e campos');
+    const chave = f.campos.find(c => c.obrigatorio) || f.campos[0];                  // a coluna que diz onde está a última linha: precisa vir preenchida
+    const faltam = f.campos.filter(c => (c.obrigatorio || c === chave) && vazio(valores[c.chave])).map(c => c.cabecalho || c.chave);
+    if (faltam.length) throw new Error('preencha: ' + faltam.join(', '));
+    const celulas = {}; f.campos.forEach(c => { if (c.chave in valores) celulas[c.chave] = paraCelula(c, valores[c.chave]); });
+    Util.exigirInternet();
+    const { colunas, linhaCabecalho } = await colunasParaGravar(f), porLetra = {};
+    f.campos.forEach(c => { if (c.chave in celulas && celulas[c.chave] !== '') porLetra[colunas[c.chave]] = celulas[c.chave]; });
+    const d = await Sheets.anexar(f.aba, porLetra, { linhaInicial: linhaCabecalho + 1, colunaChave: colunas[chave.chave] });
+    if (!d || !d.ok) throw erroDoScript(d);
+    tirarCache(id); emitir('fonte-atualizada', { id });                              // quem mostra esta fonte relê da planilha
+    return { linha: d.linha };
+  }
+
   /* ---------- ler uma definição (sem cache) ---------- */
   async function lerDefinicao(def, opcoes = {}) {
     const f = limparFonte(Object.assign({ id: 'previa' }, def)); if (!f) throw new Error('fonte inválida');
@@ -339,5 +427,5 @@ const Fontes = (() => {
     return andamento[id];
   }
 
-  return { lista, obter, criar, ajustar, duplicar, apagar, ler, lerDefinicao, descobrir, usos, chaveDe, registrosEmCache, estado, sugerir, paraData, adotarExistentes, TIPOS, MODOS };
+  return { lista, obter, criar, ajustar, duplicar, apagar, ler, lerDefinicao, descobrir, usos, chaveDe, planoDeAba, abasExistentes, temAba, criarAba, gravar, registrosEmCache, estado, sugerir, paraData, adotarExistentes, TIPOS, MODOS };
 })();

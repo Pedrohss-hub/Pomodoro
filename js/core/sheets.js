@@ -8,6 +8,7 @@
      await Sheets.anexar('Banco', { A: 'texto' });   // grava na primeira linha livre
      await Sheets.lote([{ acao: 'ler', ... }, ...]); // várias ações numa chamada só
      await Sheets.criarAba('App');                   // cria a aba se ela ainda não existir
+     await Sheets.garantirAba('Financeiro', ['Data', 'Valor'], ['dd/mm/yyyy', '']);   // idem, já com cabeçalho e formato das colunas (script v-generico-3 ou mais novo)
      await Sheets.apagarLinha('Banco', 7, { conferir: { C: 'texto' }, como: 'excluir' });   // apaga a linha 7 SÓ se C7 mostrar 'texto' (script v-generico-2 ou mais novo)
 
    Quando algo falha, o erro lançado tem a propriedade "tipo":
@@ -50,6 +51,7 @@ const Sheets = (() => {
   const limpar = (aba, intervalo) => chamar('limpar', { aba, intervalo });
   const abas = () => chamar('abas');
   const criarAba = aba => chamar('criarAba', { aba });      // cria a aba se não existir
+  const garantirAba = (aba, cabecalho, formatos) => chamar('garantirAba', { aba, cabecalho, formatos });   // cria a aba (com cabeçalho e formatos) SÓ se não existir; nunca altera uma aba que já existe (script v-generico-3 ou mais novo)
   const apagarLinha = (aba, linha, extra = {}) => chamar('apagarLinha', { aba, linha, ...extra });
 
   // O script está no ar? (true/false; nunca lança erro)
@@ -63,5 +65,5 @@ const Sheets = (() => {
     }
   }
 
-  return { usar, pronto, chamar, ler, lote, anexar, escrever, limpar, abas, criarAba, apagarLinha, ping };
+  return { usar, pronto, chamar, ler, lote, anexar, escrever, limpar, abas, criarAba, garantirAba, apagarLinha, ping };
 })();
