@@ -5,11 +5,11 @@
    Como usar:
      Sheets.usar(() => cfg);                         // 1 vez, no início: diz onde estão a URL e o token
      const d = await Sheets.ler('Agenda', 'A3:G');   // lê um intervalo
-     await Sheets.anexar('Banco', { A: 'texto' });   // grava na primeira linha livre
+     await Sheets.anexar('Dados', { A: 'texto' });   // grava na primeira linha livre
      await Sheets.lote([{ acao: 'ler', ... }, ...]); // várias ações numa chamada só
      await Sheets.criarAba('App');                   // cria a aba se ela ainda não existir
      await Sheets.garantirAba('Financeiro', ['Data', 'Valor'], ['dd/mm/yyyy', '']);   // idem, já com cabeçalho e formato das colunas (script v-generico-3 ou mais novo)
-     await Sheets.apagarLinha('Banco', 7, { conferir: { C: 'texto' }, como: 'excluir' });   // apaga a linha 7 SÓ se C7 mostrar 'texto' (script v-generico-2 ou mais novo)
+     await Sheets.apagarLinha('Dados', 7, { conferir: { C: 'texto' }, como: 'excluir' });   // apaga a linha 7 SÓ se C7 mostrar 'texto' (script v-generico-2 ou mais novo)
 
    Quando algo falha, o erro lançado tem a propriedade "tipo":
      'config'   -> faltam URL ou token

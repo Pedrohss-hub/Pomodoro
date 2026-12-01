@@ -4,6 +4,7 @@
    Como usar:
      FontesUI.abrir()                  abre o painel "Fontes de dados" (lista de todas as fontes; toque numa para editar)
      FontesUI.abrir('agenda')          abre direto no editor dessa fonte
+     FontesUI.campo({ valor: () => id, aoEscolher(id), eu })   o mesmo seletor já como campo do Painel (tipo 'custom'); é o que Agenda, Calendário, Gráficos e Sessões usam no ⚙
      FontesUI.seletor({ rotulo, valor: 'id' | '', aoEscolher(id), nenhuma: 'Nenhuma (como hoje)', eu: 'nome deste contêiner' })
         devolve um elemento (para o Painel, campo tipo 'custom'): escolher a fonte, "Editar fonte", "+ Nova fonte" e o aviso "usada também por: …"
         (a Etapa 2 coloca isto no ⚙ de cada contêiner). aoEscolher('') = sem fonte.
@@ -304,7 +305,7 @@ const FontesUI = (() => {
   /* ---------- a seção "Fonte de dados" para o ⚙ de um contêiner ---------- */
   function seletor(o) {
     const raiz = h('div', 'fo-sel'), sel = h('select'), info = h('p', 'pn-dica fo-usos');
-    let atual = o.valor || '';
+    let atual = (typeof o.valor === 'function' ? o.valor() : o.valor) || '';
     sel.id = 'fo-sel-' + (++seq); sel.setAttribute('aria-label', o.rotulo || 'Fonte de dados');
     const editar = botao('Editar fonte', () => abrir(atual), 'mini'), nova = botao('+ Nova fonte', () => {
       const f = Fontes.criar({ nome: 'Nova fonte' }); atual = f.id; if (o.aoEscolher) o.aoEscolher(atual); abrir(f.id, { nova: true });
@@ -336,5 +337,9 @@ const FontesUI = (() => {
     } });
   } catch (e) { console.error('fontes: não consegui criar a seção nas Configurações:', e); }
 
-  return { abrir, seletor };
+  // campo pronto para o Painel (tipo 'custom'): a seção "Fonte de dados" de qualquer contêiner.
+  //   o: { valor: () => id da fonte escolhida ('' = nenhuma), aoEscolher(id), eu: 'nome deste contêiner', rotulo?, nenhuma? }
+  const campo = o => ({ tipo: 'custom', montar: () => seletor(o) });
+
+  return { abrir, seletor, campo };
 })();

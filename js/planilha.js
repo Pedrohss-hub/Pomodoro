@@ -24,7 +24,7 @@
     $('#sh-aba').value = p.aba; $('#sh-linha').value = p.linhaInicial; $('#sh-tipo').value = p.tipo;
     $('#sh-formato').value = p.formatoTempo; $('#sh-abacfg').value = p.abaConfig; $('#sh-intervalo').value = p.intervalo; $('#sh-apagar').value = p.apagarTeste;
     CAMPOS.forEach(([k]) => { $('#sh-c-' + k).value = p.campos[k]; });
-    resumo();
+    resumo(); travar();
 }
 
   function resumo() {
@@ -32,13 +32,14 @@
     const enviados = CAMPOS.filter(([k]) => p.campos[k]).map(([k, n]) => n + ' → ' + p.campos[k]);
     const cols = CAMPOS.map(([k]) => p.campos[k]).filter(Boolean);
     const dup = cols.filter((c, i) => cols.indexOf(c) !== i);
-    let t = enviados.length
+    let t = !p.aba ? 'Escolha a aba de destino das sessões (ou uma fonte de dados): enquanto isso, nada é enviado.' : enviados.length
       ? 'Cada sessão vai para a aba “' + p.aba + '”, na primeira linha livre a partir da linha ' + p.linhaInicial + ': ' + enviados.join(', ') + '.'
       : 'Nenhuma coluna configurada: nada será enviado.';
+    if (p.fonte) t += '\nAba e colunas vêm da fonte “' + ((typeof Fontes !== 'undefined' && (Fontes.obter(p.fonte) || {}).nome) || p.fonte) + '” (mude lá, em “Fonte de dados”).';
     if (dup.length) t += '\nAtenção: a coluna ' + [...new Set(dup)].join(', ') + ' está em mais de um campo; o envio vai falhar.';
-    if (!/^[A-Za-z]{1,3}\d+(:[A-Za-z]{1,3}\d+)?$/.test(p.intervalo)) t += '\nAtenção: as células das categorias devem ser como A23:A31.';
+    if (p.intervalo && !/^[A-Za-z]{1,3}\d+(:[A-Za-z]{1,3}\d+)?$/.test(p.intervalo)) t += '\nAtenção: as células das categorias devem ser como A23:A31.';
     const e = $('#sh-resumo'); e.textContent = t; e.style.whiteSpace = 'pre-wrap';
-    e.style.color = /Atenção|Nenhuma/.test(t) ? 'var(--erro)' : '';
+    e.style.color = /Atenção|Nenhuma|Escolha/.test(t) ? 'var(--erro)' : '';
   }
 
   function guardar() {
@@ -58,6 +59,40 @@
     mostrar();
 }
   ids.forEach(s => $(s).addEventListener('change', guardar));
+
+  /* ---------- Fonte de dados (opcional): a aba e as colunas das sessões podem vir de uma fonte (js/core/fontes.js) ----------
+     O envio continua sendo o pedidoAnexar de sempre; a fonte só diz a aba, a primeira linha de dados e a letra de cada coluna.
+     Papéis que a fonte precisa ter (os que não tiver ficam sem envio): data, inicio, fim, perdido, categoria, tipo, liquido. */
+  const travar = () => { const sim = !!cfg.planilha.fonte; ['#sh-aba', '#sh-linha'].concat(CAMPOS.map(c => '#sh-c-' + c[0])).forEach(s => { $(s).disabled = sim; }); };
+  async function aplicarFonte(id) {
+    const f = Fontes.obter(id); if (!f) throw new Error('a fonte escolhida não existe mais');
+    Util.exigirInternet();
+    const r = await Fontes.ler(id, { forcar: true }), col = r.meta.colunas, campos = {};
+    CAMPOS.forEach(([k]) => { campos[k] = col[k] || ''; });
+    if (!Object.values(campos).some(Boolean)) throw new Error('a fonte “' + f.nome + '” não tem colunas com os papéis ' + CAMPOS.map(c => c[0]).join(', '));
+    const p = cfg.planilha;
+    p.aba = f.aba; p.campos = campos; p.fonte = id;
+    if (r.meta.primeiraLinha) p.linhaInicial = r.meta.primeiraLinha;
+    LS.set('pomo-cfg', cfg); mostrar();
+    return CAMPOS.filter(([k]) => campos[k]).map(([k, n]) => n + ' → ' + campos[k]).join(', ');
+  }
+  function montarFonte() {                                          // o seletor vem de fontes-ui.js, que carrega depois deste arquivo: por isso só aqui, com a página pronta
+    if (typeof FontesUI === 'undefined' || document.getElementById('sh-fonte')) return;
+    const titulo = $('#sh-aba').closest('.sh-2').previousElementSibling, caixa = document.createElement('div'); caixa.id = 'sh-fonte';
+    const pintar = () => caixa.replaceChildren(FontesUI.seletor({ rotulo: 'Fonte de dados (opcional)', valor: cfg.planilha.fonte || '', eu: 'Sessões do cronômetro', nenhuma: 'Nenhuma (aba e colunas abaixo)',
+      aoEscolher: async id => {
+        if (!id) { cfg.planilha.fonte = ''; LS.set('pomo-cfg', cfg); mostrar(); msg(''); return; }
+        msg('Lendo a fonte…');
+        try { msg('Pronto. Colunas da fonte: ' + await aplicarFonte(id) + '.', 'ok'); }
+        catch (err) { msg('Não usei a fonte: ' + err.message, 'erro'); pintar(); }
+      } }));
+    pintar(); titulo.before(caixa);
+  }
+  document.addEventListener('fontes-mudou', () => {                 // a fonte foi editada: as colunas daqui acompanham
+    const id = cfg.planilha.fonte; if (!id || !Sheets.pronto() || !navigator.onLine) return;
+    aplicarFonte(id).then(t => msg('Fonte atualizada. Colunas: ' + t + '.', 'ok')).catch(err => msg('Não atualizei pela fonte: ' + err.message, 'erro'));
+  });
+  document.addEventListener('DOMContentLoaded', montarFonte);
 
   async function pedir(fn) {
     if (!cfg.url || !cfg.token) throw new Error('preencha a URL e o token em Configurações (engrenagem do topo)');
@@ -93,7 +128,7 @@
   };
 
   $('#sh-restaurar').onclick = () => {
-    if (!confirm('Voltar as opções da planilha para o padrão (aba Banco, colunas A–G, categorias em Config!A23:A31)?')) return;
+    if (!confirm('Limpar as opções da planilha neste aparelho (aba, colunas e categorias)? Nada muda no seu Google Sheets.')) return;
     cfg.planilha = JSON.parse(JSON.stringify(PLAN_PADRAO));
     LS.set('pomo-cfg', cfg); mostrar(); msg('');
   };
@@ -102,7 +137,7 @@
   const EXEMPLOS = {
     info: {},
     abas: {},
-    ler: { aba: 'Banco', intervalo: 'A1:G5', retorno: ['exibidos'] },
+    ler: { aba: cfg.planilha.aba || 'Aba1', intervalo: 'A1:G5', retorno: ['exibidos'] },
     escrever: { aba: 'Teste', intervalo: 'A1', valores: [['olá', 1], ['hoje', { iso: new Date().toISOString(), como: 'data' }]] },
     anexar: { aba: 'Teste', linhaInicial: 1, colunas: { A: 'texto', B: 123 } },
     limpar: { aba: 'Teste', intervalo: 'A1:B5' },

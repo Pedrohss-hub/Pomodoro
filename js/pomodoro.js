@@ -10,8 +10,9 @@
 
   let cfg = Object.assign({ url: '', token: '', foco: 25, curta: 5, longa: 15 }, LS.get('pomo-cfg', {}));
   Sheets.usar(() => cfg);   // o núcleo (js/core/sheets.js) lê a URL e o token daqui
-  const PLAN_PADRAO = { aba: 'Banco', linhaInicial: 2, tipo: 'Estudo', formatoTempo: 'dia', apagarTeste: 'linha', abaConfig: 'Config', intervalo: 'A23:A31',
-    campos: { data: 'A', inicio: 'B', fim: 'C', perdido: 'D', categoria: 'E', tipo: 'F', liquido: 'G' } };
+  // padrão NEUTRO: nada do caso de ninguém (aba, colunas e categorias vêm da configuração guardada; o caso antigo foi levado para lá por js/core/legado.js)
+  const PLAN_PADRAO = { aba: '', linhaInicial: 2, tipo: '', formatoTempo: 'dia', apagarTeste: 'linha', abaConfig: '', intervalo: '',
+    campos: { data: '', inicio: '', fim: '', perdido: '', categoria: '', tipo: '', liquido: '' } };
   cfg.planilha = Object.assign({}, PLAN_PADRAO, cfg.planilha, { campos: Object.assign({}, PLAN_PADRAO.campos, (cfg.planilha || {}).campos) });
 
   // O script é genérico: é o site que monta o pedido. Cada sessão vira uma linha nas colunas configuradas.
@@ -19,8 +20,9 @@
     const p = cfg.planilha, tempo = m => p.formatoTempo === 'min' ? m : m / 1440;
     const valores = {
       data: { iso: e.inicio, como: 'data' }, inicio: { iso: e.inicio, como: 'hora' }, fim: { iso: e.fim, como: 'hora' },
-      perdido: tempo(e.perdido || 0), categoria: e.categoria || 'Estudo', tipo: p.tipo, liquido: tempo(e.minutos)
+      perdido: tempo(e.perdido || 0), categoria: e.categoria || '', tipo: p.tipo, liquido: tempo(e.minutos)
     };
+    if (!p.aba) throw new Error('escolha a aba onde gravar as sessões (Configurações > Planilha)');
     const colunas = {}, usadas = {};
     for (const k of Object.keys(valores)) {
       const c = String(p.campos[k] || '').trim().toUpperCase();
@@ -71,6 +73,7 @@
   // Categorias = células lidas com a ação genérica "ler"
   async function lerCategoriasPlanilha() {
     const p = cfg.planilha;
+    if (!p.abaConfig || !p.intervalo) return { ok: false, erro: 'escolha a aba e as células das categorias (Configurações > Planilha)' };
     const d = await chamarScript('ler', { aba: p.abaConfig, intervalo: p.intervalo, retorno: ['exibidos'] });
     if (!d.ok) return d;
     if (!d.exibidos) return { ok: false, erro: 'o script está numa versão antiga: cole o novo apps-script.gs (v-generico-1) e publique uma nova versão' };
@@ -83,7 +86,7 @@
   let log = LS.get('pomo-log', []);
   log.forEach(e => { if (e.status === 'enviando') e.status = 'pendente'; });
   let conexao = (cfg.url && cfg.token) ? 'ver' : 'config', fila = Promise.resolve();
-  let categorias = LS.get('pomo-cats', ['Estudo']), categoriaSessao = 'Estudo', categoriasCarregadas = false, ultimaCarga = 0;
+  let categorias = LS.get('pomo-cats', []), categoriaSessao = '', categoriasCarregadas = false, ultimaCarga = 0;
   // lista do seletor: a da planilha + as categorias criadas na tela (js/core/categorias.js). Sem nenhuma criada, é só a da planilha, como sempre.
   const nomesCat = () => (typeof Categorias !== 'undefined' ? Categorias.nomes(categorias) : categorias);
   let modo = 'foco', restante = 0, rodando = false, fimPrevisto = 0;
@@ -219,7 +222,7 @@
     log.forEach(e => {
       const li = document.createElement('li');
       const topo = document.createElement('div'); topo.className = 'topo';
-      const mat = document.createElement('span'); mat.className = 'mat'; mat.textContent = (e.categoria || 'Estudo') + (e.livre ? ' (livre)' : '') + (e.teste ? ' (teste)' : '') + (e.apagada ? ' · apagada' : '');
+      const mat = document.createElement('span'); mat.className = 'mat'; mat.textContent = (e.categoria || '') + (e.livre ? ' (livre)' : '') + (e.teste ? ' (teste)' : '') + (e.apagada ? ' · apagada' : '');
       const st = document.createElement('span'); st.className = 'st ' + e.status;
       st.textContent = e.status === 'ok' ? 'Enviada' : e.status === 'enviando' ? 'Enviando…' : e.status === 'pendente' ? 'Na fila' : 'Falhou';
       topo.append(mat, st);
@@ -270,7 +273,7 @@
 
   async function enviar(e) {
     e.status = 'enviando'; e.erro = ''; renderLog();
-    const dados = { inicio: e.inicio, fim: e.fim, categoria: e.categoria || 'Estudo', liquido: e.minutos, perdido: e.perdido || 0 };
+    const dados = { inicio: e.inicio, fim: e.fim, categoria: e.categoria || '', liquido: e.minutos, perdido: e.perdido || 0 };
     try {
       if (!cfg.url || !cfg.token) throw falhaDeRede('configure a URL e o token');
       if (!navigator.onLine) throw falhaDeRede('sem internet');
@@ -382,6 +385,7 @@
 
   async function carregarCategorias(manual = false) {
     if (!cfg.url || !cfg.token || !navigator.onLine) { if (manual) avisar('Configure a URL e o token para carregar as categorias.'); return; }
+    if (!cfg.planilha.abaConfig || !cfg.planilha.intervalo) { if (manual) avisar('Escolha a aba e as células das categorias em Configurações > Planilha.'); return; }   // sem isso configurado, a lista vem das categorias criadas na tela
     ultimaCarga = Date.now();
     try {
       const d = await lerCategoriasPlanilha();
@@ -444,7 +448,7 @@
   function parar() { clearInterval(timer); rodando = false; }
 
   function iniciar() {
-    if ((modo === 'foco' || modo === 'livre') && !inicioSessao) { inicioSessao = new Date(); categoriaSessao = $('#categoria').value || 'Estudo'; }
+    if ((modo === 'foco' || modo === 'livre') && !inicioSessao) { inicioSessao = new Date(); categoriaSessao = $('#categoria').value || ''; }
     if (modo === 'livre') trecho = Date.now(); else fimPrevisto = Date.now() + restante;
     rodando = true;
     timer = setInterval(tick, 250);

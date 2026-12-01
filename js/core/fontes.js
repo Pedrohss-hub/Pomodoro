@@ -17,6 +17,8 @@
      r.registros[0]                                         // { linha, data: { t: [ano, mês 0-11, dia], iso: 'aaaa-mm-dd' }, texto: '…', valor: 12.5, … }
      Fontes.paraData(registro.data)                         // Date local (meio-dia) ou null
      r.meta                                                 // { aba, intervalo, primeiraLinha, colunas: { chave: 'C' }, cabecalho, faltando: [chaves], avisos: [], truncado }
+     Fontes.comoAgenda(res)                                  // registros -> itens { desc, cat, t, hora, feita } da Agenda/Calendário (papéis: texto, data, status, hora, categoria); null se faltar texto/data
+     Fontes.invalidar(id)                                    // descarta o cache (use depois de gravar na aba da fonte por fora de Fontes.gravar)
      Fontes.registrosEmCache(id)                            // o que já está guardado (para desenhar na hora), ou null
      Fontes.estado(id)                                      // { carregando, em, erro }  (use com Util.textoAtualizado)
      Fontes.lista() / obter(id) / criar({...}) / ajustar(id, {campo: valor}) / duplicar(id) / apagar(id)   (apagar NUNCA mexe na planilha)
@@ -222,8 +224,18 @@ const Fontes = (() => {
     let k = b, n = 2; while (u.has(k)) k = b + '_' + n++;
     return k;
   }
-  // contêineres que escolheram esta fonte (campo "fonte" na configuração do contêiner; a Etapa 2 passa a gravar esse campo)
-  function usos(id) { try { return Containers.todas().filter(d => d.fonte === id).map(d => d.titulo || d.id); } catch { return []; } }
+  // quem escolheu esta fonte: contêineres (campo "fonte"), gráficos (campo "fonte" de cada gráfico) e as Sessões do cronômetro (cfg.planilha.fonte)
+  function usos(id) {
+    const nomes = [];
+    try {
+      Containers.todas().forEach(d => {
+        if (d.fonte === id) nomes.push(d.titulo || d.id);
+        if (Array.isArray(d.graficos)) d.graficos.forEach(g => { if (g && g.fonte === id) nomes.push((d.titulo || d.id) + ' › ' + (g.titulo || 'gráfico')); });   // gráficos escolhem a fonte um a um
+      });
+    } catch { }
+    try { if (typeof cfg !== 'undefined' && cfg.planilha && cfg.planilha.fonte === id) nomes.push('Sessões do cronômetro'); } catch { }
+    return nomes;
+  }
   function adivinhar(ex, va) {                                                          // tipo mais provável de uma coluna, pelos valores
     const cel = ex.map((e, i) => ({ e: String(e == null ? '' : e).trim(), v: va[i] })).filter(c => c.e !== '');
     if (!cel.length) return 'texto';
@@ -398,6 +410,15 @@ const Fontes = (() => {
   const lerCache = f => { const c = LS.get(PREFIXO_CACHE + f.id, null); return c && c.sig === assinatura(f) && Array.isArray(c.registros) ? c : null; };
   function tirarCache(id) { try { localStorage.removeItem(PREFIXO_CACHE + id); } catch { } delete estados[id]; }
   const estado = id => Object.assign({ carregando: false, em: 0, erro: '' }, estados[id]);
+  // registros -> itens no formato da Agenda e do Calendário: { linha, desc, cat, t: [ano, mês, dia], hora: 'HH:mm' ('' = sem hora), feita }
+  // papéis lidos: texto e data (obrigatórios), status, hora e categoria (opcionais); null se a fonte não tiver colunas com texto e data
+  function comoAgenda(res) {
+    const col = (res && res.meta && res.meta.colunas) || {}; if (!col.texto || !col.data) return null;
+    const p2 = n => String(n).padStart(2, '0');
+    return res.registros.filter(x => x.texto && x.data).map(x => ({ linha: x.linha, desc: x.texto, cat: String(x.categoria || ''), t: x.data.t,
+      hora: x.hora ? p2(Math.floor(x.hora / 60)) + ':' + p2(Math.round(x.hora % 60)) : '', feita: !!x.status }));
+  }
+  const invalidar = id => tirarCache(id);                          // quem gravou na aba da fonte avisa: a próxima leitura vai à planilha
   function registrosEmCache(id) {
     const f = dados.itens.find(x => x.id === id); if (!f) return null;
     const c = lerCache(f); return c ? { registros: c.registros, meta: c.meta, em: c.em } : null;
@@ -427,5 +448,5 @@ const Fontes = (() => {
     return andamento[id];
   }
 
-  return { lista, obter, criar, ajustar, duplicar, apagar, ler, lerDefinicao, descobrir, usos, chaveDe, planoDeAba, abasExistentes, temAba, criarAba, gravar, registrosEmCache, estado, sugerir, paraData, adotarExistentes, TIPOS, MODOS };
+  return { lista, obter, criar, ajustar, duplicar, apagar, ler, lerDefinicao, descobrir, usos, chaveDe, planoDeAba, abasExistentes, temAba, criarAba, gravar, registrosEmCache, estado, invalidar, comoAgenda, sugerir, paraData, adotarExistentes, TIPOS, MODOS };
 })();

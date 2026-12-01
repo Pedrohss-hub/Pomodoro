@@ -9,16 +9,9 @@
    Em cada gráfico de linhas, "frente" ('liq' padrão | 'per') escolhe a linha desenhada por cima.
    Configuração (em js/paginas.js): { titulo, graficos: [lista] } (null = lista padrão; o ⚙ do quadro edita a lista). */
 Containers.registrar('graficos', ctx => {
-  const intervaloInicio = () => { const p = cfg.planilha, c = String(p.campos.inicio || 'B').toUpperCase(); return c + p.linhaInicial + ':' + c; };
-  const GRAF_PADRAO = [
-    { id: 'g4', titulo: 'Desenvolvimento semanal', tipo: 'linhas', aba: 'Banco', intervalo: 'Q18:S25', ativo: true, imp: true },
-    { id: 'g3', titulo: 'Estudo mensal anual', tipo: 'barras', aba: 'Banco', intervalo: 'Q3:S14', ativo: true },
-    { id: 'g1', titulo: 'Estudo mensal', tipo: 'barras', aba: 'Banco', intervalo: 'I3:K', ativo: true },
-    { id: 'g2', titulo: 'Estudo anual', tipo: 'barras', aba: 'Banco', intervalo: 'M3:O', ativo: true },
-    { id: 'g5', titulo: 'Horários de início', tipo: 'histograma', aba: cfg.planilha.aba, intervalo: intervaloInicio(), passo: 60, ativo: true }
-  ];
+  // sem gráficos de fábrica: a lista é a que o aparelho guardou (ajustes do container). Quem é novo começa sem nenhum e cria pelo "+ Gráfico".
   // lista de gráficos: a do código (padrão) ou a que você montou (fica neste navegador, em ct-defs-v1)
-  const graficos = JSON.parse(JSON.stringify(ctx.def().graficos || GRAF_PADRAO));
+  const graficos = JSON.parse(JSON.stringify(ctx.def().graficos || []));
   const persistir = () => ctx.ajustar({ graficos });
   let editandoId = null;                                  // gráfico aberto no painel de configuração
 
@@ -28,7 +21,11 @@ Containers.registrar('graficos', ctx => {
   const CACHE = 'ct-cache-' + ctx.id, TTL = 10 * 60 * 1000;
   const salvoCache = LS.get(CACHE, null) || {};
   const estado = { dados: salvoCache.dados || {}, em: salvoCache.em || 0, carregando: false, erro: '' };
-  const sig = g => g.aba + '!' + g.intervalo + (g.tipo === 'histograma' ? '#h' : (g.anterior ? '+' + g.anterior : '') + (g.diaSemana ? '#d' : ''));
+  // de onde vem cada gráfico: uma FONTE (g.fonte; ver Fontes em js/core/fontes.js) ou, sem fonte, aba + células (como sempre)
+  const assFonte = id => { const f = Fontes.obter(id); return f ? JSON.stringify([f.aba, f.intervalo, f.linhaCabecalho, f.campos]) : ''; };
+  const sig = g => (g.fonte ? 'fonte:' + g.fonte + ':' + assFonte(g.fonte) : g.aba + '!' + g.intervalo) + (g.tipo === 'histograma' ? '#h' : (g.anterior && !g.fonte ? '+' + g.anterior : '') + (g.diaSemana ? '#d' : ''));
+  const semOrigem = g => !g.fonte && !(g.aba && g.intervalo);
+  const onde = g => g.fonte ? 'a fonte “' + ((Fontes.obter(g.fonte) || {}).nome || g.fonte) + '”' : g.aba + '!' + g.intervalo;
   const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
   // dia da semana de uma linha [rótulo, líquido, perdido, data ISO]: usa a data da célula; se faltar, tenta ler dd/mm[/aaaa] do rótulo
   function dataLinha(l) {
@@ -262,7 +259,7 @@ Containers.registrar('graficos', ctx => {
 
     // histograma: quantas vezes você começou a estudar em cada faixa de horário do dia
     function histograma(d) {
-      if (!d.minutos.length) return aviso('Não achei horários em ' + g.aba + '!' + g.intervalo + ' (esperado: a coluna Início, como 14:30)' + (d.amostra ? '. Primeiras linhas lidas: ' + d.amostra.map(l => l.join(' | ')).join(' / ') : '') + '.', true);
+      if (!d.minutos.length) return aviso('Não achei horários em ' + onde(g) + ' (esperado: a coluna Início, como 14:30)' + (d.amostra ? '. Primeiras linhas lidas: ' + d.amostra.map(l => l.join(' | ')).join(' / ') : '') + '.', true);
       const passo = g.passo === 30 ? 30 : 60, cont = Array(1440 / passo).fill(0);
       d.minutos.forEach(m => cont[Math.floor(m / passo)]++);
       const rot = cont.map((_, i) => { const m = i * passo, hh = String(Math.floor(m / 60)).padStart(2, '0'); return passo === 60 ? hh + 'h' : hh + ':' + String(m % 60).padStart(2, '0'); });
@@ -280,12 +277,13 @@ Containers.registrar('graficos', ctx => {
       const v = plot.querySelector('svg'); if (v) v.remove();
       leg.replaceChildren(); sub.textContent = ''; ultimo = null; aviso('');
       if (!Sheets.pronto()) return aviso('Configure a URL e o token (Configurações) para ver os gráficos.');
+      if (semOrigem(g)) return aviso('Escolha uma fonte de dados (✎ do gráfico) ou a aba e as células.');
       const d = estado.dados[g.id];
       if (!d || d.sig !== sig(g)) return aviso(estado.carregando ? 'Carregando…' : estado.erro ? 'Não consegui carregar: ' + estado.erro : 'Ainda sem dados. Use ↻ Atualizar.', !!estado.erro && !estado.carregando);
       if (d.erro) return aviso(d.erro, true);
       if (g.tipo === 'histograma') return histograma(d);
       if (!d.linhas.some(l => l[1] != null || l[2] != null))
-        return aviso('Não consegui interpretar os tempos de ' + g.aba + '!' + g.intervalo + ' (esperado: rótulo, tempo líquido, perdido)' + (d.amostra ? '. Primeiras linhas lidas: ' + d.amostra.map(l => l.join(' | ')).join(' / ') : '') + '.', true);
+        return aviso('Não consegui interpretar os tempos de ' + onde(g) + ' (esperado: rótulo, tempo líquido, perdido)' + (d.amostra ? '. Primeiras linhas lidas: ' + d.amostra.map(l => l.join(' | ')).join(' / ') : '') + '.', true);
       const linhas = d.linhas.slice();
       while (linhas.length && linhas[0][1] == null && linhas[0][2] == null) linhas.shift();   // ignora cabeçalho
       let rot = linhas.map(l => (g.diaSemana && diaSem(l)) || l[0] || '');
@@ -319,6 +317,29 @@ Containers.registrar('graficos', ctx => {
     ro.observe(plot);
     card.atualizar = atualizar; card.desligar = () => ro.disconnect();
     return card;
+  }
+
+  // Gráfico com FONTE: os registros viram o mesmo formato das células. Papéis: rótulo ('rotulo' ou a 1ª data/texto), tempo líquido ('liquido' ou a 1ª coluna
+  // de duração/número) e perdido ('perdido' ou a 2ª); duração vem em minutos (vira horas) e número vale horas. Histograma: 'inicio' ou a 1ª coluna de hora.
+  // Cada registro é UMA barra: para uma tabela-resumo. Agrupar registros soltos (por dia, mês...) vem com as Visões.
+  function converterFonte(r, g) {
+    const f = Fontes.obter(g.fonte); if (!f) return { erro: 'a fonte escolhida não existe mais: escolha outra no ✎ do gráfico' };
+    const ok = c => r.meta.colunas[c.chave], acha = (chave, ...tipos) => f.campos.find(c => ok(c) && c.chave === chave) || f.campos.find(c => ok(c) && tipos.includes(c.tipo));
+    if (g.tipo === 'histograma') {
+      const c = acha('inicio', 'hora'); if (!c) return { erro: 'a fonte “' + f.nome + '” precisa de uma coluna de hora (papel “inicio”)' };
+      return { minutos: r.registros.map(x => x[c.chave]).filter(m => typeof m === 'number' && m >= 0 && m < 1440).map(Math.floor), amostra: [] };
+    }
+    const liq = acha('liquido', 'duracao', 'numero'), tempo = c => ok(c) && c !== liq && ['duracao', 'numero'].includes(c.tipo);
+    const per = f.campos.find(c => ok(c) && c.chave === 'perdido' && c !== liq) || f.campos.find(tempo);
+    const rot = acha('rotulo', 'data', 'texto', 'categoria');
+    if (!liq) return { erro: 'a fonte “' + f.nome + '” precisa de uma coluna de tempo (papel “liquido”, do tipo duração ou número)' };
+    const horas = (c, x) => { const v = c ? x[c.chave] : null; return typeof v !== 'number' ? null : c.tipo === 'duracao' ? v / 60 : v; };
+    const p2 = n => String(n).padStart(2, '0');
+    const linhas = r.registros.map(x => {
+      const v = rot ? x[rot.chave] : '', t = v && Array.isArray(v.t) ? v.t : null;
+      return [t ? p2(t[2]) + '/' + p2(t[1] + 1) : String(v == null ? '' : v).trim(), horas(liq, x), per ? horas(per, x) : null, t ? new Date(t[0], t[1], t[2]).toISOString() : ''];
+    }).slice(-500);
+    return { linhas, amostra: linhas.slice(0, 3), tres: !!per };
   }
 
   // O script devolve as células; aqui viram [rótulo, líquido(h), perdido(h)]
@@ -361,7 +382,8 @@ Containers.registrar('graficos', ctx => {
     c._cards.forEach(x => x.atualizar());
   }
   document.addEventListener('categorias-mudou', () => { if (visivel()) renderizarTudo(); });   // mudou a cor de uma categoria: as bolinhas se repintam
-  document.addEventListener('agenda-atualizada', () => renderizarTudo());   // a agenda chegou ou mudou: remarca os dias
+  document.addEventListener('agenda-atualizada', () => renderizarTudo());
+  document.addEventListener('fontes-mudou', () => { if (visivel() && graficos.some(g => g.ativo && g.fonte)) { renderizarTudo(); carregar(); } });   // uma fonte foi editada: relê o que mudou   // a agenda chegou ou mudou: remarca os dias
   function renderizarTudo() { if (visivel()) renderizar(grade); rodape(); }
 
   function rodape() {
@@ -371,24 +393,31 @@ Containers.registrar('graficos', ctx => {
 
   async function carregar(forcar) {
     if (!Sheets.pronto()) { renderizarTudo(); return; }
-    const ativos = graficos.filter(g => g.ativo && g.intervalo);
+    const ativos = graficos.filter(g => g.ativo && (g.fonte || g.intervalo));
     if (!ativos.length || estado.carregando) return;
     const velho = Date.now() - estado.em > TTL || ativos.some(g => !estado.dados[g.id] || estado.dados[g.id].sig !== sig(g));
     if (!forcar && !velho) { rodape(); return; }
     estado.carregando = true; estado.erro = ''; renderizarTudo();
     try {
       Util.exigirInternet();
-      const itens = [], mapa = [], hist = g => g.tipo === 'histograma';
-      ativos.forEach(g => {
+      const itens = [], mapa = [], hist = g => g.tipo === 'histograma', normais = ativos.filter(g => !g.fonte), porFonte = ativos.filter(g => g.fonte);
+      normais.forEach(g => {
         itens.push(hist(g) ? { acao: 'ler', aba: g.aba, intervalo: g.intervalo, retorno: ['exibidos'], limite: 1000 } : { acao: 'ler', aba: g.aba, intervalo: g.intervalo, retorno: ['exibidos', 'valores', 'formatos'] });
         mapa.push([g, false]);
         if (!hist(g) && g.anterior) { itens.push({ acao: 'ler', aba: g.aba, intervalo: g.anterior, retorno: ['exibidos', 'valores', 'formatos'] }); mapa.push([g, true]); }
       });
-      const d = await Sheets.lote(itens);
-      if (!d.ok) throw new Error(d.erro || 'resposta inesperada');
-      if (!d.resultados) throw new Error('o script está numa versão antiga: cole o novo apps-script.gs (v-generico-1) e publique uma nova versão');
-      ativos.forEach(g => { estado.dados[g.id] = { sig: sig(g) }; });
-      mapa.forEach(([g, ant], i) => { const c = converter(d.resultados[i], g); if (ant) estado.dados[g.id].ant = c.erro ? null : c.linhas; else Object.assign(estado.dados[g.id], c); });
+      if (normais.length) {
+        const d = await Sheets.lote(itens);
+        if (!d.ok) throw new Error(d.erro || 'resposta inesperada');
+        if (!d.resultados) throw new Error('o script está numa versão antiga: cole o novo apps-script.gs (v-generico-1) e publique uma nova versão');
+        normais.forEach(g => { estado.dados[g.id] = { sig: sig(g) }; });
+        mapa.forEach(([g, ant], i) => { const c = converter(d.resultados[i], g); if (ant) estado.dados[g.id].ant = c.erro ? null : c.linhas; else Object.assign(estado.dados[g.id], c); });
+      }
+      for (const id of [...new Set(porFonte.map(g => g.fonte))]) {      // uma leitura por fonte, mesmo que vários gráficos a usem
+        let r = null, erro = '';
+        try { r = await Fontes.ler(id, { forcar }); } catch (err) { erro = err.message; }
+        porFonte.filter(g => g.fonte === id).forEach(g => { estado.dados[g.id] = Object.assign({ sig: sig(g) }, r ? converterFonte(r, g) : { erro: 'não consegui ler a fonte: ' + erro }); });
+      }
       estado.em = Date.now();
       LS.set(CACHE, { em: estado.em, dados: estado.dados });
     } catch (err) {
@@ -411,9 +440,9 @@ Containers.registrar('graficos', ctx => {
   const CAMPOS_G = [
     { chave: 'titulo', rotulo: 'Título', tipo: 'texto' },
     { chave: 'tipo', rotulo: 'Tipo', tipo: 'selecao', recarrega: true, opcoes: [['barras', 'Barras'], ['linhas', 'Linhas'], ['histograma', 'Histograma (horário de início)']] },
-    { chave: 'aba', rotulo: 'Aba da planilha', tipo: 'aba' },
-    { chave: 'intervalo', rotulo: 'Células', tipo: 'intervalo', dica: 'Rótulo (data), tempo líquido e perdido. Intervalos abertos como I3:K pegam até a última linha. No histograma: a coluna Início.' },
-    { chave: 'anterior', rotulo: 'Período anterior (opcional)', tipo: 'intervalo', opcional: true, mostrarSe: nTipo, dica: 'Mesmo formato; aparece apagado atrás. Ex.: Q26:S33' },
+    { chave: 'aba', rotulo: 'Aba da planilha', tipo: 'aba', mostrarSe: v => !v.fonte },
+    { chave: 'intervalo', rotulo: 'Células', tipo: 'intervalo', mostrarSe: v => !v.fonte, dica: 'Rótulo (data), tempo líquido e perdido. Intervalos abertos como I3:K pegam até a última linha. No histograma: a coluna Início.' },
+    { chave: 'anterior', rotulo: 'Período anterior (opcional)', tipo: 'intervalo', opcional: true, mostrarSe: v => nTipo(v) && !v.fonte, dica: 'Mesmo formato; aparece apagado atrás. Ex.: Q26:S33' },
     { chave: 'diaSemana', rotulo: 'Mostrar o dia da semana (Seg, Ter…) no eixo', tipo: 'caixa', mostrarSe: nTipo, dica: 'A primeira coluna precisa ser uma data.' },
     { chave: 'imp', rotulo: 'Marcar os dias com itens "Imp" da agenda', tipo: 'caixa', mostrarSe: nTipo },
     { chave: 'mesAbrev', rotulo: 'Mostrar o mês abreviado (Jan, Fev…) no eixo', tipo: 'caixa', mostrarSe: v => v.tipo === 'barras', dica: 'Só vale quando cada barra é um mês. O idioma segue o do navegador.' },
@@ -429,10 +458,10 @@ Containers.registrar('graficos', ctx => {
   function editar(g) {
     editandoId = g.id; marcarEditando();
     Painel.abrir({
-      id: 'g:' + g.id, titulo: g.titulo || 'Gráfico', subtitulo: 'Gráfico · as mudanças valem na hora', campos: CAMPOS_G, valores: () => Object.assign({ passo: 60, frente: 'liq', compromissos: 'auto', compromissosMax: 5, anoMeses: 0, compromissosCor: 'prazo' }, g),
+      id: 'g:' + g.id, titulo: g.titulo || 'Gráfico', subtitulo: 'Gráfico · as mudanças valem na hora', campos: [FontesUI.campo({ valor: () => g.fonte || '', get eu() { return (ctx.def().titulo || 'Gráficos') + ' › ' + (g.titulo || 'gráfico'); }, nenhuma: 'Nenhuma (aba e células abaixo)', aoEscolher: id => { g.fonte = id; guardar(); Painel.atualizar(); } }), ...CAMPOS_G], valores: () => Object.assign({ passo: 60, frente: 'liq', compromissos: 'auto', compromissosMax: 5, anoMeses: 0, compromissosCor: 'prazo' }, g),
       aoMudar(chave, valor) {
         g[chave] = valor;
-        if (chave === 'tipo' && valor === 'histograma') { g.aba = cfg.planilha.aba; g.intervalo = intervaloInicio(); g.passo = g.passo || 60; }
+        if (chave === 'tipo' && valor === 'histograma') g.passo = g.passo || 60;
         if (chave === 'titulo') {                                       // só o título: troca o texto sem redesenhar
           persistir(); Painel.titulo(valor || 'Gráfico');
           grade.querySelectorAll('.gf-card').forEach(c => { if (c.dataset.id === g.id) c.querySelector('h3').textContent = valor || 'Gráfico'; });
@@ -448,19 +477,19 @@ Containers.registrar('graficos', ctx => {
     });
   }
   const novo = () => {
-    const g = { id: 'g' + Date.now().toString(36), titulo: 'Novo gráfico', tipo: 'barras', aba: cfg.planilha.aba, intervalo: 'I3:K', ativo: true };
+    const g = { id: 'g' + Date.now().toString(36), titulo: 'Novo gráfico', tipo: 'barras', fonte: '', aba: '', intervalo: '', ativo: true };
     graficos.push(g); persistir(); renderizarTudo(); editar(g);
   };
-  const restaurar = () => {
-    if (!confirm('Voltar à lista padrão de gráficos? Os que você criou ou mudou serão perdidos.')) return;
-    Painel.fechar(); graficos.splice(0, graficos.length, ...JSON.parse(JSON.stringify(GRAF_PADRAO))); guardar();
+  const removerTodos = () => {
+    if (!confirm('Remover todos os gráficos deste quadro? Nada muda na planilha.')) return;
+    Painel.fechar(); graficos.splice(0, graficos.length); guardar();
   };
   q('.gf-nova').onclick = novo;
   q('.gf-engrenagem').onclick = () => Painel.abrir({
     id: 'cfg:' + ctx.id, titulo: ctx.def().titulo || 'Gráficos de estudo', subtitulo: 'Quadro de gráficos · as mudanças valem na hora', alvo: raiz,
     campos: [{ chave: 'titulo', rotulo: 'Título do quadro', tipo: 'texto' }], valores: () => ({ titulo: ctx.def().titulo || 'Gráficos de estudo' }),
     aoMudar(chave, valor) { ctx.ajustar({ titulo: valor }); q('.gf-titulo').textContent = valor; Painel.titulo(valor); },
-    botoes: [{ rotulo: '+ Adicionar gráfico', acao: novo }, { rotulo: 'Restaurar lista padrão', perigo: true, acao: restaurar }]
+    botoes: [{ rotulo: '+ Adicionar gráfico', acao: novo }, { rotulo: 'Remover todos os gráficos', perigo: true, acao: removerTodos }]
   });
 
   // arrastar pela alça (⋮⋮) para mudar a ordem; vale com mouse e com toque

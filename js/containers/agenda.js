@@ -8,12 +8,15 @@
      altura = altura máxima da lista, em rem (1 rem ≈ 16 px); passou disso, a lista rola (padrão 32).
      corCategoria = true pinta a etiqueta da categoria com a cor dela (Categorias e cores, js/core/categorias.js); desligado = como sempre. */
 Containers.registrar('agenda', ctx => {
-  const PADRAO = { titulo: 'Agenda', aba: 'Agenda', intervalo: 'A3:G', vermelho: 7, amarelo: 30, concluidas: false, altura: 32, corCategoria: false };
+  const PADRAO = { titulo: 'Agenda', fonte: '', aba: '', intervalo: '', vermelho: 7, amarelo: 30, concluidas: false, altura: 32, corCategoria: false };
   const a = () => Object.assign({}, PADRAO, ctx.def());              // configuração de agora (padrão + o que você mudou)
   const CACHE = 'ct-cache-' + ctx.id, TTL = 10 * 60 * 1000, REGEX = Util.REGEX_INTERVALO;
   const salvo = LS.get(CACHE, null) || {};
   const est = { itens: salvo.itens || [], meta: salvo.meta || null, sig: salvo.sig || '', em: salvo.em || 0, carregando: false, erro: '' };
-  const sig = () => a().aba + '!' + a().intervalo;
+  // de onde vem: uma FONTE (Fontes, js/core/fontes.js) ou, sem fonte, a aba e as células guardadas neste contêiner (como sempre)
+  const fonteId = () => a().fonte || '';
+  const semOrigem = () => !fonteId() && !(a().aba && a().intervalo);
+  const sig = () => { const id = fonteId(), f = id ? Fontes.obter(id) : null; return id ? 'fonte:' + id + ':' + (f ? JSON.stringify([f.aba, f.intervalo, f.linhaCabecalho, f.campos]) : '') : a().aba + '!' + a().intervalo; };
   const salvarCache = () => LS.set(CACHE, { itens: est.itens.filter(x => !x.pend), meta: est.meta, sig: est.sig, em: est.em });   // item ainda não gravado fica de fora
   let seq = 0, ed = null, pend = 0, fila = Promise.resolve(), mudancas = 0;   // ed = edição aberta na lista; pend = gravações no ar; mudancas = conta as mudanças feitas na tela
   est.itens.forEach(x => { x.uid = ++seq; });                                // uid: identifica o item na tela (a linha da planilha ainda pode não existir)
@@ -92,6 +95,7 @@ Containers.registrar('agenda', ctx => {
     raiz.style.setProperty('--ag-altura', String(Math.max(8, Number(a().altura) || 32)));
     if (ed) return;                                                  // edição aberta: a lista só é refeita quando ela fechar
     if (!Sheets.pronto()) return msg('Configure a URL e o token (Configurações) para ver a agenda.');
+    if (semOrigem()) return msg('Escolha uma fonte de dados no ⚙ (ou a aba e as células) para ver a agenda.');
     if (est.sig !== sig()) return msg(est.carregando ? 'Carregando…' : est.erro ? 'Não consegui carregar: ' + est.erro : 'Ainda sem dados. Use ↻.', !!est.erro && !est.carregando);
     const { vermelho, amarelo, concluidas } = a();
     const hoje = new Date(), h0 = Date.UTC(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
@@ -120,18 +124,36 @@ Containers.registrar('agenda', ctx => {
     q('.ag-status').classList.toggle('salvando', pend > 0);
   }
 
+  // lê pela FONTE: cada registro vira um item da agenda (papéis: texto, data; e, se existirem, status, hora, categoria)
+  async function lerPelaFonte(forcar) {
+    const f = Fontes.obter(fonteId());
+    if (!f) throw new Error('a fonte escolhida não existe mais: escolha outra no ⚙');
+    const r = await Fontes.ler(f.id, { forcar }), col = r.meta.colunas;
+    if (!Fontes.comoAgenda(r)) throw new Error('a fonte “' + f.nome + '” precisa de colunas com os papéis “texto” e “data” (e, se quiser, “status”, “hora” e “categoria”)');
+    const itens = Fontes.comoAgenda(r); itens.forEach(x => { x.uid = ++seq; });
+    est.meta = { aba: r.meta.aba, primeira: r.meta.primeiraLinha, editavel: !r.meta.truncado && r.meta.primeiraLinha != null,
+      cols: { st: col.status || '', desc: col.texto, hora: col.hora || '', cat: col.categoria || '', data: col.data } };
+    return { itens: ordenar(itens), em: r.em };
+  }
+
   async function carregar(forcar) {
-    if (!Sheets.pronto()) { render(); return; }
+    if (!Sheets.pronto() || semOrigem()) { render(); return; }
     if (est.carregando || pend) return;                           // gravando: a tela já está mais nova que a planilha
     if (!forcar && est.sig === sig() && Date.now() - est.em < TTL) { rodape(); return; }
     est.carregando = true; est.erro = ''; render(); rodape();
     const v0 = mudancas;
     try {
       Util.exigirInternet();
-      const d = await Sheets.ler(a().aba, a().intervalo, { retorno: ['exibidos', 'valores'], limite: 3000 });
-      if (!d.ok) throw new Error(d.erro || 'resposta inesperada');
-      if (v0 !== mudancas) return;                                  // você mexeu enquanto lia: essa leitura já é velha
-      est.itens = converter(d); est.sig = sig(); est.em = Date.now();
+      let itens, em = Date.now();
+      if (fonteId()) { const l = await lerPelaFonte(forcar); itens = l.itens; em = l.em || em; }
+      else {
+        const d = await Sheets.ler(a().aba, a().intervalo, { retorno: ['exibidos', 'valores'], limite: 3000 });
+        if (!d.ok) throw new Error(d.erro || 'resposta inesperada');
+        if (v0 !== mudancas) return;                                // você mexeu enquanto lia: essa leitura já é velha
+        itens = converter(d);
+      }
+      if (v0 !== mudancas) return;
+      est.itens = itens; est.sig = sig(); est.em = em;
       salvarCache(); avisarMudou();
     } catch (err) {
       est.erro = err.message;
@@ -148,6 +170,7 @@ Containers.registrar('agenda', ctx => {
     if (!d.ok) throw new Error(d.erro || 'resposta inesperada');
     if (!d.resultados) throw new Error('o script está numa versão antiga: atualize o apps-script.gs');
     const ruim = d.resultados.find(r => !r.ok); if (ruim) throw new Error(ruim.erro || 'o script recusou a gravação');
+    if (fonteId()) Fontes.invalidar(fonteId());                     // a aba mudou: quem ler a mesma fonte depois vai à planilha
     return d.resultados;
   }
   // escreve só as colunas pedidas (a coluna Rest e o ID ficam como estão); colunas vizinhas vão numa escrita só
@@ -276,8 +299,10 @@ Containers.registrar('agenda', ctx => {
   /* ---------- configuração: o ⚙ abre o painel padrão ao lado (o container continua visível) ---------- */
   const CAMPOS = [
     { chave: 'titulo', rotulo: 'Título', tipo: 'texto' },
-    { chave: 'aba', rotulo: 'Aba da planilha', tipo: 'aba' },
-    { chave: 'intervalo', rotulo: 'Células', tipo: 'intervalo', dica: 'Colunas, nesta ordem: Status, ID, Descrição, Horas, Categoria, Rest, Data. Ex.: A3:G' },
+    FontesUI.campo({ valor: () => fonteId(), get eu() { return a().titulo; }, nenhuma: 'Nenhuma (aba e células abaixo)',
+      aoEscolher: id => { ctx.ajustar({ fonte: id }); Painel.atualizar(); render(); rodape(); if (ctx.visivel()) carregar(true); } }),
+    { chave: 'aba', rotulo: 'Aba da planilha', tipo: 'aba', mostrarSe: v => !v.fonte },
+    { chave: 'intervalo', rotulo: 'Células', tipo: 'intervalo', mostrarSe: v => !v.fonte, dica: 'Colunas, nesta ordem: Status, ID, Descrição, Horas, Categoria, Rest, Data. Ex.: A3:G' },
     { chave: 'vermelho', rotulo: 'Data em vermelho até (dias)', tipo: 'numero', min: 0, dica: 'Passou disso, fica amarela; mais longe ainda, verde.' },
     { chave: 'amarelo', rotulo: 'Data em amarelo até (dias)', tipo: 'numero', min: 0 },
     { chave: 'concluidas', rotulo: 'Mostrar também os itens concluídos', tipo: 'caixa' },
@@ -297,6 +322,8 @@ Containers.registrar('agenda', ctx => {
     }
   });
 
+  // a fonte foi editada (aba, colunas...): se ela é a desta agenda, relê
+  document.addEventListener('fontes-mudou', () => { if (fonteId() && est.sig !== sig()) { render(); if (ctx.visivel()) carregar(true); } });
   setInterval(() => { render(); rodape(); }, 60000);        // vira o dia sem precisar recarregar
   document.addEventListener('categorias-mudou', render);    // criou, renomeou ou pintou uma categoria
 

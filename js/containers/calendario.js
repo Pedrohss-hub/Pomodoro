@@ -15,7 +15,7 @@
      corCategoria  true = cada item leva a cor da sua categoria (Categorias e cores); o destaque dourado continua mandando; desligado = como sempre
    Carregue depois de containers.js; estilos em css/calendario.css. Não grava nada. */
 Containers.registrar('calendario', ctx => {
-  const PADRAO = { titulo: 'Calendário', concluidas: true, inicio: 0, destaque: 'Imp', maximo: 3, corCategoria: false };
+  const PADRAO = { titulo: 'Calendário', fonte: '', concluidas: true, inicio: 0, destaque: 'Imp', maximo: 3, corCategoria: false };
   const c = () => Object.assign({}, PADRAO, ctx.def());              // configuração de agora (padrão + o que você mudou)
   const h = Util.h;
   const MESES = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' });
@@ -53,9 +53,36 @@ Containers.registrar('calendario', ctx => {
   const qd = s => dlg.querySelector(s);
 
   /* ---------- os itens da agenda, agrupados por dia ---------- */
+  // de onde vêm os itens: os da Agenda (como sempre) ou, se você escolheu uma FONTE no ⚙, os registros dela (papéis: texto, data, status, hora, categoria)
+  const fonteId = () => c().fonte || '';
+  let daFonte = [], assFonte = '', erroFonte = '';
+  const itensAgora = () => fonteId() ? daFonte : ctx.consultar('agenda-itens');
+  const avisoFonte = t => {                                          // só existe enquanto há algo a avisar (sem fonte o HTML é o de sempre)
+    let p = q('.cal-status');
+    if (!t) { if (p) p.remove(); return; }
+    if (!p) { p = h('p', 'status-linha cal-status'); p.setAttribute('role', 'status'); q('.cal-semana').before(p); }
+    p.textContent = t;
+  };
+  function lerRegistros(res) {                                       // registros da fonte -> itens
+    const itens = Fontes.comoAgenda(res);
+    if (!itens) { daFonte = []; erroFonte = 'a fonte precisa de colunas com os papéis “texto” e “data”'; }
+    else { daFonte = itens; erroFonte = ''; }
+    avisoFonte(erroFonte);
+  }
+  async function carregarFonte(forcar) {
+    const id = fonteId(); if (!id) { daFonte = []; avisoFonte(''); return; }
+    const f = Fontes.obter(id);
+    if (!f) { daFonte = []; avisoFonte('a fonte escolhida não existe mais: escolha outra no ⚙'); render(); return; }
+    assFonte = JSON.stringify([id, f.aba, f.intervalo, f.linhaCabecalho, f.campos]);
+    if (!Sheets.pronto()) { avisoFonte('Configure a URL e o token (Configurações) para ver o calendário.'); return; }
+    const antes = Fontes.registrosEmCache(id); if (antes && !daFonte.length) { lerRegistros(antes); render(); }   // mostra o que já está guardado enquanto lê
+    try { lerRegistros(await Fontes.ler(id, { forcar })); }
+    catch (err) { daFonte = []; avisoFonte('Não consegui carregar a fonte: ' + err.message); }
+    render();
+  }
   function porDia() {
     const mapa = new Map();
-    ctx.consultar('agenda-itens').forEach(x => {
+    itensAgora().forEach(x => {
       if (!c().concluidas && x.feita) return;
       const k = chave(...x.t); if (!mapa.has(k)) mapa.set(k, []); mapa.get(k).push(x);
     });
@@ -160,6 +187,8 @@ Containers.registrar('calendario', ctx => {
   /* ---------- configuração: o ⚙ abre o painel padrão ao lado ---------- */
   const CAMPOS = [
     { chave: 'titulo', rotulo: 'Título', tipo: 'texto' },
+    FontesUI.campo({ valor: () => fonteId(), get eu() { return c().titulo; }, nenhuma: 'Nenhuma (itens da Agenda)',
+      aoEscolher: id => { ctx.ajustar({ fonte: id }); daFonte = []; avisoFonte(''); Painel.atualizar(); render(); carregarFonte(true); } }),
     { chave: 'inicio', rotulo: 'A semana começa na', tipo: 'selecao', numero: true, opcoes: [[0, 'Domingo'], [1, 'Segunda']] },
     { chave: 'concluidas', rotulo: 'Mostrar também os itens concluídos (riscados)', tipo: 'caixa' },
     { chave: 'destaque', rotulo: 'Categoria em destaque', tipo: 'texto', dica: 'Os itens dessa categoria ficam dourados (como nos gráficos). Deixe vazio para não destacar.' },
@@ -173,6 +202,9 @@ Containers.registrar('calendario', ctx => {
   });
 
   document.addEventListener('agenda-atualizada', render);
+  // a fonte foi editada, ou outro contêiner acabou de ler a mesma fonte
+  document.addEventListener('fontes-mudou', () => { const id = fonteId(); if (!id) return; const f = Fontes.obter(id); if (!f || assFonte !== JSON.stringify([id, f.aba, f.intervalo, f.linhaCabecalho, f.campos])) carregarFonte(true); });
+  document.addEventListener('fonte-atualizada', ev => { const id = fonteId(); if (id && ev.detail && ev.detail.id === id) { const r = Fontes.registrosEmCache(id); if (r) { lerRegistros(r); render(); } } });
   document.addEventListener('categorias-mudou', render);             // criou, renomeou ou pintou uma categoria             // a agenda chegou ou mudou (inclusive concluir/desmarcar)
   // a cada minuto: virou o dia (muda a marca de hoje) ou algum item passou da hora (fica apagado); só redesenha se algo mudou, para não sumir com a dica
   const assinatura = () => [...porDia().values()].flat().map(x => (passou(x) ? 1 : 0)).join('');
@@ -182,10 +214,10 @@ Containers.registrar('calendario', ctx => {
   return {
     raiz,
     iniciar() {
-      render(); ass = assinatura();
+      render(); ass = assinatura(); if (fonteId() && ctx.visivel()) carregarFonte();
       if ('IntersectionObserver' in window) new IntersectionObserver(([en]) => raiz.classList.toggle('em-foco', en.isIntersecting), { rootMargin: '0px 0px -45% 0px' }).observe(raiz);
       else raiz.classList.add('em-foco');
     },
-    aparecer() { render(); }
+    aparecer() { render(); if (fonteId()) carregarFonte(); }
   };
 });
