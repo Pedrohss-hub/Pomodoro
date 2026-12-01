@@ -23,11 +23,13 @@
      titulo (só um subtítulo para separar grupos; rotulo, dica)      botao (rotulo, perigo, acao: um botão no meio dos campos)
      grupo (rotulo, chave, aberto, campos: [...])   caixa que abre e fecha, com outros campos dentro; lembra se está aberta (pela chave)
      custom (montar: valores => elemento)           um controle feito por fora (ex.: js/core/controles.js); o Painel só o coloca na lista
+     abas (abas: [{ rotulo, campos: [...] }], chave?)  separa os campos em abas (ex.: Dados | Aparência); lembra a aba aberta (por painel); aba sem nenhum campo visível some, e com uma só aba a barra não aparece
    Opções comuns: dica, mostrarSe(valores), recarrega (redesenha os campos ao mudar), ao: 'input' | 'change' (quando avisar) */
 const Painel = (() => {
   const h = Util.h;
   let el = null, atual = null, abasCache = [];
   let recolhido = false;               // painel recolhido (só a barra do título)? volta a expandir ao abrir outro
+  const abaAtiva = new Map();           // painel:abas -> rótulo da aba aberta
   const gruposAbertos = new Map();      // chave do grupo -> aberto? (lembra enquanto a página não é recarregada)
 
   function montar() {
@@ -69,6 +71,25 @@ const Painel = (() => {
   function campo(c, v) {
     const caixa = h('div', 'pn-campo');
     if (c.tipo === 'custom') { caixa.append(c.montar(v)); return caixa; }
+    if (c.tipo === 'abas') {                                            // barra de abas + os campos da aba aberta
+      const vis = c.abas.map(a => ({ a, campos: a.campos.filter(x => !x.mostrarSe || x.mostrarSe(v)) })).filter(x => x.campos.length);
+      if (!vis.length) return caixa;
+      const k = (atual.id || '') + ':' + (c.chave || 'abas');
+      let sel = abaAtiva.get(k); if (!vis.some(x => x.a.rotulo === sel)) sel = vis[0].a.rotulo;
+      if (vis.length > 1) {
+        const barra = h('div', 'pn-abas'); barra.setAttribute('role', 'tablist');
+        vis.forEach(x => {
+          const b = h('button', 'pn-aba' + (x.a.rotulo === sel ? ' atual' : ''), x.a.rotulo); b.type = 'button';
+          b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(x.a.rotulo === sel)); b.dataset.foco = 'aba:' + x.a.rotulo;
+          b.onclick = () => { abaAtiva.set(k, x.a.rotulo); desenhar(); };
+          barra.append(b);
+        });
+        caixa.append(barra);
+      }
+      const corpo = h('div', 'pn-grupo-corpo'); corpo.setAttribute('role', 'tabpanel');
+      corpo.append(...vis.find(x => x.a.rotulo === sel).campos.map(x => campo(x, v)));
+      caixa.append(corpo); return caixa;
+    }
     if (c.tipo === 'grupo') {                                           // caixa que abre e fecha; os campos de dentro funcionam como os de fora
       const d = h('details', 'pn-grupo'), corpo = h('div', 'pn-grupo-corpo'), k = c.chave || c.rotulo;
       d.open = gruposAbertos.has(k) ? gruposAbertos.get(k) : !!c.aberto;

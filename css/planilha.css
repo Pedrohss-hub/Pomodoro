@@ -71,6 +71,10 @@
   .pn-secao { margin: 0; padding-top: .8rem; border-top: 1px solid var(--line); font-size: .85rem; font-weight: 600; }
   .painel-corpo > :first-child .pn-secao { padding-top: 0; border-top: 0; }
   /* Controles do Painel (js/core/controles.js) e caixas de grupo: seletor de células (cs-), campo "− valor +" (md-), opções lado a lado (sg-) */
+  .pn-abas { display: flex; gap: .25rem; margin-bottom: .9rem; border-bottom: 1.5px solid var(--line); }
+  .pn-aba { padding: .5rem .8rem; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1.5px; background: transparent; color: var(--soft); font: inherit; font-size: .88rem; font-weight: 600; cursor: pointer; }
+  .pn-aba.atual { color: inherit; border-bottom-color: var(--cor); }
+  .pn-aba:focus-visible { outline: 3px solid var(--cor); outline-offset: 2px; }
   .pn-grupo { border: 1.5px solid var(--line); border-radius: calc(.8rem * var(--raio)); padding: 0 .8rem; }
   .pn-grupo[open] { padding-bottom: .9rem; }
   .pn-grupo > summary { padding: .7rem 0; font-weight: 700; font-size: .9rem; cursor: pointer; overflow-wrap: anywhere; }

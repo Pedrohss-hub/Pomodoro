@@ -187,14 +187,20 @@ Containers.registrar('calendario', ctx => {
   /* ---------- configuração: o ⚙ abre o painel padrão ao lado ---------- */
   const CAMPOS = [
     { chave: 'titulo', rotulo: 'Título', tipo: 'texto' },
-    FontesUI.campo({ valor: () => fonteId(), get eu() { return c().titulo; }, nenhuma: 'Nenhuma (itens da Agenda)',
-      aoEscolher: id => { ctx.ajustar({ fonte: id }); daFonte = []; avisoFonte(''); Painel.atualizar(); render(); carregarFonte(true); } }),
-    { chave: 'inicio', rotulo: 'A semana começa na', tipo: 'selecao', numero: true, opcoes: [[0, 'Domingo'], [1, 'Segunda']] },
-    { chave: 'concluidas', rotulo: 'Mostrar também os itens concluídos (riscados)', tipo: 'caixa' },
-    { chave: 'destaque', rotulo: 'Categoria em destaque', tipo: 'texto', dica: 'Os itens dessa categoria ficam dourados (como nos gráficos). Deixe vazio para não destacar.' },
-    { chave: 'maximo', rotulo: 'Itens por dia antes do "+N"', tipo: 'numero', min: 1, max: 8 },
-    { chave: 'corCategoria', rotulo: 'Cor das categorias nos itens', tipo: 'caixa', dica: 'Cada item leva a cor da categoria dele (o destaque dourado continua valendo).' },
-    { tipo: 'botao', rotulo: 'Categorias e cores…', acao: () => Categorias.abrirEditor() }
+    { tipo: 'abas', abas: [
+      { rotulo: 'Dados', campos: [
+        FontesUI.campo({ valor: () => fonteId(), get eu() { return c().titulo; }, nenhuma: 'Nenhuma (itens da Agenda)',
+          aoEscolher: id => { ctx.ajustar({ fonte: id }); daFonte = []; avisoFonte(''); Painel.atualizar(); render(); carregarFonte(true); } }),
+        { chave: 'concluidas', rotulo: 'Mostrar também os itens concluídos (riscados)', tipo: 'caixa' }
+      ] },
+      { rotulo: 'Aparência', campos: [
+        { chave: 'inicio', rotulo: 'A semana começa na', tipo: 'selecao', numero: true, opcoes: [[0, 'Domingo'], [1, 'Segunda']] },
+        { chave: 'maximo', rotulo: 'Itens por dia antes do "+N"', tipo: 'numero', min: 1, max: 8 },
+        { chave: 'destaque', rotulo: 'Categoria em destaque', tipo: 'texto', dica: 'Os itens dessa categoria ficam dourados. Deixe vazio para não destacar.' },
+        { chave: 'corCategoria', rotulo: 'Cor das categorias nos itens', tipo: 'caixa', dica: 'Cada item leva a cor da categoria dele (o destaque dourado continua valendo).' },
+        { tipo: 'botao', rotulo: 'Categorias e cores…', acao: () => Categorias.abrirEditor() }
+      ] }
+    ] }
   ];
   q('.cal-engrenagem').onclick = () => Painel.abrir({
     id: 'cfg:' + ctx.id, titulo: c().titulo, subtitulo: 'Calendário · as mudanças valem na hora', alvo: raiz, campos: CAMPOS, valores: c,

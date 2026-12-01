@@ -437,28 +437,41 @@ Containers.registrar('graficos', ctx => {
   const guardar = () => { persistir(); renderizarTudo(); if (visivel()) carregar(); };
   const marcarEditando = () => grade.querySelectorAll('.gf-card').forEach(c => c.classList.toggle('editando', c.dataset.id === editandoId));
   const nTipo = v => v.tipo !== 'histograma';
+  const COMP = v => v.tipo === 'barras' && v.compromissos !== 'nao';
   const CAMPOS_G = [
     { chave: 'titulo', rotulo: 'Título', tipo: 'texto' },
     { chave: 'tipo', rotulo: 'Tipo', tipo: 'selecao', recarrega: true, opcoes: [['barras', 'Barras'], ['linhas', 'Linhas'], ['histograma', 'Histograma (horário de início)']] },
-    { chave: 'aba', rotulo: 'Aba da planilha', tipo: 'aba', mostrarSe: v => !v.fonte },
-    { chave: 'intervalo', rotulo: 'Células', tipo: 'intervalo', mostrarSe: v => !v.fonte, dica: 'Rótulo (data), tempo líquido e perdido. Intervalos abertos como I3:K pegam até a última linha. No histograma: a coluna Início.' },
-    { chave: 'anterior', rotulo: 'Período anterior (opcional)', tipo: 'intervalo', opcional: true, mostrarSe: v => nTipo(v) && !v.fonte, dica: 'Mesmo formato; aparece apagado atrás. Ex.: Q26:S33' },
-    { chave: 'diaSemana', rotulo: 'Mostrar o dia da semana (Seg, Ter…) no eixo', tipo: 'caixa', mostrarSe: nTipo, dica: 'A primeira coluna precisa ser uma data.' },
-    { chave: 'imp', rotulo: 'Marcar os dias com itens "Imp" da agenda', tipo: 'caixa', mostrarSe: nTipo },
-    { chave: 'mesAbrev', rotulo: 'Mostrar o mês abreviado (Jan, Fev…) no eixo', tipo: 'caixa', mostrarSe: v => v.tipo === 'barras', dica: 'Só vale quando cada barra é um mês. O idioma segue o do navegador.' },
-    { chave: 'compromissos', rotulo: 'Compromissos da agenda nos meses', tipo: 'selecao', recarrega: true, mostrarSe: v => v.tipo === 'barras', opcoes: [['auto', 'Automático (se as barras forem meses)'], ['sim', 'Ligado'], ['nao', 'Desligado']], dica: 'Bolinhas sobre a barra do mês, na cor do prazo da Agenda (só os pendentes). Passe o mouse ou toque no mês para ver os nomes.' },
-    { chave: 'compromissosCor', rotulo: 'Cor das bolinhas', tipo: 'selecao', mostrarSe: v => v.tipo === 'barras' && v.compromissos !== 'nao', opcoes: [['prazo', 'Cor do prazo (como na Agenda)'], ['categoria', 'Cor da categoria (anel = prazo)']], dica: 'Dê cores às categorias em “Categorias e cores”.' },
-    { tipo: 'botao', rotulo: 'Categorias e cores…', acao: () => Categorias.abrirEditor(), mostrarSe: v => v.tipo === 'barras' && v.compromissos !== 'nao' },
-    { chave: 'compromissosMax', rotulo: 'Bolinhas por mês (no máximo)', tipo: 'numero', min: 1, max: 10, mostrarSe: v => v.tipo === 'barras' && v.compromissos !== 'nao', dica: 'O resto aparece como +N; a dica lista todos.' },
-    { chave: 'anoMeses', rotulo: 'Ano dos meses (se o rótulo só tiver o mês)', tipo: 'numero', min: 0, mostrarSe: v => v.tipo === 'barras' && v.compromissos !== 'nao', dica: 'Deixe 0 para usar o ano de hoje. Se o rótulo ou a data da célula já trazem o ano, ele vale.' },
-    { chave: 'frente', rotulo: 'Linha na frente', tipo: 'selecao', mostrarSe: v => v.tipo === 'linhas', opcoes: [['liq', 'Tempo líquido'], ['per', 'Perdido']], dica: 'Qual linha fica por cima quando as duas se cruzam.' },
-    { chave: 'passo', rotulo: 'Faixa do histograma', tipo: 'selecao', numero: true, mostrarSe: v => v.tipo === 'histograma', opcoes: [[60, '1 hora'], [30, '30 minutos']] },
-    { chave: 'ativo', rotulo: 'Mostrar este gráfico', tipo: 'caixa' }
+    { tipo: 'abas', abas: [
+      { rotulo: 'Dados', campos: [
+        { tipo: 'custom', montar: () => document.createComment('fonte') },     // o seletor de fonte entra aqui (ver editar)
+        { chave: 'aba', rotulo: 'Aba da planilha', tipo: 'aba', mostrarSe: v => !v.fonte },
+        { chave: 'intervalo', rotulo: 'Células', tipo: 'intervalo', mostrarSe: v => !v.fonte, dica: 'Rótulo (data), tempo líquido e perdido. Intervalos abertos como I3:K pegam até a última linha. No histograma: a coluna Início.' },
+        { chave: 'anterior', rotulo: 'Período anterior (opcional)', tipo: 'intervalo', opcional: true, mostrarSe: v => nTipo(v) && !v.fonte, dica: 'Mesmo formato; aparece apagado atrás. Ex.: Q26:S33' },
+        { chave: 'ativo', rotulo: 'Mostrar este gráfico', tipo: 'caixa' }
+      ] },
+      { rotulo: 'Aparência', campos: [
+        { chave: 'diaSemana', rotulo: 'Mostrar o dia da semana (Seg, Ter…) no eixo', tipo: 'caixa', mostrarSe: nTipo, dica: 'A primeira coluna precisa ser uma data.' },
+        { chave: 'imp', rotulo: 'Marcar os dias com itens "Imp" da agenda', tipo: 'caixa', mostrarSe: nTipo },
+        { chave: 'mesAbrev', rotulo: 'Mostrar o mês abreviado (Jan, Fev…) no eixo', tipo: 'caixa', mostrarSe: v => v.tipo === 'barras', dica: 'Só vale quando cada barra é um mês. O idioma segue o do navegador.' },
+        { chave: 'frente', rotulo: 'Linha na frente', tipo: 'selecao', mostrarSe: v => v.tipo === 'linhas', opcoes: [['liq', 'Tempo líquido'], ['per', 'Perdido']], dica: 'Qual linha fica por cima quando as duas se cruzam.' },
+        { chave: 'passo', rotulo: 'Faixa do histograma', tipo: 'selecao', numero: true, mostrarSe: v => v.tipo === 'histograma', opcoes: [[60, '1 hora'], [30, '30 minutos']] }
+      ] },
+      { rotulo: 'Compromissos', campos: [
+        { chave: 'compromissos', rotulo: 'Compromissos da agenda nos meses', tipo: 'selecao', recarrega: true, mostrarSe: v => v.tipo === 'barras', opcoes: [['auto', 'Automático (se as barras forem meses)'], ['sim', 'Ligado'], ['nao', 'Desligado']], dica: 'Bolinhas sobre a barra do mês, na cor do prazo da Agenda (só os pendentes).' },
+        { chave: 'compromissosCor', rotulo: 'Cor das bolinhas', tipo: 'selecao', mostrarSe: COMP, opcoes: [['prazo', 'Cor do prazo (como na Agenda)'], ['categoria', 'Cor da categoria (anel = prazo)']] },
+        { tipo: 'botao', rotulo: 'Categorias e cores…', acao: () => Categorias.abrirEditor(), mostrarSe: COMP },
+        { chave: 'compromissosMax', rotulo: 'Bolinhas por mês (no máximo)', tipo: 'numero', min: 1, max: 10, mostrarSe: COMP, dica: 'O resto aparece como +N.' },
+        { chave: 'anoMeses', rotulo: 'Ano dos meses (se o rótulo só tiver o mês)', tipo: 'numero', min: 0, mostrarSe: COMP, dica: 'Deixe 0 para usar o ano de hoje.' }
+      ] }
+    ] }
   ];
+  // o seletor de fonte deste gráfico entra no lugar do marcador da aba Dados
+  const comFonte = g => CAMPOS_G.map(c => c.tipo !== 'abas' ? c : Object.assign({}, c, { abas: c.abas.map(a => Object.assign({}, a, { campos: a.campos.map(x =>
+    x.tipo === 'custom' ? FontesUI.campo({ valor: () => g.fonte || '', get eu() { return (ctx.def().titulo || 'Gráficos') + ' › ' + (g.titulo || 'gráfico'); }, nenhuma: 'Nenhuma (aba e células abaixo)', aoEscolher: id => { g.fonte = id; guardar(); Painel.atualizar(); } }) : x) })) }));
   function editar(g) {
     editandoId = g.id; marcarEditando();
     Painel.abrir({
-      id: 'g:' + g.id, titulo: g.titulo || 'Gráfico', subtitulo: 'Gráfico · as mudanças valem na hora', campos: [FontesUI.campo({ valor: () => g.fonte || '', get eu() { return (ctx.def().titulo || 'Gráficos') + ' › ' + (g.titulo || 'gráfico'); }, nenhuma: 'Nenhuma (aba e células abaixo)', aoEscolher: id => { g.fonte = id; guardar(); Painel.atualizar(); } }), ...CAMPOS_G], valores: () => Object.assign({ passo: 60, frente: 'liq', compromissos: 'auto', compromissosMax: 5, anoMeses: 0, compromissosCor: 'prazo' }, g),
+      id: 'g:' + g.id, titulo: g.titulo || 'Gráfico', subtitulo: 'Gráfico · as mudanças valem na hora', campos: comFonte(g), valores: () => Object.assign({ passo: 60, frente: 'liq', compromissos: 'auto', compromissosMax: 5, anoMeses: 0, compromissosCor: 'prazo' }, g),
       aoMudar(chave, valor) {
         g[chave] = valor;
         if (chave === 'tipo' && valor === 'histograma') g.passo = g.passo || 60;

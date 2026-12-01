@@ -299,16 +299,23 @@ Containers.registrar('agenda', ctx => {
   /* ---------- configuração: o ⚙ abre o painel padrão ao lado (o container continua visível) ---------- */
   const CAMPOS = [
     { chave: 'titulo', rotulo: 'Título', tipo: 'texto' },
-    FontesUI.campo({ valor: () => fonteId(), get eu() { return a().titulo; }, nenhuma: 'Nenhuma (aba e células abaixo)',
-      aoEscolher: id => { ctx.ajustar({ fonte: id }); Painel.atualizar(); render(); rodape(); if (ctx.visivel()) carregar(true); } }),
-    { chave: 'aba', rotulo: 'Aba da planilha', tipo: 'aba', mostrarSe: v => !v.fonte },
-    { chave: 'intervalo', rotulo: 'Células', tipo: 'intervalo', mostrarSe: v => !v.fonte, dica: 'Colunas, nesta ordem: Status, ID, Descrição, Horas, Categoria, Rest, Data. Ex.: A3:G' },
-    { chave: 'vermelho', rotulo: 'Data em vermelho até (dias)', tipo: 'numero', min: 0, dica: 'Passou disso, fica amarela; mais longe ainda, verde.' },
-    { chave: 'amarelo', rotulo: 'Data em amarelo até (dias)', tipo: 'numero', min: 0 },
-    { chave: 'concluidas', rotulo: 'Mostrar também os itens concluídos', tipo: 'caixa' },
-    { chave: 'altura', rotulo: 'Altura máxima da lista', tipo: 'numero', min: 8, max: 80, dica: 'Em rem (1 rem ≈ 16 px). Passou disso, a lista rola.' },
-    { chave: 'corCategoria', rotulo: 'Cor das categorias nas etiquetas', tipo: 'caixa', dica: 'A etiqueta de cada item usa a cor que você deu à categoria.' },
-    { tipo: 'botao', rotulo: 'Categorias e cores…', acao: () => Categorias.abrirEditor() }
+    { tipo: 'abas', abas: [
+      { rotulo: 'Dados', campos: [
+        FontesUI.campo({ valor: () => fonteId(), get eu() { return a().titulo; }, nenhuma: 'Nenhuma (aba e células abaixo)',
+          aoEscolher: id => { ctx.ajustar({ fonte: id }); Painel.atualizar(); render(); rodape(); if (ctx.visivel()) carregar(true); } }),
+        { chave: 'aba', rotulo: 'Aba da planilha', tipo: 'aba', mostrarSe: v => !v.fonte },
+        { chave: 'intervalo', rotulo: 'Células', tipo: 'intervalo', mostrarSe: v => !v.fonte, dica: 'Colunas, nesta ordem: Status, ID, Descrição, Horas, Categoria, Rest, Data. Ex.: A3:G' },
+        { chave: 'concluidas', rotulo: 'Mostrar também os itens concluídos', tipo: 'caixa' }
+      ] },
+      { rotulo: 'Aparência', campos: [
+        { chave: 'altura', rotulo: 'Altura máxima da lista', tipo: 'numero', min: 8, max: 80, dica: 'Em rem (1 rem ≈ 16 px). Passou disso, a lista rola.' },
+        { chave: 'corCategoria', rotulo: 'Cor das categorias nas etiquetas', tipo: 'caixa', dica: 'A etiqueta de cada item usa a cor que você deu à categoria.' },
+        { tipo: 'botao', rotulo: 'Categorias e cores…', acao: () => Categorias.abrirEditor() },
+        { tipo: 'titulo', rotulo: 'Cores do prazo' },
+        { chave: 'vermelho', rotulo: 'Data em vermelho até (dias)', tipo: 'numero', min: 0, dica: 'Passou disso, fica amarela; mais longe ainda, verde.' },
+        { chave: 'amarelo', rotulo: 'Data em amarelo até (dias)', tipo: 'numero', min: 0 }
+      ] }
+    ] }
   ];
   q('.ag-engrenagem').onclick = () => Painel.abrir({
     id: 'cfg:' + ctx.id, titulo: a().titulo, subtitulo: 'Agenda · as mudanças valem na hora', alvo: raiz, campos: CAMPOS, valores: a,

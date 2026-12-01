@@ -8,7 +8,7 @@
      FontesUI.seletor({ rotulo, valor: 'id' | '', aoEscolher(id), nenhuma: 'Nenhuma (como hoje)', eu: 'nome deste contêiner' })
         devolve um elemento (para o Painel, campo tipo 'custom'): escolher a fonte, "Editar fonte", "+ Nova fonte" e o aviso "usada também por: …"
         (a Etapa 2 coloca isto no ⚙ de cada contêiner). aoEscolher('') = sem fonte.
-   O editor tem: nome, modo (Minha aba | Automática), aba, intervalo opcional, linha do cabeçalho, campos (coluna, tipo e papel),
+   O editor tem: nome, o botão "Escolher aba e colunas manualmente" (desligado = Automática, o padrão das fontes novas; ligado = Minha aba), aba, e — só no manual — intervalo, linha do cabeçalho e "Descobrir colunas"; campos (coluna, tipo e papel),
    "Descobrir colunas" (lê a aba e sugere os campos; só ACRESCENTA, nunca troca os que você já tem), pré-visualização e "usada por".
    Modo Automática: o botão "Criar aba no Google Sheets" (no editor) e "Criar abas no Google Sheets" (na lista) só criam DEPOIS de você confirmar uma janela que lista as abas e colunas;
    uma aba que já existe nunca é alterada. Precisa do script v-generico-3 ou mais novo (se for antigo, a tela avisa).
@@ -17,8 +17,7 @@
 const FontesUI = (() => {
   const h = Util.h;
   const TIPOS = [['texto', 'Texto'], ['categoria', 'Categoria'], ['numero', 'Número'], ['data', 'Data'], ['hora', 'Hora'], ['duracao', 'Duração'], ['simnao', 'Sim/Não']];
-  const MODOS = [['minha', 'Minha aba'], ['auto', 'Automática']];
-  const CABECALHOS = [['auto', 'Procurar sozinho'], ['0', 'Sem cabeçalho (uso letras: A, B…)'], ['1', 'Linha 1 do intervalo'], ['2', 'Linha 2'], ['3', 'Linha 3']];
+    const CABECALHOS = [['auto', 'Procurar sozinho'], ['0', 'Sem cabeçalho (uso letras: A, B…)'], ['1', 'Linha 1 do intervalo'], ['2', 'Linha 2'], ['3', 'Linha 3']];
   const PID = 'cfg:fontes';
   const norm = s => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   const p2 = n => String(n).padStart(2, '0');
@@ -100,7 +99,7 @@ const FontesUI = (() => {
       if (est.conf) t.append(cartaoCriar());
       t.append(itens);
       if (autos.length && !est.conf) t.append(botaoSheets('Criar abas no Google Sheets', () => pedirCriar(autos.map(f => f.id))));
-      t.append(botao('+ Nova fonte', () => { const f = Fontes.criar({ nome: 'Nova fonte' }); est.id = f.id; est.nova = true; est.previa = null; est.cab = null; desenhar(); }),
+      t.append(botao('+ Nova fonte', () => { const f = Fontes.criar({ nome: 'Nova fonte', modo: 'auto' }); est.id = f.id; est.nova = true; est.previa = null; est.cab = null; desenhar(); }),
         h('p', 'pn-dica', 'Uma fonte diz de onde vêm os registros (aba e colunas). Vários contêineres podem usar a mesma. Apagar uma fonte nunca apaga dados da planilha.'));
       return t;
     }
@@ -115,29 +114,35 @@ const FontesUI = (() => {
 
       t.append(rotulado('Nome', entrada(f.nome, 'Nome da fonte', 'nome', v => mudar({ nome: v.trim() || f.nome }))));
 
-      const modo = Controles.segmentado({ rotulo: 'Modo', id: 'modo', opcoes: MODOS, valor: f.modo, aoEscolher: v => mudar({ modo: v }) });
-      t.append(modo, h('p', 'pn-dica', f.modo === 'auto'
-        ? 'Automática: o site cria e organiza a aba para você, mas só quando você clicar em “Criar aba no Google Sheets” e confirmar. Se a aba já existir, ela não é alterada.'
-        : 'Minha aba: você aponta a aba e as colunas. Pode usar fórmulas suas na planilha.'));
+      /* modo: Automática (padrão) ou "Minha aba" (escolha manual, ligada por este botão) */
+      const manual = f.modo !== 'auto';
+      const sw = h('label', 'pn-caixa fo-manual'), chk = h('input'); chk.type = 'checkbox'; chk.checked = manual; chk.dataset.foco = 'manual';
+      chk.onchange = () => mudar({ modo: chk.checked ? 'minha' : 'auto' });
+      sw.append(chk, h('span', null, 'Escolher aba e colunas manualmente'));
+      t.append(sw, h('p', 'pn-dica', manual
+        ? 'Manual: você aponta a aba, o intervalo e as colunas. Pode usar fórmulas suas na planilha. Desligue para o site cuidar da aba.'
+        : 'Automática: o site cria e organiza a aba para você, só quando você clicar em “Criar aba no Google Sheets” e confirmar. Uma aba que já existe não é alterada.'));
 
       const aba = entrada(f.aba, 'Aba', 'aba', v => mudar({ aba: v.trim() }), 'Nome da aba');
       Combo.ligar(aba, () => abas);
-      t.append(rotulado('Aba', aba));
+      t.append(rotulado(manual ? 'Aba' : 'Nome da aba', aba));
 
-      const inter = entrada(f.intervalo, 'Intervalo (opcional)', 'intervalo', v => {
-        const val = v.trim().toUpperCase();
-        if (val && !Util.REGEX_INTERVALO.test(val)) { est.erro = 'Intervalo inválido. Use o formato A3:G (ou deixe vazio para a aba inteira).'; return desenhar(); }
-        mudar({ intervalo: val });
-      }, 'Vazio = aba inteira (até a coluna Z)');
-      t.append(rotulado('Intervalo (opcional)', inter));
+      if (manual) {
+        const inter = entrada(f.intervalo, 'Intervalo (opcional)', 'intervalo', v => {
+          const val = v.trim().toUpperCase();
+          if (val && !Util.REGEX_INTERVALO.test(val)) { est.erro = 'Intervalo inválido. Use o formato A3:G (ou deixe vazio para a aba inteira).'; return desenhar(); }
+          mudar({ intervalo: val });
+        }, 'Vazio = aba inteira (até a coluna Z)');
+        t.append(rotulado('Intervalo (opcional)', inter));
 
-      t.append(rotulado('Cabeçalho', selecao(CABECALHOS, f.linhaCabecalho === 'auto' ? 'auto' : String(f.linhaCabecalho), 'Linha do cabeçalho', 'cabecalho',
-        v => mudar({ linhaCabecalho: v === 'auto' ? 'auto' : Number(v) })), 'A linha com os nomes das colunas. “Procurar sozinho” olha as 8 primeiras linhas.'));
+        t.append(rotulado('Cabeçalho', selecao(CABECALHOS, f.linhaCabecalho === 'auto' ? 'auto' : String(f.linhaCabecalho), 'Linha do cabeçalho', 'cabecalho',
+          v => mudar({ linhaCabecalho: v === 'auto' ? 'auto' : Number(v) })), 'A linha com os nomes das colunas. “Procurar sozinho” olha as 8 primeiras linhas.'));
+      }
 
       /* campos */
       t.append(h('h3', 'pn-secao', 'Campos (colunas que o site usa)'));
       const lc = h('div', 'fo-campos');
-      if (!f.campos.length) lc.append(h('p', 'pn-dica', 'Nenhum campo ainda. Use “Descobrir colunas” ou “+ Campo”.'));
+      if (!f.campos.length) lc.append(h('p', 'pn-dica', 'Nenhum campo ainda. ' + (manual ? 'Use “Descobrir colunas” ou “+ Campo”.' : 'Toque em “+ Campo”.')));
       f.campos.forEach((c, i) => {
         const l = h('div', 'fo-campo-linha');
         const col = entrada(c.cabecalho, 'Nome da coluna na planilha', 'col:' + i, v => mudar({ campos: f.campos.map((x, k) => k === i ? Object.assign({}, x, { cabecalho: v.trim() }) : x) }), 'Coluna (nome ou letra)');
@@ -156,13 +161,12 @@ const FontesUI = (() => {
       t.append(lc);
       if (est.erro) { const e = h('p', 'pn-erro', est.erro); t.append(e); }
       const acoes = h('div', 'fo-acoes');
-      acoes.append(botao('+ Campo', () => mudar({ campos: f.campos.concat([{ chave: Fontes.chaveDe('campo', f.campos.map(c => c.chave)), cabecalho: '', tipo: 'texto' }]) })),
-        botao(est.ocupado === 'descobrir' ? 'Lendo…' : 'Descobrir colunas', descobrir));
-      if (est.ocupado === 'descobrir') acoes.lastChild.disabled = true;
+      acoes.append(botao('+ Campo', () => mudar({ campos: f.campos.concat([{ chave: Fontes.chaveDe('campo', f.campos.map(c => c.chave)), cabecalho: '', tipo: 'texto' }]) })));
+      if (manual) { acoes.append(botao(est.ocupado === 'descobrir' ? 'Lendo…' : 'Descobrir colunas', descobrir)); if (est.ocupado === 'descobrir') acoes.lastChild.disabled = true; }
       t.append(acoes);
 
       /* modo Automática: criar a aba no Google Sheets */
-      if (f.modo === 'auto') {
+      if (!manual) {
         t.append(h('h3', 'pn-secao', 'Aba no Google Sheets'));
         if (est.conf) t.append(cartaoCriar());
         else t.append(botaoSheets('Criar aba no Google Sheets', () => pedirCriar([f.id])), h('p', 'pn-dica', 'Cria a aba “' + (f.aba || '…') + '” na sua planilha, com os campos acima como colunas.'));
@@ -308,7 +312,7 @@ const FontesUI = (() => {
     let atual = (typeof o.valor === 'function' ? o.valor() : o.valor) || '';
     sel.id = 'fo-sel-' + (++seq); sel.setAttribute('aria-label', o.rotulo || 'Fonte de dados');
     const editar = botao('Editar fonte', () => abrir(atual), 'mini'), nova = botao('+ Nova fonte', () => {
-      const f = Fontes.criar({ nome: 'Nova fonte' }); atual = f.id; if (o.aoEscolher) o.aoEscolher(atual); abrir(f.id, { nova: true });
+      const f = Fontes.criar({ nome: 'Nova fonte', modo: 'auto' }); atual = f.id; if (o.aoEscolher) o.aoEscolher(atual); abrir(f.id, { nova: true });
     }, 'mini');
     function popular() {
       const lista = Fontes.lista();
