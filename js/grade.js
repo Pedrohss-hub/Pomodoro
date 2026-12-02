@@ -1,4 +1,5 @@
-/* Planejador de grade curricular e navegação entre as páginas (abas). Depende de pomodoro.js. */
+/* Planejador de grade curricular e navegação entre as páginas (abas). Depende de pomodoro.js e de core/armazem.js (carregar depois dele).
+   A grade é guardada no Armazém, chave "grade": no navegador e, com a sincronização ligada, no Sheets (botão "Sincronizar agora" em Dados e backup). */
 (() => {
   const MAXP = 15, IDEAL = 10;
   const CURTO = { obr: 'Obrigatória', ele: 'Eletiva', liv: 'Livre' };
@@ -159,13 +160,15 @@ EDM0685|Experimentação e Modelagem|1|2|EST`;
     return out;
   }
 
+  // A grade fica no Armazém (chave "grade": navegador + Sheets quando a sincronização estiver ligada). O que já havia em 'grade-v2' é adotado sem perder nada.
+  Armazem.adotar('grade', LS.get('grade-v2', null));
   let G = (() => {
-    const s = LS.get('grade-v2', null) || LS.get('grade-v1', null);
+    const s = Armazem.obter('grade', null) || LS.get('grade-v2', null) || LS.get('grade-v1', null);
     if (s && Array.isArray(s.dis)) return { dis: s.dis.map(normalizar), atual: s.atual || null, recolher: s.recolher !== false };
     return { dis: seed(), atual: null, recolher: true };
   })();
   let filtro = 'todas', fb = 'todos', busca = '';
-  const salvar = () => LS.set('grade-v2', G);
+  const salvar = () => { LS.set('grade-v2', G); Armazem.guardar('grade', G); };
   const achar = id => G.dis.find(d => d.id === id);
 
   // Período atual: o escolhido, ou o seguinte ao último período com disciplina concluída
@@ -196,11 +199,11 @@ EDM0685|Experimentação e Modelagem|1|2|EST`;
     lado.append(chk, alca);
     l1.append(lado);
 
-    const nome = el('div', 'pl-nome' + (d.nome ? '' : ' sem'), d.nome || 'sem nome — clique para editar');
+    const nome = el('div', 'pl-nome' + (d.nome ? '' : ' sem'), d.nome || '(sem nome)');
     const rod = el('div', 'pl-rod');
     rod.append(el('span', null, credStr(d.aula, d.trab) + (horas(d) ? ' · ' + horas(d) + ' h' : '')));
-    rod.append(el('span', 'pl-tag', CURTO[d.tipo]));
-    if (d.par !== 'any') rod.append(el('span', 'pl-tag' + (conflito ? ' erro' : ''), d.par === 'impar' ? 'só I' : 'só P'));
+    if (noBanco) rod.append(el('span', 'pl-tag', CURTO[d.tipo]));        // no quadro a cor da borda já diz o tipo
+    if (d.par !== 'any' && (conflito || noBanco)) rod.append(el('span', 'pl-tag' + (conflito ? ' erro' : ''), d.par === 'impar' ? 'só I' : 'só P'));
     if (noBanco) d.blocos.forEach(k => rod.append(el('span', null, rotuloBloco(k))));
     c.append(l1, nome, rod);
     return c;
@@ -276,6 +279,7 @@ EDM0685|Experimentação e Modelagem|1|2|EST`;
 
     const liv = opt.filter(d => d.tipo === 'liv');
     card('Optativas livres', soma(liv.filter(plan)), soma(liv.filter(d => d.feita)), 8, 'cr', soma(liv.filter(d => d.feita)) + ' cr concluídos');
+    $('#pl-reqs-sum').textContent = 'Optativas necessárias · ' + soma(opt.filter(plan)) + '/29 cr planejados';
     card('Total de optativas (meta 29 a 32 cr)', soma(opt.filter(plan)), soma(opt.filter(d => d.feita)), 29, 'cr',
       soma(opt.filter(d => d.feita)) + ' cr concluídos' + (soma(opt.filter(plan)) > 32 ? ' · passou de 32' : ''), { max: 32 });
   }
@@ -661,6 +665,28 @@ EDM0685|Experimentação e Modelagem|1|2|EST`;
     } catch (err) { avisar('Não consegui importar: ' + err.message); }
   };
 
+  /* ---------- sincronização com o Sheets (pelo Armazém) ---------- */
+  Armazem.usar('grade', () => {                                   // chegou uma grade mais nova de outro aparelho
+    const s = Armazem.obter('grade', null);
+    if (!s || !Array.isArray(s.dis)) return;
+    G = estadoDe(s); LS.set('grade-v2', G); desenhar(); infoPadrao();
+    avisar('Grade atualizada por outro aparelho.');
+  });
+  const horaSync = ms => new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  function infoSync() {
+    const e = Armazem.estado(), box = $('#pl-sync-info');
+    box.className = 'dica' + (e.ok === false ? ' erro' : e.ok ? ' ok' : '');
+    box.textContent = !Armazem.conf().ligado ? 'Sincronização desligada neste aparelho (ligue em Configurações → sincronizar entre aparelhos).'
+      : e.ok === null ? 'Sincronização ligada, ainda sem conferir.'
+        : e.ok ? 'Sincronizado com o Google Sheets às ' + horaSync(e.em) + '.' : 'Falhou ao sincronizar: ' + e.erro;
+  }
+  $('#pl-sync').onclick = async () => {
+    if (!Armazem.ativo()) { avisar('Ligue a sincronização em Configurações e informe a URL e o token.'); infoSync(); return; }
+    $('#pl-sync-info').textContent = 'Sincronizando…'; await Armazem.sincronizar(); infoSync();
+  };
+  document.addEventListener('armazem-estado', infoSync);
+
   desenhar();
   infoPadrao();
+  infoSync();
 })();

@@ -40,7 +40,7 @@
 
 <script src="js/tema.js?v=2"></script>
 <link rel="stylesheet" href="css/base.css?v=6">
-<link rel="stylesheet" href="css/grade.css?v=5">
+<link rel="stylesheet" href="css/grade.css?v=6">
 <link rel="stylesheet" href="css/planilha.css?v=15">
 <link rel="stylesheet" href="css/graficos.css?v=9">
 <link rel="stylesheet" href="css/layout.css?v=13">
@@ -107,16 +107,21 @@
       <h1>Planejador de grade</h1>
       <div class="pl-ctrl">
         <label>Período atual <select id="pl-atual"></select></label>
-        <label class="teste"><input type="checkbox" id="pl-recolher"> Recolher períodos passados</label>
-        <button type="button" class="pl-btn" id="pl-tabela">Editar em tabela</button>
-        <button type="button" class="pl-btn js-padrao" title="Guarda a grade atual como o estado para onde &quot;Voltar ao padrão&quot; retorna">Salvar como padrão</button>
+        <details class="pl-menu">
+          <summary class="pl-btn">Mais opções</summary>
+          <div class="pl-menu-lista">
+            <label class="teste"><input type="checkbox" id="pl-recolher"> Recolher períodos passados</label>
+            <button type="button" class="pl-btn" id="pl-tabela">Editar em tabela</button>
+            <button type="button" class="pl-btn js-padrao" title="Guarda a grade atual como o estado para onde &quot;Voltar ao padrão&quot; retorna">Salvar como padrão</button>
+          </div>
+        </details>
       </div>
     </div>
-    <p class="dica" style="margin-bottom:1rem">Arraste os cartões (pela alça ⋮⋮ no celular) para os períodos. Clique num cartão para editar. I = semestres ímpares (1º, 3º…), P = pares (2º, 4º…).</p>
+    <p class="dica" style="margin-bottom:1rem">Arraste um cartão (no celular, pela alça ⋮⋮) para o período. Toque nele para editar ou mudar o período.</p>
     <div class="pl-resumo" id="pl-resumo"></div>
 
-    <details class="pl-reqs-box" open>
-      <summary>Optativas necessárias</summary><div class="cx-corpo">
+    <details class="pl-reqs-box">
+      <summary id="pl-reqs-sum">Optativas necessárias</summary><div class="cx-corpo">
       <div class="pl-reqs" id="pl-reqs"></div>
       <p class="dica" style="margin-top:.6rem">Contam só os créditos-aula, e só de disciplinas com período ou concluídas. Preencha créditos e blocos de cada disciplina para o contador ficar certo. Clique num bloco para ver as disciplinas dele.</p>
     </div></details>
@@ -142,20 +147,21 @@
           <span><i style="background:var(--t-ele)"></i>Optativa eletiva</span>
           <span><i style="background:var(--t-liv)"></i>Optativa livre</span>
           <span><i style="background:var(--ok-fundo);border:1px solid var(--ok-borda)"></i>Concluída</span>
-          <span>Borda tracejada vermelha: pendente em período passado</span>
-          <span>Colunas tracejadas: além dos 10 semestres ideais (limite de 15)</span>
+          <span>Borda vermelha tracejada: pendente em período passado · colunas tracejadas: além do ideal</span>
         </div>
       </section>
     </div>
 
     <details class="pl-dados">
       <summary>Dados e backup</summary><div class="cx-corpo">
-      <p class="dica" style="margin-top:.75rem">A grade fica salva só neste navegador. Exporte um backup de vez em quando.</p>
+      <p class="dica" style="margin-top:.75rem">A grade fica neste navegador e, com a sincronização ligada, também no seu Google Sheets. Exportar um backup de vez em quando ainda é boa ideia.</p>
+      <p class="dica" id="pl-sync-info"></p>
       <p class="dica" id="pl-padrao-info"></p>
       <div class="acoes">
         <button type="button" class="pl-btn pri js-padrao">Salvar grade atual como padrão</button>
         <button type="button" class="pl-btn" id="pl-resetar">Voltar ao padrão</button>
         <button type="button" class="pl-btn" id="pl-desfazer" hidden>Desfazer último reset/importação</button>
+        <button type="button" class="pl-btn pri" id="pl-sync">Sincronizar agora</button>
         <button type="button" class="pl-btn" id="pl-exportar">Exportar JSON</button>
         <button type="button" class="pl-btn" id="pl-importar">Importar JSON</button>
         <button type="button" class="pl-btn perigo" id="pl-fabrica">Restaurar padrão de fábrica</button>
@@ -368,8 +374,8 @@
 <script src="js/core/legado.js?v=1"></script>
 <script src="js/pomodoro.js?v=11"></script>
 <script src="js/planilha.js?v=5"></script>
-<script src="js/grade.js?v=3"></script>
 <script src="js/core/armazem.js?v=1"></script>
+<script src="js/grade.js?v=5"></script>
 <script src="js/core/fontes.js?v=4"></script>
 <script src="js/core/containers.js?v=6"></script>
 <script src="js/core/configuracoes.js?v=2"></script>
