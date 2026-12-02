@@ -48,3 +48,6 @@
   .cal-dica-item em { color: var(--soft); font-style: normal; font-size: .72rem; }
   .cal-dica-item.feita .cal-dica-desc { text-decoration: line-through; }
   .cal-dica-item.feita, .cal-dica-item.passado { opacity: .6; }
+  /* modo 4 semanas: o mês aparece pequeno ao lado do número (1º dia de cada mês e 1º da tela) */
+  .cal-num { white-space: nowrap; }
+  .cal-num small { margin-left: .15rem; font-size: .58rem; font-weight: 600; opacity: .75; }

@@ -8,24 +8,31 @@
      - passar o mouse num dia que tem itens mostra uma dica com eles (dia sem itens não mostra nada); no toque vale o clique
      - itens da categoria em destaque (padrão "Imp", a mesma marca dos gráficos) ficam dourados
      - clicar num dia abre um pop-up com os itens dele; ‹ › trocam de mês e "Hoje" volta ao mês de agora
-   Configuração (em js/paginas.js ou no ⚙ do quadro): { titulo, concluidas, inicio, destaque, maximo }
+   Configuração (em js/paginas.js ou no ⚙ do quadro): { titulo, modo, concluidas, inicio, destaque, maximo }
+     modo        'mes' = o mês inteiro (padrão); 'semanas' = 4 semanas RELATIVAS A HOJE: a 1ª linha é a semana passada, a 2ª é a semana atual
+                 e as 3 seguintes vêm depois (SEMANAS_ANTES e SEMANAS_DEPOIS, no topo do arquivo). Segue "inicio"; ‹ › andam 1 semana e "Hoje" volta
      concluidas  true = mostra também os concluídos, riscados (padrão); false = esconde
      inicio      0 = a semana começa no domingo (padrão); 1 = na segunda
      destaque    categoria em destaque ("" = nenhuma); maximo = quantos itens cabem por dia antes do "+N" (padrão 3)
      corCategoria  true = cada item leva a cor da sua categoria (Categorias e cores); o destaque dourado continua mandando; desligado = como sempre
    Carregue depois de containers.js; estilos em css/calendario.css. Não grava nada. */
 Containers.registrar('calendario', ctx => {
-  const PADRAO = { titulo: 'Calendário', fonte: '', concluidas: true, inicio: 0, destaque: 'Imp', maximo: 3, corCategoria: false };
+  const PADRAO = { titulo: 'Calendário', fonte: '', modo: 'mes', concluidas: true, inicio: 0, destaque: 'Imp', maximo: 3, corCategoria: false };
+  const SEMANAS_ANTES = 1, SEMANAS_DEPOIS = 3;                          // modo 'semanas': quantas semanas antes e depois da atual
   const c = () => Object.assign({}, PADRAO, ctx.def());              // configuração de agora (padrão + o que você mudou)
   const h = Util.h;
   const MESES = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' });
   const DIA_LONGO = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const DIA_CURTO = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'long' });
+  const PERIODO = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });         // idioma do navegador
+  const MES_CURTO = new Intl.DateTimeFormat(undefined, { month: 'short' });
   const SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
   const maiuscula = s => s.charAt(0).toUpperCase() + s.slice(1);
   const chave = (a, m, d) => a + '-' + m + '-' + d;
   const hoje = () => { const t = new Date(); return [t.getFullYear(), t.getMonth(), t.getDate()]; };
   let vis = hoje().slice(0, 2);                                       // mês em tela: [ano, mês 0-11]
+  let desl = 0;                                                       // modo 'semanas': quantas semanas andou em relação a hoje (0 = a atual na 2ª linha)
+  const emSemanas = () => c().modo === 'semanas';
   let diaHoje = chave(...hoje());
 
   /* ---------- HTML do container (só texto fixo: nada digitado por você entra aqui) ---------- */
@@ -104,19 +111,32 @@ Containers.registrar('calendario', ctx => {
   /* ---------- desenhar o mês ---------- */
   function render() {
     q('.cal-titulo').textContent = c().titulo;
-    q('.cal-mes').textContent = maiuscula(MESES.format(new Date(vis[0], vis[1], 1)));
-    const ini = c().inicio === 1 ? 1 : 0;
+    const ini = c().inicio === 1 ? 1 : 0, sem = emSemanas();
     q('.cal-semana').replaceChildren(...Array.from({ length: 7 }, (_, i) => h('span', null, SEMANA[(i + ini) % 7])));
-    const primeiro = new Date(vis[0], vis[1], 1), desloc = (primeiro.getDay() - ini + 7) % 7;
-    const dias = new Date(vis[0], vis[1] + 1, 0).getDate(), semanas = Math.ceil((desloc + dias) / 7);
+    let primeiroDia, semanas;
+    if (sem) {                                                        // 4 semanas: começa na semana passada (a atual fica na 2ª linha)
+      const [a, m, d] = hoje(), desloc = (new Date(a, m, d).getDay() - ini + 7) % 7;
+      primeiroDia = new Date(a, m, d - desloc + 7 * (desl - SEMANAS_ANTES)); semanas = SEMANAS_ANTES + 1 + SEMANAS_DEPOIS;
+      const fim = new Date(primeiroDia.getFullYear(), primeiroDia.getMonth(), primeiroDia.getDate() + semanas * 7 - 1);
+      const ano = primeiroDia.getFullYear() !== fim.getFullYear() || fim.getFullYear() !== hoje()[0] ? ' ' + fim.getFullYear() : '';     // o ano só aparece quando não é o de hoje (ou o período vira o ano)
+      q('.cal-mes').textContent = PERIODO.format(primeiroDia) + ' – ' + PERIODO.format(fim) + ano;
+    } else {
+      q('.cal-mes').textContent = maiuscula(MESES.format(new Date(vis[0], vis[1], 1)));
+      const primeiro = new Date(vis[0], vis[1], 1), desloc = (primeiro.getDay() - ini + 7) % 7, dias = new Date(vis[0], vis[1] + 1, 0).getDate();
+      primeiroDia = new Date(vis[0], vis[1], 1 - desloc); semanas = Math.ceil((desloc + dias) / 7);
+    }
+    const ant = q('.cal-ant'), prox = q('.cal-prox'), rotAnt = sem ? 'Semana anterior' : 'Mês anterior', rotProx = sem ? 'Próxima semana' : 'Próximo mês';
+    [[ant, rotAnt], [prox, rotProx]].forEach(([b, t]) => { b.title = t; b.setAttribute('aria-label', t); }); q('.cal-hoje').title = sem ? 'Voltar para a semana de hoje' : 'Voltar para o mês de hoje';
     const mapa = porDia(), max = Math.max(1, Math.round(Number(c().maximo)) || 3);
     const cels = [];
     for (let i = 0; i < semanas * 7; i++) {
-      const d = new Date(vis[0], vis[1], 1 - desloc + i), k = chave(d.getFullYear(), d.getMonth(), d.getDate()), itens = mapa.get(k) || [];
-      const b = h('button', 'cal-dia' + (d.getMonth() !== vis[1] ? ' fora' : '') + (k === diaHoje ? ' hoje' : '') + (itens.length ? ' tem' : ''));
+      const d = new Date(primeiroDia.getFullYear(), primeiroDia.getMonth(), primeiroDia.getDate() + i), k = chave(d.getFullYear(), d.getMonth(), d.getDate()), itens = mapa.get(k) || [];
+      const b = h('button', 'cal-dia' + (!sem && d.getMonth() !== vis[1] ? ' fora' : '') + (k === diaHoje ? ' hoje' : '') + (itens.length ? ' tem' : ''));
       b.type = 'button'; b.dataset.dia = d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate();
       b.setAttribute('aria-label', DIA_CURTO.format(d) + (itens.length ? ', ' + (itens.length === 1 ? '1 item' : itens.length + ' itens') : ', sem itens'));
-      b.append(h('span', 'cal-num', String(d.getDate())));
+      const num = h('span', 'cal-num', String(d.getDate()));
+      if (sem && (i === 0 || d.getDate() === 1)) num.append(h('small', null, MES_CURTO.format(d).replace('.', '')));   // em semanas, o 1º dia de cada mês (e o primeiro da tela) mostra o mês, pequeno
+      b.append(num);
       const lista = h('span', 'cal-itens'), pontos = h('span', 'cal-pontos');
       itens.slice(0, max).forEach(x => {
         const it = corar(h('span', 'cal-item' + classeItem(x)), x);
@@ -179,10 +199,10 @@ Containers.registrar('calendario', ctx => {
   });
 
   /* ---------- navegação ---------- */
-  const mover = n => { const d = new Date(vis[0], vis[1] + n, 1); vis = [d.getFullYear(), d.getMonth()]; render(); };
+  const mover = n => { if (emSemanas()) { desl += n; render(); return; } const d = new Date(vis[0], vis[1] + n, 1); vis = [d.getFullYear(), d.getMonth()]; render(); };
   q('.cal-ant').onclick = () => mover(-1);
   q('.cal-prox').onclick = () => mover(1);
-  q('.cal-hoje').onclick = () => { vis = hoje().slice(0, 2); render(); };
+  q('.cal-hoje').onclick = () => { vis = hoje().slice(0, 2); desl = 0; render(); };
 
   /* ---------- configuração: o ⚙ abre o painel padrão ao lado ---------- */
   const CAMPOS = [
@@ -194,6 +214,7 @@ Containers.registrar('calendario', ctx => {
         { chave: 'concluidas', rotulo: 'Mostrar também os itens concluídos (riscados)', tipo: 'caixa' }
       ] },
       { rotulo: 'Aparência', campos: [
+        { chave: 'modo', rotulo: 'O que mostrar', tipo: 'selecao', opcoes: [['mes', 'O mês inteiro'], ['semanas', '4 semanas: a semana atual é a 2ª']], dica: 'Em 4 semanas, a 1ª linha mostra a semana passada e as 3 últimas, as próximas.' },
         { chave: 'inicio', rotulo: 'A semana começa na', tipo: 'selecao', numero: true, opcoes: [[0, 'Domingo'], [1, 'Segunda']] },
         { chave: 'maximo', rotulo: 'Itens por dia antes do "+N"', tipo: 'numero', min: 1, max: 8 },
         Categorias.agenda.campo({ chave: 'destaque', rotulo: 'Categoria em destaque', vazio: 'Nenhuma (não destacar)', dica: 'Os itens dessa categoria ficam dourados.', mudar: (k, v) => mudar(k, v), voltar: () => abrirConfig() }),
