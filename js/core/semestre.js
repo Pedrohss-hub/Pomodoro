@@ -8,6 +8,8 @@
        disciplinas: [ { id, nome, codigo, cor,             // cor: '' = automática
            horarios:   [ { dia: 0-6 (0 = domingo), ini: 'HH:mm', fim: 'HH:mm', local } ],
            avaliacoes: [ { id, nome, peso, nota } ],       // nota: '' = ainda não saiu; peso: número (> 0)
+           medias:     [ { id, nome, op, entradas, se, senao } ],   // médias calculadas (opcional; ver "a conta da média" abaixo)
+           final: '',                                       // id da média que vale como final ('' = a última)
            requisitos: [ { id, nome, feito } ],            // coisas que precisam ser cumpridas (entregar trabalho, etc.), sem nota
            aulas, faltas } ] }                             // aulas previstas no semestre e faltas até agora (0 = não controlar)
 
@@ -16,7 +18,7 @@
      Semestre.salvar()                     grava e avisa a página toda (evento 'semestre-mudou')
      Semestre.nova(nome) / achar(id) / apagar(id)
      Semestre.cor(d)                       a cor da disciplina (a escolhida ou uma automática)
-     Semestre.calcular(d)                  { media, lancado, total, precisa, situacao, presenca: {...}, pendentes }
+     Semestre.calcular(d)                  { media, valores, completa, precisa, situacao, presenca: {...}, pendentes }
      Semestre.minutos('08:30') / hora(510) conversões
      Semestre.formatar(6.5)                número no idioma do navegador
    Carregue depois de armazem.js e util.js, antes dos arquivos de js/containers/. */
@@ -31,7 +33,7 @@ const Semestre = (() => {
     const o = (s && typeof s === 'object') ? s : {};
     o.regras = Object.assign({ media: 5, presenca: 70, max: 10 }, o.regras);
     o.disciplinas = (Array.isArray(o.disciplinas) ? o.disciplinas : []).map(d => Object.assign({
-      id: novoId(), nome: '', codigo: '', cor: '', horarios: [], avaliacoes: [], requisitos: [], aulas: 0, faltas: 0
+      id: novoId(), nome: '', codigo: '', cor: '', horarios: [], avaliacoes: [], medias: [], final: '', requisitos: [], aulas: 0, faltas: 0
     }, d));
     return o;
   }
@@ -60,22 +62,55 @@ const Semestre = (() => {
   const hora = m => p2(Math.floor(m / 60)) + ':' + p2(m % 60);
   const formatar = n => (n == null ? '—' : n.toLocaleString(undefined, { maximumFractionDigits: 2 }));
 
-  /* Média ponderada só com as notas que já saíram; "precisa" = média que falta tirar nas avaliações restantes para chegar à mínima. */
+  /* ---------- a conta da média ----------
+     Sem "medias": a média final é a média ponderada das avaliações (peso de cada uma).
+     Com "medias": cada média calculada junta avaliações e médias ANTERIORES da lista (nunca as seguintes, então não há ciclo):
+       { id, nome, op: 'media' | 'min' | 'max' | 'soma', entradas: [{ ref, peso }],
+         se: { refs: [ids], min }  (opcional) só vale se TODAS as refs forem >= min (min vazio = média mínima das regras),
+         senao: { op, entradas }    o que usar quando a condição não vale }
+     A média final é a escolhida em d.final (vazio = a última da lista).
+     Notas que ainda não saíram são ignoradas (média parcial); uma condição sem todas as notas conhecidas conta como "não vale". */
+  const pesoDe = p => { const n = numero(p); return n != null && n > 0 ? n : 1; };
+  const notaDe = a => (a.nota === '' || a.nota == null ? null : numero(a.nota));
+  function aplicar(op, entradas, v) {
+    const xs = (entradas || []).map(e => ({ x: v[e.ref], p: pesoDe(e.peso) })).filter(e => e.x != null);
+    if (!xs.length) return null;
+    if (op === 'min') return Math.min(...xs.map(e => e.x));
+    if (op === 'max') return Math.max(...xs.map(e => e.x));
+    if (op === 'soma') return xs.reduce((s, e) => s + e.x * e.p, 0);
+    return xs.reduce((s, e) => s + e.x * e.p, 0) / xs.reduce((s, e) => s + e.p, 0);
+  }
+  // valores de todos os itens; "falta" = valor a usar nas notas que ainda não saíram (null = ignorar)
+  function valores(d, falta) {
+    const v = {}, lim = D.regras.media;
+    d.avaliacoes.forEach(a => { const n = notaDe(a); v[a.id] = n != null ? n : falta; });
+    if (!d.medias.length) { v.__final = aplicar('media', d.avaliacoes.map(a => ({ ref: a.id, peso: a.peso })), v); return v; }
+    d.medias.forEach(m => {
+      const refs = (m.se && m.se.refs) || [], minimo = m.se && numero(m.se.min) != null ? numero(m.se.min) : lim;
+      const vale = !refs.length || refs.every(r => v[r] != null && v[r] >= minimo);
+      v[m.id] = vale ? aplicar(m.op, m.entradas, v) : aplicar((m.senao && m.senao.op) || 'min', m.senao && m.senao.entradas, v);
+    });
+    const fin = d.medias.find(m => m.id === d.final) || d.medias[d.medias.length - 1];
+    v.__final = v[fin.id];
+    return v;
+  }
   function calcular(d) {
-    const r = D.regras, itens = d.avaliacoes.map(a => ({ peso: numero(a.peso) > 0 ? numero(a.peso) : 1, nota: a.nota === '' || a.nota == null ? null : numero(a.nota) }));
-    const lanc = itens.filter(i => i.nota != null);
-    const pesoL = lanc.reduce((s, i) => s + i.peso, 0), pesoT = itens.reduce((s, i) => s + i.peso, 0);
-    const pontos = lanc.reduce((s, i) => s + i.nota * i.peso, 0);
-    const media = pesoL ? pontos / pesoL : null;
-    let precisa = null, situacao = itens.length ? (lanc.length ? 'andamento' : 'sem-notas') : 'vazio';
-    if (pesoT > pesoL && itens.length) {
-      precisa = (r.media * pesoT - pontos) / (pesoT - pesoL);
-      if (precisa <= 0) situacao = 'garantida'; else if (precisa > r.max) situacao = 'impossivel'; else if (lanc.length) situacao = 'andamento';
-    } else if (pesoL && pesoL >= pesoT && itens.length) situacao = media >= r.media ? 'garantida' : 'impossivel';   // tudo lançado: média final
+    const r = D.regras, parcial = valores(d, null), media = parcial.__final;
     const pend = d.requisitos.filter(x => !x.feito).length;
+    const faltam = d.avaliacoes.filter(a => notaDe(a) == null).length, completa = d.avaliacoes.length > 0 && !faltam;
+    const f = x => valores(d, x).__final;
+    let precisa = null, situacao = d.avaliacoes.length ? (faltam < d.avaliacoes.length ? 'andamento' : 'sem-notas') : 'vazio';
+    if (d.avaliacoes.length) {
+      if (f(r.max) == null) situacao = 'sem-formula';                           // a média não usa nenhuma avaliação
+      else if (completa) situacao = media >= r.media ? 'garantida' : 'impossivel';
+      else if (f(0) >= r.media) situacao = 'garantida';
+      else if (f(r.max) < r.media) situacao = 'impossivel';
+      else { let a = 0, b = r.max; for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if (f(m) >= r.media) b = m; else a = m; } precisa = Math.ceil(b * 100 - 1e-6) / 100; }
+      if (situacao === 'impossivel' && !completa) precisa = null;
+    }
     const aulas = Math.max(0, parseInt(d.aulas) || 0), faltas = Math.max(0, parseInt(d.faltas) || 0);
     const permitidas = aulas ? Math.floor(aulas * (100 - r.presenca) / 100) : null;
-    return { media, lancado: pesoL, total: pesoT, precisa, situacao, pendentes: pend,
+    return { media, valores: parcial, completa, precisa, situacao, pendentes: pend,
       presenca: { controla: aulas > 0, aulas, faltas, permitidas, restam: permitidas == null ? null : permitidas - faltas, ok: permitidas == null ? true : faltas <= permitidas } };
   }
 

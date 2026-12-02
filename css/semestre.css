@@ -11,8 +11,10 @@
   .hor-dia-cab.hoje { color: var(--destaque); }
   .hor-eixo { position: relative; grid-column: 1; grid-row: 2; font-size: .66rem; color: var(--soft); font-variant-numeric: tabular-nums; }
   .hor-eixo span { position: absolute; right: .2rem; transform: translateY(-.45em); }
-  .hor-col { position: relative; grid-row: 2; border-left: 1px solid var(--line); background: repeating-linear-gradient(to bottom, transparent 0, transparent calc(2.6rem - 1px), var(--line) calc(2.6rem - 1px), var(--line) 2.6rem); }
-  .hor-col.hoje { background-color: color-mix(in srgb, var(--destaque) 6%, transparent); }
+  .hor-col { position: relative; grid-row: 2; border-left: 1px solid var(--line); background: repeating-linear-gradient(135deg, transparent 0 .35rem, color-mix(in srgb, var(--line) 55%, transparent) .35rem .45rem); }   /* o fundo listrado só aparece nas faixas escondidas */
+  .hor-faixa { position: absolute; left: 0; right: 0; background: repeating-linear-gradient(to bottom, var(--card) 0, var(--card) calc(2.6rem - 1px), var(--line) calc(2.6rem - 1px), var(--line) 2.6rem); }   /* 2.6rem = ALT_HORA em horario.js */
+  .hor-pausa { right: .5rem !important; color: var(--soft); font-weight: 700; }
+  .hor-col.hoje .hor-faixa { background-color: color-mix(in srgb, var(--destaque) 7%, var(--card)); }
   .hor-bloco { position: absolute; display: flex; flex-direction: column; gap: .05rem; box-sizing: border-box; overflow: hidden; padding: .15rem .25rem; border: 1px solid color-mix(in srgb, var(--cor) 55%, var(--card)); border-left: 4px solid var(--cor); border-radius: calc(.4rem * var(--raio)); background: color-mix(in srgb, var(--cor) 20%, var(--card)); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
   .hor-bloco:hover, .hor-bloco:focus-visible { background: color-mix(in srgb, var(--cor) 32%, var(--card)); outline: none; z-index: 1; }
   .hor-bloco b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .74rem; line-height: 1.2; }
@@ -38,7 +40,7 @@
   .hd-linha input[type="text"] { grid-column: 1 / 4; }
 
   /* notas */
-  .not-lista { display: grid; gap: .75rem; }
+  .not-lista { display: grid; gap: .6rem; overflow-y: auto; align-content: start; padding-right: .15rem; }
   .not-card { --cor: var(--soft); min-width: 0; border: 1.5px solid var(--line); border-left: 5px solid var(--cor); border-radius: calc(.8rem * var(--raio)); background: color-mix(in srgb, var(--card) 70%, var(--bg)); overflow: hidden; }
   .not-cab { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; width: 100%; box-sizing: border-box; padding: .6rem .8rem; border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
   .not-cab i { flex: none; width: .7rem; height: .7rem; border-radius: 50%; background: var(--cor); }
@@ -69,3 +71,20 @@
   .not-faltas { min-width: 1.5rem; text-align: center; font-variant-numeric: tabular-nums; }
   .not-pres-info { margin: 0; font-size: .8rem; color: var(--soft); }
   .not-pres-info.alerta { color: var(--erro); font-weight: 600; }
+
+  /* médias calculadas */
+  .not-card.com-medias .c-peso { display: none; }
+  .not-card.com-medias .not-linha { grid-template-columns: minmax(0, 1fr) 4.2rem 2.2rem; }
+  .not-meds { display: grid; gap: .4rem; }
+  .not-med { border: 1px solid var(--line); border-radius: calc(.5rem * var(--raio)); padding: .4rem; background: var(--card); }
+  .not-med-topo { display: grid; grid-template-columns: minmax(0, 1fr) auto auto 2.2rem; gap: .3rem; align-items: center; }
+  .not-med-val { min-width: 2.2rem; text-align: right; font-variant-numeric: tabular-nums; }
+  .not-med-corpo { display: grid; gap: .5rem; margin-top: .5rem; padding-top: .5rem; border-top: 1px dashed var(--line); }
+  .not-ent, .not-se { display: grid; gap: .25rem; }
+  .not-se { padding: .4rem; border-left: 3px solid var(--line); }
+  .not-ent select, .not-final select { padding: .3rem .4rem; border: 1.5px solid var(--line); border-radius: calc(.4rem * var(--raio)); background: var(--card); font: inherit; font-size: .85rem; color: inherit; max-width: 100%; }
+  .not-ent-item { display: grid; grid-template-columns: auto minmax(0, 1fr) 3.6rem; gap: .4rem; align-items: center; font-size: .82rem; }
+  .not-ent-item span { overflow-wrap: anywhere; }
+  .not-cond, .not-se-min { display: flex; align-items: center; gap: .4rem; font-size: .82rem; }
+  .not-se-min input { width: 3.6rem; }
+  .not-final { font-size: .85rem; font-weight: 600; }

@@ -6,11 +6,12 @@
      - se duas aulas se sobrepõem, elas ficam lado a lado e o quadro avisa o conflito
    Os dados ficam em Semestre (js/core/semestre.js), os mesmos do container "notas": a disciplina é cadastrada uma vez só,
    e vai para o Sheets junto com as outras configurações quando a sincronização estiver ligada.
-   Configuração (js/paginas.js ou ⚙ do quadro): { titulo, inicio }   inicio = 0 domingo, 1 segunda... (vazio = o do idioma do navegador)
+   Configuração (js/paginas.js ou ⚙ do quadro): { titulo, inicio, compactar }
+     compactar   true (padrão) = horas seguidas SEM aula (2 ou mais) viram uma faixa estreita "⋮", para a tabela não ficar enorme (ex.: aulas de manhã e à noite)   inicio = 0 domingo, 1 segunda... (vazio = o do idioma do navegador)
    Dias da semana pelo navegador (Intl): nenhum nome fixo no código. Estilos em css/semestre.css. */
 Containers.registrar('horario', ctx => {
   const h = Util.h;
-  const PADRAO = { titulo: 'Horário das disciplinas', inicio: null };
+  const PADRAO = { titulo: 'Horário das disciplinas', inicio: null, compactar: true };
   const c = () => Object.assign({}, PADRAO, ctx.def());
   const NOME_DIA = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
   const nomeDia = dia => NOME_DIA.format(new Date(2024, 0, 7 + dia));            // 7/jan/2024 foi um domingo
@@ -20,7 +21,7 @@ Containers.registrar('horario', ctx => {
     try { const l = new Intl.Locale(navigator.language), w = l.weekInfo || (l.getWeekInfo && l.getWeekInfo()); if (w && w.firstDay) return w.firstDay % 7; } catch { /* sem Intl.Locale: usa segunda */ }
     return 1;
   };
-  const ALT_HORA = 2.6;                                                          // rem por hora na tabela
+  const ALT_HORA = 2.6, SEP = 1.1;                                               // rem por hora na tabela; altura da faixa que esconde horas sem aula
 
   /* ---------- HTML fixo ---------- */
   const raiz = h('section', 'box hor-box');
@@ -72,23 +73,40 @@ Containers.registrar('horario', ctx => {
     tabela.replaceChildren();
     const conflitos = [];
     if (S.disciplinas.length) {
-      const h0 = todas.length ? Math.floor(Math.min(...todas.map(a => a.ini)) / 60) : 8;
-      const h1 = todas.length ? Math.ceil(Math.max(...todas.map(a => a.fim)) / 60) : 12;
-      const alt = (h1 - h0) * ALT_HORA;
+      // faixas de horas com aula; buracos de 2 horas ou mais sem aula viram uma faixa estreita (se "compactar" estiver ligado)
+      const ocupadas = new Set();
+      todas.forEach(a => { for (let m = Math.floor(a.ini / 60); m < Math.ceil(a.fim / 60); m++) ocupadas.add(m); });
+      const hMin = todas.length ? Math.min(...ocupadas) : 8, hMax = todas.length ? Math.max(...ocupadas) + 1 : 12;
+      const segs = [];                                                               // { h0, h1, topo } (topo em rem)
+      for (let m = hMin; m < hMax; m++) {
+        if (c().compactar && !ocupadas.has(m)) {
+          let k = m; while (k < hMax && !ocupadas.has(k)) k++;
+          if (k - m >= 2) { m = k - 1; continue; }                                   // 2 horas ou mais sem aula: fica de fora (vira a faixa estreita)
+        }
+        const ult = segs[segs.length - 1];
+        if (ult && ult.h1 === m) ult.h1 = m + 1; else segs.push({ h0: m, h1: m + 1 });
+      }
+      if (!segs.length) segs.push({ h0: hMin, h1: hMax });
+      let alt = 0; segs.forEach((sg, i) => { sg.topo = alt; alt += (sg.h1 - sg.h0) * ALT_HORA + (i < segs.length - 1 ? SEP : 0); });
+      const y = min => { const sg = segs.find(k => min >= k.h0 * 60 && min <= k.h1 * 60) || segs[min < segs[0].h0 * 60 ? 0 : segs.length - 1]; return sg.topo + (Math.min(Math.max(min, sg.h0 * 60), sg.h1 * 60) - sg.h0 * 60) / 60 * ALT_HORA; };
       tabela.style.setProperty('--hor-cols', dias.length);
       tabela.append(h('div', 'hor-canto'));
       const hoje = new Date().getDay();
       dias.forEach(dia => tabela.append(h('div', 'hor-dia-cab' + (dia === hoje ? ' hoje' : ''), maiuscula(nomeDia(dia)))));
       const eixo = h('div', 'hor-eixo'); eixo.style.height = alt + 'rem';
-      for (let m = h0; m < h1; m++) { const t = h('span', null, Semestre.hora(m * 60)); t.style.top = (m - h0) * ALT_HORA + 'rem'; eixo.append(t); }
+      segs.forEach((sg, i) => {
+        for (let m = sg.h0; m < sg.h1; m++) { const t = h('span', null, Semestre.hora(m * 60)); t.style.top = sg.topo + (m - sg.h0) * ALT_HORA + 'rem'; eixo.append(t); }
+        if (i < segs.length - 1) { const t = h('span', 'hor-pausa', '⋮'); t.title = 'Sem aulas entre ' + Semestre.hora(sg.h1 * 60) + ' e ' + Semestre.hora(segs[i + 1].h0 * 60); t.style.top = sg.topo + (sg.h1 - sg.h0) * ALT_HORA + 'rem'; eixo.append(t); }
+      });
       tabela.append(eixo);
       dias.forEach(dia => {
         const col = h('div', 'hor-col' + (dia === hoje ? ' hoje' : '')); col.style.height = alt + 'rem';
+        segs.forEach(sg => { const f = h('div', 'hor-faixa'); f.style.top = sg.topo + 'rem'; f.style.height = (sg.h1 - sg.h0) * ALT_HORA + 'rem'; col.append(f); });
         const lista = aulasDoDia(dia);
         faixas(lista).forEach(([a, b]) => conflitos.push({ dia, a, b }));
         lista.forEach(a => {
           const b = h('button', 'hor-bloco'); b.type = 'button';
-          b.style.top = (a.ini - h0 * 60) / 60 * ALT_HORA + 'rem'; b.style.height = Math.max(1.3, (a.fim - a.ini) / 60 * ALT_HORA) + 'rem';
+          b.style.top = y(a.ini) + 'rem'; b.style.height = Math.max(1.3, y(a.fim) - y(a.ini)) + 'rem';
           b.style.left = a.faixa / a.faixas * 100 + '%'; b.style.width = 100 / a.faixas + '%';
           b.style.setProperty('--cor', Semestre.cor(a.d)); b.dataset.id = a.d.id;
           const nome = a.d.codigo || a.d.nome || '(sem nome)';
@@ -191,6 +209,7 @@ Containers.registrar('horario', ctx => {
   /* ---------- ⚙ ---------- */
   const CAMPOS = [
     { chave: 'titulo', rotulo: 'Título', tipo: 'texto' },
+    { chave: 'compactar', rotulo: 'Esconder horas seguidas sem aula', tipo: 'caixa', dica: 'Manhã e noite sem nada no meio? O vazio vira uma faixa estreita.' },
     { chave: 'inicio', rotulo: 'A semana começa no(a)', tipo: 'selecao', numero: true,
       opcoes: [[0, maiuscula(nomeDia(0))], [1, maiuscula(nomeDia(1))], [6, maiuscula(nomeDia(6))]], dica: 'Segunda a sexta aparecem sempre; sábado e domingo só se tiverem aula.' }
   ];
