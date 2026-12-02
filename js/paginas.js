@@ -15,9 +15,11 @@ const PAGINAS = [
       { id: 'graficos', tipo: 'graficos', layout: 'principal', ordem: 3, titulo: 'Gráficos de estudo', graficos: null }   // null = lista padrão (editável no ⚙ do quadro)
     ] },
   { id: 'grade', titulo: 'Grade', fixa: 'pg-grade', larga: true,
-    layouts: [ { id: 'principal', tipo: 'coluna', largura: 'normal' } ],
+    layouts: [ { id: 'principal', colunas: [1, 1], linhas: ['auto', 'auto'], largura: 'normal' } ],   // 2 colunas: horário e notas em cima; o planejador na última linha, ocupando as duas
     containers: [
-      { id: 'grade-fixo', tipo: 'fixo', layout: 'principal', ordem: 1, titulo: 'Planejador de grade', alvo: '#pg-grade', envolver: true, exceto: '.pl-dados',
+      { id: 'horario', tipo: 'horario', layout: 'principal', ordem: 1, col: 1, lin: 1, titulo: 'Horário das disciplinas' },
+      { id: 'notas', tipo: 'notas', layout: 'principal', ordem: 2, col: 2, lin: 1, titulo: 'Notas e média' },
+      { id: 'grade-fixo', tipo: 'fixo', layout: 'principal', ordem: 3, col: 1, lin: 2, ocupa: 2, titulo: 'Planejador de grade', alvo: '#pg-grade', envolver: true, exceto: '.pl-dados',
         painel: { botaoEm: '.pl-ctrl', secoes: [ { alvo: '#pg-grade .pl-dados' } ] } }   // ⚙ do planejador: Dados e backup
     ] }
 ];

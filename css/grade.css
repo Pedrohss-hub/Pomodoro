@@ -10,7 +10,8 @@
   .pl-stat.alerta { border-color: var(--erro); }
   .pl-stat.alerta b { color: var(--erro); }
 
-  .pl-layout { display: grid; gap: 1rem; }
+  .pl-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }   /* minmax(0,1fr): sem isso o quadro largo alarga a página no celular */
+  .pl-layout > *, #pg-grade, .ct-caixa { min-width: 0; max-width: 100%; }
   .pl-banco-box { padding: 1rem; }
   .pl-banco-box input[type="text"] { margin-top: .25rem; }
   .pl-filtros { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .6rem; }
