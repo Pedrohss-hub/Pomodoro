@@ -6,9 +6,10 @@
    Oferece aos outros containers: 'agenda-itens' (a lista) e 'agenda-config' ({ vermelho, amarelo }, para colorir pelo prazo igual à lista).
    Configuração (em js/paginas.js): { aba, intervalo, vermelho, amarelo, concluidas, titulo, altura }.
      altura = altura máxima da lista, em rem (1 rem ≈ 16 px); passou disso, a lista rola (padrão 32).
+     alturaModo = 'fixa' (padrão) | 'auto': em tela larga a agenda ocupa a altura da linha do layout (acompanha o bloco ao lado) e a lista rola por dentro; em tela estreita vale "altura".
      corCategoria = true pinta a etiqueta da categoria com a cor dela (Categorias e cores, js/core/categorias.js); desligado = como sempre. */
 Containers.registrar('agenda', ctx => {
-  const PADRAO = { titulo: 'Agenda', fonte: '', aba: '', intervalo: '', vermelho: 7, amarelo: 30, concluidas: false, altura: 32, corCategoria: false };
+  const PADRAO = { titulo: 'Agenda', fonte: '', aba: '', intervalo: '', vermelho: 7, amarelo: 30, concluidas: false, altura: 32, alturaModo: 'fixa', corCategoria: false };
   const a = () => Object.assign({}, PADRAO, ctx.def());              // configuração de agora (padrão + o que você mudou)
   const CACHE = 'ct-cache-' + ctx.id, TTL = 10 * 60 * 1000, REGEX = Util.REGEX_INTERVALO;
   const salvo = LS.get(CACHE, null) || {};
@@ -41,10 +42,10 @@ Containers.registrar('agenda', ctx => {
   ctx.publicar('agenda-config', () => [{ vermelho: a().vermelho, amarelo: a().amarelo }]);   // os gráficos usam as mesmas faixas de prazo
   const avisarMudou = () => Util.avisar('agenda-atualizada');
   const lista = q('.ag-lista');
-  Categorias.fornecer('agenda:' + ctx.id, () => est.itens.map(x => x.cat));      // o editor de categorias mostra os nomes que a agenda já usa
+  Categorias.agenda.fornecer('agenda:' + ctx.id, () => est.itens.map(x => x.cat));      // o editor de categorias mostra os nomes que a agenda já usa
   // etiqueta da categoria; com a opção "Cor das categorias" ligada, leva a cor dela (se tiver)
   const etiqueta = cat => {
-    const t = h('span', 'ag-tag', cat), k = a().corCategoria ? Categorias.cor(cat) : '';
+    const t = h('span', 'ag-tag', cat), k = a().corCategoria ? Categorias.agenda.cor(cat) : '';
     if (k) { t.classList.add('cat-cor'); t.style.setProperty('--cat', k); }
     return t;
   };
@@ -93,6 +94,7 @@ Containers.registrar('agenda', ctx => {
   function render() {
     q('.ag-titulo').textContent = a().titulo;
     raiz.style.setProperty('--ag-altura', String(Math.max(8, Number(a().altura) || 32)));
+    raiz.classList.toggle('ag-auto', a().alturaModo === 'auto');     // automática: em tela larga a lista ocupa a altura que o layout der (css/agenda.css)
     if (ed) return;                                                  // edição aberta: a lista só é refeita quando ela fechar
     if (!Sheets.pronto()) return msg('Configure a URL e o token (Configurações) para ver a agenda.');
     if (semOrigem()) return msg('Escolha uma fonte de dados no ⚙ (ou a aba e as células) para ver a agenda.');
@@ -279,8 +281,8 @@ Containers.registrar('agenda', ctx => {
     const f = criarForm(x); ed = { x, f };
     const dl = raiz.querySelector('datalist');
     // sugestões: as categorias que você criou + as que já estão na agenda; sem nenhuma criada, a lista de sempre
-    const usadas = est.itens.map(i => i.cat).filter(Boolean), propria = Categorias.temPropria();
-    dl.replaceChildren(...(propria ? Categorias.sugestoes(usadas) : [...new Set(['Imp', 'Outros', ...usadas])]).map(c => new Option('', c)));
+    const usadas = est.itens.map(i => i.cat).filter(Boolean), propria = Categorias.agenda.temPropria();
+    dl.replaceChildren(...(propria ? Categorias.agenda.sugestoes(usadas) : [...new Set(['Imp', 'Outros', ...usadas])]).map(c => new Option('', c)));
     if (x) { const li = lista.querySelector('[data-uid="' + x.uid + '"]'); if (!li) { ed = null; return; } li.replaceWith(f); }
     else { const m = lista.querySelector('.ag-msg'); if (m) m.remove(); lista.prepend(f); lista.scrollTop = 0; }
     f.querySelector('.ag-f-desc').focus(); f.scrollIntoView({ block: 'nearest' });
@@ -296,6 +298,17 @@ Containers.registrar('agenda', ctx => {
   q('.ag-nova').onclick = () => abrir(null);
   window.addEventListener('beforeunload', ev => { if (pend) { ev.preventDefault(); ev.returnValue = ''; } });   // fechar a aba com gravação no ar: o navegador pergunta
 
+  // "Altura automática" só faz sentido em tela larga e quando há OUTRO bloco, em outra coluna, cuja borda de baixo chega até a da agenda (ele decide a altura da linha)
+  function vizinhoDecide() {
+    if (!matchMedia('(min-width: 72rem)').matches || !raiz.parentElement) return false;
+    const r = raiz.getBoundingClientRect();
+    return [...raiz.parentElement.children].some(el => {
+      if (el === raiz || el.hidden || /(^|\s)el-/.test(el.className)) return false;
+      const e = el.getBoundingClientRect();
+      return e.width > 0 && e.height > 0 && (e.left >= r.right - 1 || e.right <= r.left + 1) && e.top < r.bottom - 1 && e.bottom >= r.bottom - 2;
+    });
+  }
+
   /* ---------- configuração: o ⚙ abre o painel padrão ao lado (o container continua visível) ---------- */
   const CAMPOS = [
     { chave: 'titulo', rotulo: 'Título', tipo: 'texto' },
@@ -308,16 +321,19 @@ Containers.registrar('agenda', ctx => {
         { chave: 'concluidas', rotulo: 'Mostrar também os itens concluídos', tipo: 'caixa' }
       ] },
       { rotulo: 'Aparência', campos: [
-        { chave: 'altura', rotulo: 'Altura máxima da lista', tipo: 'numero', min: 8, max: 80, dica: 'Em rem (1 rem ≈ 16 px). Passou disso, a lista rola.' },
+        { chave: 'alturaModo', rotulo: 'Altura da lista', tipo: 'selecao', recarrega: true, mostrarSe: v => v.alturaModo === 'auto' || vizinhoDecide(),
+          opcoes: [['fixa', 'Fixa (a medida abaixo)'], ['auto', 'Automática (acompanha o layout)']], dica: 'Automática: a lista cresce até onde o bloco ao lado vai e rola por dentro. Só aparece quando há um bloco ao lado que decide a altura.' },
+        { chave: 'altura', rotulo: 'Altura máxima da lista', tipo: 'numero', min: 8, max: 80, mostrarSe: v => v.alturaModo !== 'auto', dica: 'Em rem (1 rem ≈ 16 px). Passou disso, a lista rola.' },
+        { chave: 'altura', rotulo: 'Altura no celular', tipo: 'numero', min: 8, max: 80, mostrarSe: v => v.alturaModo === 'auto', dica: 'Em rem. Em tela estreita cada bloco fica sozinho na linha, então vale esta medida.' },
         { chave: 'corCategoria', rotulo: 'Cor das categorias nas etiquetas', tipo: 'caixa', dica: 'A etiqueta de cada item usa a cor que você deu à categoria.' },
-        { tipo: 'botao', rotulo: 'Categorias e cores…', acao: () => Categorias.abrirEditor() },
+        Categorias.agenda.campoCores({ voltar: () => abrirConfig() }),
         { tipo: 'titulo', rotulo: 'Cores do prazo' },
         { chave: 'vermelho', rotulo: 'Data em vermelho até (dias)', tipo: 'numero', min: 0, dica: 'Passou disso, fica amarela; mais longe ainda, verde.' },
         { chave: 'amarelo', rotulo: 'Data em amarelo até (dias)', tipo: 'numero', min: 0 }
       ] }
     ] }
   ];
-  q('.ag-engrenagem').onclick = () => Painel.abrir({
+  const abrirConfig = () => Painel.abrir({
     id: 'cfg:' + ctx.id, titulo: a().titulo, subtitulo: 'Agenda · as mudanças valem na hora', alvo: raiz, campos: CAMPOS, valores: a,
     aoMudar(chave, valor) {
       const mud = { [chave]: valor };
@@ -328,6 +344,7 @@ Containers.registrar('agenda', ctx => {
       if (chave === 'vermelho' || chave === 'amarelo') avisarMudou();               // as bolinhas dos gráficos mudam de cor
     }
   });
+  q('.ag-engrenagem').onclick = abrirConfig;
 
   // a fonte foi editada (aba, colunas...): se ela é a desta agenda, relê
   document.addEventListener('fontes-mudou', () => { if (fonteId() && est.sig !== sig()) { render(); if (ctx.visivel()) carregar(true); } });

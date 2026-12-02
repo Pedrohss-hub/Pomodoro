@@ -187,7 +187,7 @@ Containers.registrar('graficos', ctx => {
       if (!l) return;
       const cx = ML + gw * (i + .5), ns = mostradas(l);
       for (let k = 0; k < ns; k++) {
-        const cc = bol.porCategoria ? Categorias.cor(l[k].cat) : '';           // cor da categoria (se ligado e se ela tiver cor); o anel guarda a cor do prazo
+        const cc = bol.porCategoria ? Categorias.agenda.cor(l[k].cat) : '';           // cor da categoria (se ligado e se ela tiver cor); o anel guarda a cor do prazo
         svg.append(sv('circle', { cx, cy: 4 + rb + k * passoB, r: rb, fill: cc || COR_PRAZO[l[k].nivel], stroke: cc ? COR_PRAZO[l[k].nivel] : 'var(--ink)', 'stroke-opacity': cc ? 1 : 0.45, 'stroke-width': cc ? 2 : 1, 'data-c': i, 'data-k': k }));
       }
       if (l.length > ns) svg.append(sv('text', { x: cx, y: 4 + ns * passoB + 7, 'text-anchor': 'middle', 'font-size': 9, 'font-weight': 700, fill: 'var(--soft)', 'data-c': i }, '+' + (l.length - ns)));
@@ -212,7 +212,7 @@ Containers.registrar('graficos', ctx => {
       if (bol && bol[i]) {                                           // compromissos do mês: dd/mm e nome; o da bolinha sob o dedo/mouse fica em negrito
         const sel = ev.target && ev.target.getAttribute ? Number(ev.target.getAttribute('data-k')) : NaN, t3 = h('b', null, 'Compromissos'); t3.style.marginTop = '.3rem'; tip.append(t3);
         bol[i].slice(0, 12).forEach((c, k) => {
-          const l = h('div', 'gf-tip-l'), p = h('i'), cc = bol.porCategoria ? Categorias.cor(c.cat) : '';
+          const l = h('div', 'gf-tip-l'), p = h('i'), cc = bol.porCategoria ? Categorias.agenda.cor(c.cat) : '';
           p.style.background = cc || COR_PRAZO[c.nivel]; p.style.boxShadow = cc ? 'inset 0 0 0 2px ' + COR_PRAZO[c.nivel] : 'inset 0 0 0 1px rgba(128,128,128,.7)';
           const tx = h('span', null, c.dia + ' · ' + c.nome + (cc && c.cat ? ' (' + c.cat + ')' : '')); if (k === sel) tx.style.fontWeight = '700';
           l.append(p, tx); tip.append(l);
@@ -459,7 +459,7 @@ Containers.registrar('graficos', ctx => {
       { rotulo: 'Compromissos', campos: [
         { chave: 'compromissos', rotulo: 'Compromissos da agenda nos meses', tipo: 'selecao', recarrega: true, mostrarSe: v => v.tipo === 'barras', opcoes: [['auto', 'Automático (se as barras forem meses)'], ['sim', 'Ligado'], ['nao', 'Desligado']], dica: 'Bolinhas sobre a barra do mês, na cor do prazo da Agenda (só os pendentes).' },
         { chave: 'compromissosCor', rotulo: 'Cor das bolinhas', tipo: 'selecao', recarrega: true, mostrarSe: COMP, opcoes: [['prazo', 'Cor do prazo (como na Agenda)'], ['categoria', 'Cor da categoria (anel = prazo)']] },
-        Object.assign(Categorias.campoCores({ voltar: () => editar(editandoGrafico) }), { mostrarSe: v => COMP(v) && v.compromissosCor === 'categoria' }),
+        Object.assign(Categorias.agenda.campoCores({ voltar: () => editar(editandoGrafico) }), { mostrarSe: v => COMP(v) && v.compromissosCor === 'categoria' }),
         { chave: 'compromissosMax', rotulo: 'Bolinhas por mês (no máximo)', tipo: 'numero', min: 1, max: 10, mostrarSe: COMP, dica: 'O resto aparece como +N.' },
         { chave: 'anoMeses', rotulo: 'Ano dos meses (se o rótulo só tiver o mês)', tipo: 'numero', min: 0, mostrarSe: COMP, dica: 'Deixe 0 para usar o ano de hoje.' }
       ] }

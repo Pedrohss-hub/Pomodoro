@@ -98,7 +98,7 @@ Containers.registrar('calendario', ctx => {
     const n = new Date(); return x.hora < String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0');
   };
   // cor da categoria (só com a opção ligada): vai numa variável CSS (--cat) que css/categorias.css usa
-  const corar = (el, x) => { const k = c().corCategoria ? Categorias.cor(x.cat) : ''; if (k) { el.classList.add('cat-cor'); el.style.setProperty('--cat', k); } return el; };
+  const corar = (el, x) => { const k = c().corCategoria ? Categorias.agenda.cor(x.cat) : ''; if (k) { el.classList.add('cat-cor'); el.style.setProperty('--cat', k); } return el; };
   const classeItem = x => (x.feita ? ' feita' : '') + (ehDestaque(x) ? ' imp' : '') + (passou(x) ? ' passado' : '');
 
   /* ---------- desenhar o mês ---------- */
@@ -196,9 +196,9 @@ Containers.registrar('calendario', ctx => {
       { rotulo: 'Aparência', campos: [
         { chave: 'inicio', rotulo: 'A semana começa na', tipo: 'selecao', numero: true, opcoes: [[0, 'Domingo'], [1, 'Segunda']] },
         { chave: 'maximo', rotulo: 'Itens por dia antes do "+N"', tipo: 'numero', min: 1, max: 8 },
-        Categorias.campo({ chave: 'destaque', rotulo: 'Categoria em destaque', vazio: 'Nenhuma (não destacar)', dica: 'Os itens dessa categoria ficam dourados.', mudar: (k, v) => mudar(k, v), voltar: () => abrirConfig() }),
+        Categorias.agenda.campo({ chave: 'destaque', rotulo: 'Categoria em destaque', vazio: 'Nenhuma (não destacar)', dica: 'Os itens dessa categoria ficam dourados.', mudar: (k, v) => mudar(k, v), voltar: () => abrirConfig() }),
         { chave: 'corCategoria', rotulo: 'Cor das categorias nos itens', tipo: 'caixa', dica: 'Cada item leva a cor da categoria dele (o destaque dourado continua valendo).' },
-        Categorias.campoCores({ voltar: () => abrirConfig() })
+        Categorias.agenda.campoCores({ voltar: () => abrirConfig() })
       ] }
     ] }
   ];

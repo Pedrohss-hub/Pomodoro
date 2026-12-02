@@ -1,6 +1,6 @@
 /* Service worker do Painel de Estudos
    Para forçar a atualização do app em todos os aparelhos, mude o número da VERSAO. */
-const VERSAO = '46';
+const VERSAO = '47';
 const CACHE = 'painel-estudos-' + VERSAO;
 
 const ARQUIVOS = [
@@ -28,12 +28,12 @@ const ARQUIVOS = [
   './js/pomodoro.js?v=11',
   './js/planilha.js?v=5',
   './js/grade.js?v=3',
-  './js/containers/graficos.js?v=14',
+  './js/containers/graficos.js?v=15',
   './js/core/armazem.js?v=1',
   './js/core/fontes.js?v=4',
   './js/core/containers.js?v=6',
   './js/core/configuracoes.js?v=2',
-  './js/core/categorias.js?v=2',
+  './js/core/categorias.js?v=3',
   './js/core/roteador.js?v=13',
   './js/core/controles.js?v=1',
   './js/core/fontes-ui.js?v=5',
@@ -41,8 +41,8 @@ const ARQUIVOS = [
   './js/core/editor-grade.js?v=5',
   './js/core/editor-layout.js?v=15',
   './js/containers/fixo.js?v=5',
-  './js/containers/agenda.js?v=12',
-  './js/containers/calendario.js?v=6',
+  './js/containers/agenda.js?v=13',
+  './js/containers/calendario.js?v=7',
   './js/paginas.js?v=16',
   './js/sincronia.js?v=1',
   './js/aparencia.js?v=2'
