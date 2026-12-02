@@ -1,5 +1,8 @@
 /* Tipo de container "graficos": gráficos de barras, linhas e histograma lidos de intervalos da planilha, desenhados em SVG,
-   com período anterior apagado, dia da semana, marcas de itens "Imp" da agenda e cache.
+   com período anterior apagado, dia da semana, marcas de compromissos da agenda e cache.
+   "imp" (caixa) marca os dias do gráfico (não o de meses) que têm compromissos pendentes da agenda; "impCat" escolhe a categoria da agenda ('' = todas;
+   sem o campo, gráficos antigos = as que começam com "Imp"). O fundo do dia, o losango e a dica usam a cor da categoria (Categorias da agenda); dia com
+   categorias de cores diferentes vira listras; categoria sem cor = o dourado de antes.
    Nos gráficos de BARRAS com um mês por barra, bolinhas numa faixa no topo (centralizadas na coluna do mês, de cima para baixo) mostram os compromissos PENDENTES da agenda daquele mês, na cor do prazo
    (as mesmas faixas da Agenda: atrasado = preto, vermelho, amarelo, verde). Opções no ⚙ do gráfico: "compromissos" ('auto' liga sozinho se os
    rótulos forem meses | 'sim' | 'nao'), "compromissosMax" (bolinhas por mês, padrão 5; o resto vira +N) e "anoMeses" (ano, quando o rótulo só traz o mês;
@@ -34,10 +37,15 @@ Containers.registrar('graficos', ctx => {
     return d && !isNaN(d) ? d : null;
   }
   const diaSem = l => { const d = dataLinha(l); return d ? DIAS[d.getDay()] : null; };
-  // itens PENDENTES da categoria "Imp" da agenda que caem num dia (nome + hora); concluídos não marcam
-  const impDoDia = d => ctx.consultar('agenda-itens')
-    .filter(x => !x.feita && /^imp/i.test(x.cat) && x.t[0] === d.getFullYear() && x.t[1] === d.getMonth() && x.t[2] === d.getDate())
-    .map(x => x.desc + (x.hora ? ' · ' + x.hora : ''));
+  // itens PENDENTES da agenda que caem num dia: [{ nome (+ hora), cat, cor }]; concluídos não marcam.
+  // Quais categorias contam: g.impCat = nome de uma categoria da agenda; '' = todas; sem o campo (gráficos antigos) = as que começam com "Imp", como era.
+  // cor = a cor que você deu à categoria (Categorias da agenda); sem cor, o dourado de sempre.
+  const semAcento = t => String(t == null ? '' : t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const casaCategoria = (g, cat) => g.impCat === undefined ? /^imp/i.test(cat) : (g.impCat === '' || semAcento(Categorias.agenda.canonico(cat)) === semAcento(Categorias.agenda.canonico(g.impCat)));
+  const impDoDia = (d, g) => ctx.consultar('agenda-itens')
+    .filter(x => !x.feita && casaCategoria(g, x.cat) && x.t[0] === d.getFullYear() && x.t[1] === d.getMonth() && x.t[2] === d.getDate())
+    .map(x => ({ nome: x.desc + (x.hora ? ' · ' + x.hora : ''), cat: Categorias.agenda.canonico(x.cat), cor: Categorias.agenda.cor(x.cat) || IMP }));
+  const rotuloImp = g => g.impCat === undefined ? 'Importante' : (g.impCat || 'Compromissos');
   /* ---------- compromissos da agenda sobre as barras dos meses ---------- */
   const NOMES_MES = { janeiro: 0, jan: 0, fevereiro: 1, fev: 1, marco: 2, mar: 2, abril: 3, abr: 3, maio: 4, mai: 4, junho: 5, jun: 5, julho: 6, jul: 6, agosto: 7, ago: 7, setembro: 8, set: 8, outubro: 9, out: 9, novembro: 10, nov: 10, dezembro: 11, dez: 11 };
   const COR_PRAZO = ['#111111', '#F2A7A7', '#FFD966', '#B7E1CD'];      // as mesmas cores da data na lista da Agenda (css/agenda.css): v0 a v3
@@ -154,12 +162,12 @@ Containers.registrar('graficos', ctx => {
       svg.append(sv('text', { x: ML + gw * (i + .5), y: H - 10, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': i === hoje ? 700 : 400, fill: i === hoje ? 'var(--ink)' : 'var(--soft)' }, r.length > 9 ? r.slice(0, 8) + '…' : r));
     });
 
-    // dias com algo importante: faixa dourada bem leve e um pequeno losango no topo (sem alarme)
+    // dias com compromisso: faixa leve na cor da categoria e um pequeno losango no topo (sem alarme)
     if (marcas) marcas.forEach((n, i) => {
       if (!n) return;
-      const cx = ML + gw * (i + .5);
-      svg.append(sv('rect', { x: ML + gw * i, y: MT, width: gw, height: ph, fill: IMP, opacity: 0.12 }),
-        sv('polygon', { points: [[cx, MT + 2], [cx + 5, MT + 7], [cx, MT + 12], [cx - 5, MT + 7]].map(p => p.join(',')).join(' '), fill: IMP, opacity: 0.85 }));
+      const cx = ML + gw * (i + .5), cores = [...new Set(n.map(x => x.cor))], fx = gw / cores.length;       // um dia com categorias de cores diferentes vira listras
+      cores.forEach((c, k) => svg.append(sv('rect', { x: ML + gw * i + fx * k, y: MT, width: fx, height: ph, fill: c, opacity: c === IMP ? 0.12 : 0.18 })));
+      svg.append(sv('polygon', { points: [[cx, MT + 2], [cx + 5, MT + 7], [cx, MT + 12], [cx - 5, MT + 7]].map(p => p.join(',')).join(' '), fill: cores[0], opacity: cores[0] === IMP ? 0.85 : 0.9 }));
     });
     const marca = sv('rect', { y: MT, height: ph, width: gw, fill: 'var(--ink)', opacity: 0.06, visibility: 'hidden' });
     svg.append(marca);
@@ -206,8 +214,8 @@ Containers.registrar('graficos', ctx => {
         l.append(p, document.createTextNode(s.nome + ': ' + (unid === 'n' ? s.valores[i] : horaTxt(s.valores[i])))); tip.append(l);
       });
       if (marcas && marcas[i]) {
-        const t2 = h('b', null, 'Importante'); t2.style.marginTop = '.3rem'; tip.append(t2);
-        marcas[i].forEach(nm => { const l = h('div', 'gf-tip-l'), p = h('i'); p.style.background = IMP; l.append(p, document.createTextNode(nm)); tip.append(l); });
+        const t2 = h('b', null, marcas.rotulo || 'Compromissos'); t2.style.marginTop = '.3rem'; tip.append(t2);
+        marcas[i].forEach(x => { const l = h('div', 'gf-tip-l'), p = h('i'); p.style.background = x.cor; l.append(p, document.createTextNode(x.nome)); tip.append(l); });
       }
       if (bol && bol[i]) {                                           // compromissos do mês: dd/mm e nome; o da bolinha sob o dedo/mouse fica em negrito
         const sel = ev.target && ev.target.getAttribute ? Number(ev.target.getAttribute('data-k')) : NaN, t3 = h('b', null, 'Compromissos'); t3.style.marginTop = '.3rem'; tip.append(t3);
@@ -296,7 +304,8 @@ Containers.registrar('graficos', ctx => {
       const temPer = d.tres === undefined ? per.some(x => x > 0) : d.tres;      // intervalo com 3 colunas = mostra o perdido, mesmo que seja zero
       if (temPer) series.push({ nome: 'Perdido', chave: 'per', cor: CORES.per, valores: per, oculta: ocultas.has('per') });
       if (ant) series.push({ nome: 'Anterior', chave: 'ant', cor: CORES.liq, fundo: true, valores: ant, oculta: ocultas.has('ant') });
-      const marcas = g.imp ? linhas.map(l => { const d = dataLinha(l), n = d ? impDoDia(d) : []; return n.length ? n : null; }) : null;
+      const marcas = g.imp ? linhas.map(l => { const d = dataLinha(l), n = d ? impDoDia(d, g) : []; return n.length ? n : null; }) : null;
+      if (marcas) marcas.rotulo = rotuloImp(g);
       const hj = new Date(), hoje = linhas.findIndex(l => { const d = dataLinha(l); return d && d.getFullYear() === hj.getFullYear() && d.getMonth() === hj.getMonth() && d.getDate() === hj.getDate(); });
       const cmps = compromissosPorLinha(g, linhas), cmpsMax = Math.min(10, Math.max(1, Number(g.compromissosMax) || 5));
       ultimo = { rot, series, dicas, marcas, hoje: hoje >= 0 ? hoje : null, frente: g.frente || 'liq', cmps, cmpsMax };
@@ -309,7 +318,10 @@ Containers.registrar('graficos', ctx => {
         b.onclick = () => { const k = s.chave; if (ocultas.has(k)) ocultas.delete(k); else if (series.filter(x => !x.oculta).length > 1) ocultas.add(k); atualizar(); };
         leg.append(b);
       });
-      if (marcas && marcas.some(Boolean)) { const lg = h('span', 'gf-leg-imp'); lg.append(h('b'), document.createTextNode('Importante')); leg.append(lg); }
+      if (marcas && marcas.some(Boolean)) {                              // legenda: uma etiqueta por categoria que aparece (na cor dela); legado = "Importante"
+        const vistos = new Map(); marcas.forEach(m => (m || []).forEach(x => { if (!vistos.has(x.cat)) vistos.set(x.cat, x.cor); }));
+        (g.impCat === undefined ? [[marcas.rotulo, [...vistos.values()][0]]] : [...vistos]).forEach(([nome, cor]) => { const lg = h('span', 'gf-leg-imp'), b = h('b'); b.style.background = cor; lg.append(b, document.createTextNode(nome)); leg.append(lg); });
+      }
       if (cmps) { const lg = h('span', 'gf-leg-imp gf-leg-cmp'); lg.append(h('b'), document.createTextNode('Compromissos')); leg.append(lg); }
       pintar();
     }
@@ -451,7 +463,9 @@ Containers.registrar('graficos', ctx => {
       ] },
       { rotulo: 'Aparência', campos: [
         { chave: 'diaSemana', rotulo: 'Mostrar o dia da semana (Seg, Ter…) no eixo', tipo: 'caixa', mostrarSe: nTipo, dica: 'A primeira coluna precisa ser uma data.' },
-        { chave: 'imp', rotulo: 'Marcar os dias com itens "Imp" da agenda', tipo: 'caixa', mostrarSe: nTipo },
+        { chave: 'imp', rotulo: 'Marcar os dias com compromissos da agenda', tipo: 'caixa', recarrega: true, mostrarSe: nTipo, dica: 'Só os pendentes. O fundo do dia usa a cor da categoria (Categorias da agenda).' },
+        Object.assign(Categorias.agenda.campo({ chave: 'impCat', rotulo: 'Quais compromissos marcar', vazio: 'Todas as categorias', dica: 'Escolha uma categoria da agenda, ou todas.',
+          mudar: (k, v) => { if (editandoGrafico) { editandoGrafico[k] = v; guardar(); } }, voltar: () => editar(editandoGrafico) }), { mostrarSe: v => nTipo(v) && !!v.imp }),
         { chave: 'mesAbrev', rotulo: 'Mostrar o mês abreviado (Jan, Fev…) no eixo', tipo: 'caixa', mostrarSe: v => v.tipo === 'barras', dica: 'Só vale quando cada barra é um mês. O idioma segue o do navegador.' },
         { chave: 'frente', rotulo: 'Linha na frente', tipo: 'selecao', mostrarSe: v => v.tipo === 'linhas', opcoes: [['liq', 'Tempo líquido'], ['per', 'Perdido']], dica: 'Qual linha fica por cima quando as duas se cruzam.' },
         { chave: 'passo', rotulo: 'Faixa do histograma', tipo: 'selecao', numero: true, mostrarSe: v => v.tipo === 'histograma', opcoes: [[60, '1 hora'], [30, '30 minutos']] }
@@ -472,7 +486,7 @@ Containers.registrar('graficos', ctx => {
   function editar(g) {
     editandoId = g.id; editandoGrafico = g; marcarEditando();
     Painel.abrir({
-      id: 'g:' + g.id, titulo: g.titulo || 'Gráfico', subtitulo: 'Gráfico · as mudanças valem na hora', campos: comFonte(g), valores: () => Object.assign({ passo: 60, frente: 'liq', compromissos: 'auto', compromissosMax: 5, anoMeses: 0, compromissosCor: 'prazo' }, g),
+      id: 'g:' + g.id, titulo: g.titulo || 'Gráfico', subtitulo: 'Gráfico · as mudanças valem na hora', campos: comFonte(g), valores: () => Object.assign({ impCat: 'Imp', passo: 60, frente: 'liq', compromissos: 'auto', compromissosMax: 5, anoMeses: 0, compromissosCor: 'prazo' }, g),
       aoMudar(chave, valor) {
         g[chave] = valor;
         if (chave === 'tipo' && valor === 'histograma') g.passo = g.passo || 60;
