@@ -10,6 +10,7 @@
      uma CONDIÇÃO: "só vale se estes itens forem >= N; caso contrário, calcule de outro jeito". Ex.: média das provas MP, média dos trabalhos MT e
      MF = (MT + 2×MP)/3 se MP e MT >= 5, senão o menor dos dois. A média final é a escolhida em "Média final" (padrão: a última).
      Quando existe alguma média calculada, o peso da avaliação some: os pesos passam a ficar dentro de cada média.
+   Com a disciplina fechada, o cabeçalho já mostra "Precisa de X nas que faltam" (a nota que falta tirar para chegar à média mínima).
    O quadro tem altura máxima (⚙, em rem; 0 = sem limite) e rola por dentro; as disciplinas começam fechadas (só o nome, a situação e a média).
    Regras do semestre (⚙): média mínima, presença mínima em % e nota máxima. Ficam junto das disciplinas, em Semestre.
    Configuração (js/paginas.js ou ⚙ do quadro): { titulo, altura }. Estilos em css/semestre.css. */
@@ -56,6 +57,9 @@ Containers.registrar('notas', ctx => {
     else t = '';
     if (!k.completa && k.media != null && d.medias.length) t += ' (média parcial, com o que já saiu)';
     card.querySelector('.not-resumo').textContent = t;
+    const pr = card.querySelector('.not-precisa');                      // a conta resumida, visível mesmo com a disciplina fechada
+    pr.textContent = k.precisa != null ? 'Precisa de ' + fmt(k.precisa) + ' nas que faltam' : k.situacao === 'garantida' && !k.completa ? 'Média já garantida' : '';
+    pr.hidden = !pr.textContent;
     card.querySelectorAll('[data-vm]').forEach(e => { e.textContent = fmt(k.valores[e.dataset.vm]); });
     const p = k.presenca, pe = card.querySelector('.not-pres-info');
     pe.className = 'not-pres-info' + (p.ok ? '' : ' alerta');
@@ -72,7 +76,7 @@ Containers.registrar('notas', ctx => {
     const r = Semestre.dados().regras;
     const card = h('article', 'not-card' + (abertos.has(d.id) ? '' : ' fechado') + (d.medias.length ? ' com-medias' : '')); card.style.setProperty('--cor', Semestre.cor(d)); card.dataset.id = d.id;
     const topo = h('button', 'not-cab'); topo.type = 'button'; topo.setAttribute('aria-expanded', String(abertos.has(d.id)));
-    topo.append(h('i'), h('b', null, d.nome || d.codigo || '(sem nome)'), h('span', 'not-pend'), h('span', 'not-sit'), h('span', 'not-media'));
+    topo.append(h('i'), h('b', null, d.nome || d.codigo || '(sem nome)'), h('span', 'not-pend'), h('span', 'not-sit'), h('span', 'not-media'), h('span', 'not-precisa'));
     topo.onclick = () => { if (abertos.has(d.id)) abertos.delete(d.id); else abertos.add(d.id); card.classList.toggle('fechado'); topo.setAttribute('aria-expanded', String(abertos.has(d.id))); };
     const corpo = h('div', 'not-corpo');
     corpo.append(h('p', 'not-resumo'));

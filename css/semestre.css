@@ -88,3 +88,4 @@
   .not-cond, .not-se-min { display: flex; align-items: center; gap: .4rem; font-size: .82rem; }
   .not-se-min input { width: 3.6rem; }
   .not-final { font-size: .85rem; font-weight: 600; }
+  .not-precisa { flex: 1 1 100%; margin-left: 1.3rem; font-size: .78rem; font-weight: 600; color: var(--destaque); }
