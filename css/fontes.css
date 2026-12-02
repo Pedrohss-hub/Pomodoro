@@ -5,8 +5,8 @@
   .fo-topo { display: flex; align-items: center; gap: .5rem; }
   .fo-lista { display: grid; gap: .4rem; }
   .fo-item { display: grid; gap: .15rem; padding: .55rem .7rem; text-align: left; border: 1.5px solid var(--line); border-radius: calc(.6rem * var(--raio)); background: var(--card); color: inherit; font: inherit; cursor: pointer; }
-  .fo-item:hover { border-color: var(--cor); }
-  .fo-item:focus-visible, .fo-x:focus-visible { outline: 3px solid var(--cor); outline-offset: 2px; }
+  .fo-item:hover { border-color: var(--destaque); }
+  .fo-item:focus-visible, .fo-x:focus-visible { outline: 3px solid var(--destaque); outline-offset: 2px; }
   .fo-item small { color: var(--soft); font-size: .75rem; overflow-wrap: anywhere; }
   .fo-campos { display: grid; gap: .5rem; }
   .fo-campo-linha { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem auto; gap: .4rem; padding: .5rem; border: 1.5px solid var(--line); border-radius: calc(.6rem * var(--raio)); }
@@ -22,8 +22,8 @@
   .fo-usos { margin: 0; }
   .fo-sheets-btn { display: inline-flex; align-items: center; gap: .4rem; }
   .fo-sheets-btn:disabled { opacity: .55; cursor: not-allowed; }
-  .fo-sheets-ic { display: inline-flex; color: var(--cor); }
-  .fo-conf { display: grid; gap: .5rem; padding: .7rem; border: 1.5px solid var(--cor); border-radius: calc(.6rem * var(--raio)); background: var(--card); }
+  .fo-sheets-ic { display: inline-flex; color: var(--destaque); }
+  .fo-conf { display: grid; gap: .5rem; padding: .7rem; border: 1.5px solid var(--destaque); border-radius: calc(.6rem * var(--raio)); background: var(--card); }
   .fo-conf-tit { display: flex; align-items: center; gap: .4rem; }
   .fo-conf-lista { display: grid; gap: .5rem; margin: 0; padding: 0; list-style: none; }
   .fo-conf-lista li { display: grid; gap: .25rem; overflow-wrap: anywhere; }

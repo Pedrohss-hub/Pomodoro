@@ -7,7 +7,8 @@
    (as mesmas faixas da Agenda: atrasado = preto, vermelho, amarelo, verde). Opções no ⚙ do gráfico: "compromissos" ('auto' liga sozinho se os
    rótulos forem meses | 'sim' | 'nao'), "compromissosMax" (bolinhas por mês, padrão 5; o resto vira +N) e "anoMeses" (ano, quando o rótulo só traz o mês;
    vazio = ano de hoje). O mês vem da data da célula ou do rótulo (jan, janeiro/26, 03/2026, 2026-03). Não lê o Sheets: usa os itens que a Agenda já tem.
-   "compromissosCor" ('prazo' padrão | 'categoria'): com 'categoria' a bolinha leva a cor da categoria (Categorias e cores) e o anel mostra a cor do prazo.
+   "compromissosCor" ('categoria' padrão | 'prazo'): com 'categoria' a bolinha leva a cor da categoria (Categorias e cores) e o anel mostra a cor do prazo (categoria sem cor = cor do prazo).
+   Cada mês com compromissos ganha uma faixa bem leve na coluna inteira (bolinhas até o nome do mês), para mostrar a que mês elas pertencem.
    "mesAbrev" (caixa no ⚙ das barras): mostra o mês abreviado (Jan, Fev…, pelo idioma do navegador) no eixo, se cada barra for um mês; desligado = rótulos de sempre.
    Em cada gráfico de linhas, "frente" ('liq' padrão | 'per') escolhe a linha desenhada por cima.
    Configuração (em js/paginas.js): { titulo, graficos: [lista] } (null = lista padrão; o ⚙ do quadro edita a lista). */
@@ -104,7 +105,7 @@ Containers.registrar('graficos', ctx => {
     });
     const visto = new Set();
     const lista = ks.map(k => { if (k == null || visto.has(k)) return null; visto.add(k); return por.get(k) || null; });
-    lista.porCategoria = g.compromissosCor === 'categoria';
+    lista.porCategoria = g.compromissosCor !== 'prazo';       // padrão: cor da categoria (anel = prazo); 'prazo' só se a pessoa escolher
     return lista.some(Boolean) ? lista : null;
   }
   const h = Util.h;
@@ -169,6 +170,8 @@ Containers.registrar('graficos', ctx => {
       cores.forEach((c, k) => svg.append(sv('rect', { x: ML + gw * i + fx * k, y: MT, width: fx, height: ph, fill: c, opacity: c === IMP ? 0.12 : 0.18 })));
       svg.append(sv('polygon', { points: [[cx, MT + 2], [cx + 5, MT + 7], [cx, MT + 12], [cx - 5, MT + 7]].map(p => p.join(',')).join(' '), fill: cores[0], opacity: cores[0] === IMP ? 0.85 : 0.9 }));
     });
+    // mês com compromissos: uma faixa BEM leve em toda a coluna (da bolinha até o nome do mês), para ficar claro a que mês as bolinhas pertencem
+    if (bol) bol.forEach((l, i) => { if (l) svg.append(sv('rect', { x: ML + gw * i + 1, y: 2, width: Math.max(1, gw - 2), height: H - 6, rx: 4, fill: 'var(--ink)', opacity: 0.045, 'pointer-events': 'none' })); });
     const marca = sv('rect', { y: MT, height: ph, width: gw, fill: 'var(--ink)', opacity: 0.06, visibility: 'hidden' });
     svg.append(marca);
 
@@ -322,7 +325,7 @@ Containers.registrar('graficos', ctx => {
         const vistos = new Map(); marcas.forEach(m => (m || []).forEach(x => { if (!vistos.has(x.cat)) vistos.set(x.cat, x.cor); }));
         (g.impCat === undefined ? [[marcas.rotulo, [...vistos.values()][0]]] : [...vistos]).forEach(([nome, cor]) => { const lg = h('span', 'gf-leg-imp'), b = h('b'); b.style.background = cor; lg.append(b, document.createTextNode(nome)); leg.append(lg); });
       }
-      if (cmps) { const lg = h('span', 'gf-leg-imp gf-leg-cmp'); lg.append(h('b'), document.createTextNode('Compromissos')); leg.append(lg); }
+      if (cmps) { const lg = h('span', 'gf-leg-imp gf-leg-cmp' + (cmps.porCategoria ? ' por-cat' : '')); lg.append(h('b'), document.createTextNode('Compromissos')); leg.append(lg); }
       pintar();
     }
     const ro = new ResizeObserver(() => requestAnimationFrame(() => { if (plot.clientWidth !== larg) pintar(); }));   // no próximo quadro: evita o aviso "ResizeObserver loop"
@@ -486,7 +489,7 @@ Containers.registrar('graficos', ctx => {
   function editar(g) {
     editandoId = g.id; editandoGrafico = g; marcarEditando();
     Painel.abrir({
-      id: 'g:' + g.id, titulo: g.titulo || 'Gráfico', subtitulo: 'Gráfico · as mudanças valem na hora', campos: comFonte(g), valores: () => Object.assign({ impCat: 'Imp', passo: 60, frente: 'liq', compromissos: 'auto', compromissosMax: 5, anoMeses: 0, compromissosCor: 'prazo' }, g),
+      id: 'g:' + g.id, titulo: g.titulo || 'Gráfico', subtitulo: 'Gráfico · as mudanças valem na hora', campos: comFonte(g), valores: () => Object.assign({ impCat: 'Imp', passo: 60, frente: 'liq', compromissos: 'auto', compromissosMax: 5, anoMeses: 0, compromissosCor: 'categoria' }, g),
       aoMudar(chave, valor) {
         g[chave] = valor;
         if (chave === 'tipo' && valor === 'histograma') g.passo = g.passo || 60;

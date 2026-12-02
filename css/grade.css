@@ -34,7 +34,7 @@
   .pl-mais { padding: .1rem .55rem; font-size: 1rem; line-height: 1.3; }
   .pl-corpo { display: flex; flex-direction: column; gap: .45rem; padding: .5rem; flex: 1; }
 
-  .pl-col.pl-sobre, .pl-banco-box.pl-sobre { outline: 3px solid var(--cor); outline-offset: -1px; background: color-mix(in srgb, var(--cor) 9%, var(--card)); }
+  .pl-col.pl-sobre, .pl-banco-box.pl-sobre { outline: 3px solid var(--destaque); outline-offset: -1px; background: color-mix(in srgb, var(--destaque) 9%, var(--card)); }
   .pl-col.pl-bloq { opacity: .4; }
   .pl-col.pl-bloq.pl-sobre { outline-color: var(--erro); background: color-mix(in srgb, var(--erro) 8%, var(--card)); }
 
@@ -43,7 +43,7 @@
   .pl-card.t-ele { --tc: var(--t-ele); }
   .pl-card.t-liv { --tc: var(--t-liv); }
   .pl-card:hover { box-shadow: 0 2px 10px rgba(35, 32, 58, .12); }
-  .pl-card:focus-visible { outline: 3px solid var(--cor); outline-offset: 2px; }
+  .pl-card:focus-visible { outline: 3px solid var(--destaque); outline-offset: 2px; }
   .pl-card.feita { background: var(--ok-fundo); border-color: var(--ok-borda); border-left-color: var(--tc); }
   .pl-card.aviso { border-color: var(--erro); box-shadow: 0 0 0 2px color-mix(in srgb, var(--erro) 25%, transparent); }
   .pl-card.arrastando { opacity: .35; }
@@ -85,8 +85,8 @@
   .pl-banco-box select { width: 100%; margin-top: .5rem; padding: .5rem .6rem; border: 1.5px solid var(--line); border-radius: calc(.6rem * var(--raio)); background: var(--card); font: inherit; font-size: .9rem; color: inherit; }
 
   /* períodos passados e atual */
-  .pl-col.atual { border: 2px solid var(--cor); background: var(--card); }
-  .pl-col.atual .pl-cab small::before { content: 'ATUAL · '; color: var(--cor); font-weight: 700; }
+  .pl-col.atual { border: 2px solid var(--destaque); background: var(--card); }
+  .pl-col.atual .pl-cab small::before { content: 'ATUAL · '; color: var(--destaque); font-weight: 700; }
   .pl-col.passado { flex-basis: 8.2rem; min-height: 7rem; opacity: .6; transition: opacity .15s; }
   .pl-col.passado:hover, .pl-col.passado.pl-sobre { opacity: 1; }
   .pl-col.passado .pl-cab { padding: .4rem .5rem; }
@@ -106,7 +106,7 @@
   .pl-req { background: var(--card); border: 1.5px solid var(--line); border-radius: calc(.8rem * var(--raio)); padding: .6rem .8rem; }
   .pl-req.largo { grid-column: span 2; }
   .pl-req[data-bloco] { cursor: pointer; }
-  .pl-req[data-bloco]:hover { border-color: var(--cor); }
+  .pl-req[data-bloco]:hover { border-color: var(--destaque); }
   .pl-req.ok { border-color: var(--ok); }
   .pl-req .t { font-size: .8rem; font-weight: 600; color: var(--soft); }
   .pl-req .v { font-size: 1.2rem; font-weight: 800; font-variant-numeric: tabular-nums; }

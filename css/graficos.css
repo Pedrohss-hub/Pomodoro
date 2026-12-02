@@ -53,7 +53,7 @@
   .gf-alca { color: var(--soft); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; padding: .15rem .3rem; letter-spacing: -.2em; line-height: 1; border-radius: .4rem; }
   .gf-alca:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); }
   .gf-editar { flex: none; width: 1.7rem; height: 1.7rem; padding: 0; border: 1.5px solid var(--line); border-radius: 50%; background: transparent; color: var(--soft); cursor: pointer; font-size: .8rem; line-height: 1; }
-  .gf-editar:hover { border-color: var(--cor); color: var(--cor); }
+  .gf-editar:hover { border-color: var(--destaque); color: var(--destaque); }
   .gf-card.arrastando { opacity: .6; box-shadow: 0 10px 28px rgba(35, 32, 58, .25); }
   body.arrastando-gf { cursor: grabbing; user-select: none; -webkit-user-select: none; }
   /* legenda dos compromissos nos meses: bolinha com as cores do prazo */
@@ -69,3 +69,5 @@
   .gf-lin .mini:disabled { opacity: .35; cursor: default; }
   .gf-lin-x:hover { border-color: var(--erro); color: var(--erro); }
   @media (max-width: 30rem) { .gf-lin { grid-template-columns: auto minmax(0, 1fr) auto; } .gf-lin-mv { grid-column: 2; } .gf-lin-conf { grid-column: 3; grid-row: 1; } .gf-lin-x { grid-column: 3; } }
+  /* legenda dos compromissos quando a cor da bolinha é a da CATEGORIA: bolinha neutra (a cor muda por categoria) */
+  .gf-leg-imp.gf-leg-cmp.por-cat b { background: var(--soft); }

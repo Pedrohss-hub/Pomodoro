@@ -1,6 +1,6 @@
 /* Service worker do Painel de Estudos
    Para forçar a atualização do app em todos os aparelhos, mude o número da VERSAO. */
-const VERSAO = '48';
+const VERSAO = '49';
 const CACHE = 'painel-estudos-' + VERSAO;
 
 const ARQUIVOS = [
@@ -9,16 +9,16 @@ const ARQUIVOS = [
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',
-  './css/base.css?v=4',
-  './css/grade.css?v=3',
-  './css/planilha.css?v=14',
-  './css/graficos.css?v=7',
-  './css/layout.css?v=12',
-  './css/agenda.css?v=9',
-  './css/calendario.css?v=2',
-  './css/aparencia.css?v=4',
-  './css/categorias.css?v=2',
-  './css/fontes.css?v=2',
+  './css/base.css?v=6',
+  './css/grade.css?v=4',
+  './css/planilha.css?v=15',
+  './css/graficos.css?v=9',
+  './css/layout.css?v=13',
+  './css/agenda.css?v=10',
+  './css/calendario.css?v=3',
+  './css/aparencia.css?v=5',
+  './css/categorias.css?v=3',
+  './css/fontes.css?v=3',
   './js/tema.js?v=2',
   './js/core/sheets.js?v=5',
   './js/core/util.js?v=2',
@@ -28,7 +28,7 @@ const ARQUIVOS = [
   './js/pomodoro.js?v=11',
   './js/planilha.js?v=5',
   './js/grade.js?v=3',
-  './js/containers/graficos.js?v=16',
+  './js/containers/graficos.js?v=18',
   './js/core/armazem.js?v=1',
   './js/core/fontes.js?v=4',
   './js/core/containers.js?v=6',
