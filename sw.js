@@ -1,6 +1,6 @@
 /* Service worker do Painel de Estudos
    Para forçar a atualização do app em todos os aparelhos, mude o número da VERSAO. */
-const VERSAO = '49';
+const VERSAO = '50';
 const CACHE = 'painel-estudos-' + VERSAO;
 
 const ARQUIVOS = [
@@ -28,7 +28,7 @@ const ARQUIVOS = [
   './js/pomodoro.js?v=11',
   './js/planilha.js?v=5',
   './js/grade.js?v=3',
-  './js/containers/graficos.js?v=18',
+  './js/containers/graficos.js?v=19',
   './js/core/armazem.js?v=1',
   './js/core/fontes.js?v=4',
   './js/core/containers.js?v=6',

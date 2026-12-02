@@ -7,8 +7,8 @@
    (as mesmas faixas da Agenda: atrasado = preto, vermelho, amarelo, verde). Opções no ⚙ do gráfico: "compromissos" ('auto' liga sozinho se os
    rótulos forem meses | 'sim' | 'nao'), "compromissosMax" (bolinhas por mês, padrão 5; o resto vira +N) e "anoMeses" (ano, quando o rótulo só traz o mês;
    vazio = ano de hoje). O mês vem da data da célula ou do rótulo (jan, janeiro/26, 03/2026, 2026-03). Não lê o Sheets: usa os itens que a Agenda já tem.
-   "compromissosCor" ('categoria' padrão | 'prazo'): com 'categoria' a bolinha leva a cor da categoria (Categorias e cores) e o anel mostra a cor do prazo (categoria sem cor = cor do prazo).
-   Cada mês com compromissos ganha uma faixa bem leve na coluna inteira (bolinhas até o nome do mês), para mostrar a que mês elas pertencem.
+   "compromissosCor" ('categoria' padrão | 'prazo'): com 'categoria' a bolinha leva a cor da categoria (Categorias e cores), sem borda (categoria sem cor = cor do prazo, com contorno fino). O prazo fica na dica ao tocar.
+   Cada mês com compromissos ganha um fio de 1 px, bem apagado, da última bolinha até o eixo (atrás das barras), para mostrar a que mês elas pertencem.
    "mesAbrev" (caixa no ⚙ das barras): mostra o mês abreviado (Jan, Fev…, pelo idioma do navegador) no eixo, se cada barra for um mês; desligado = rótulos de sempre.
    Em cada gráfico de linhas, "frente" ('liq' padrão | 'per') escolhe a linha desenhada por cima.
    Configuração (em js/paginas.js): { titulo, graficos: [lista] } (null = lista padrão; o ⚙ do quadro edita a lista). */
@@ -170,8 +170,8 @@ Containers.registrar('graficos', ctx => {
       cores.forEach((c, k) => svg.append(sv('rect', { x: ML + gw * i + fx * k, y: MT, width: fx, height: ph, fill: c, opacity: c === IMP ? 0.12 : 0.18 })));
       svg.append(sv('polygon', { points: [[cx, MT + 2], [cx + 5, MT + 7], [cx, MT + 12], [cx - 5, MT + 7]].map(p => p.join(',')).join(' '), fill: cores[0], opacity: cores[0] === IMP ? 0.85 : 0.9 }));
     });
-    // mês com compromissos: uma faixa BEM leve em toda a coluna (da bolinha até o nome do mês), para ficar claro a que mês as bolinhas pertencem
-    if (bol) bol.forEach((l, i) => { if (l) svg.append(sv('rect', { x: ML + gw * i + 1, y: 2, width: Math.max(1, gw - 2), height: H - 6, rx: 4, fill: 'var(--ink)', opacity: 0.045, 'pointer-events': 'none' })); });
+    // mês com compromissos: um fio de 1 px (opacidade baixa) liga a última bolinha ao eixo do mês, ATRÁS das barras (só aparece onde não há barra)
+    if (bol) bol.forEach((l, i) => { if (!l) return; const cx = ML + gw * (i + .5), de = 4 + mostradas(l) * passoB + (l.length > cmpsMax ? 11 : 0) - 1; svg.append(sv('line', { x1: cx, x2: cx, y1: de, y2: y(0), stroke: 'var(--ink)', 'stroke-width': 1, 'stroke-linecap': 'round', opacity: 0.14, 'pointer-events': 'none' })); });
     const marca = sv('rect', { y: MT, height: ph, width: gw, fill: 'var(--ink)', opacity: 0.06, visibility: 'hidden' });
     svg.append(marca);
 
@@ -199,7 +199,7 @@ Containers.registrar('graficos', ctx => {
       const cx = ML + gw * (i + .5), ns = mostradas(l);
       for (let k = 0; k < ns; k++) {
         const cc = bol.porCategoria ? Categorias.agenda.cor(l[k].cat) : '';           // cor da categoria (se ligado e se ela tiver cor); o anel guarda a cor do prazo
-        svg.append(sv('circle', { cx, cy: 4 + rb + k * passoB, r: rb, fill: cc || COR_PRAZO[l[k].nivel], stroke: cc ? COR_PRAZO[l[k].nivel] : 'var(--ink)', 'stroke-opacity': cc ? 1 : 0.45, 'stroke-width': cc ? 2 : 1, 'data-c': i, 'data-k': k }));
+        svg.append(sv('circle', { cx, cy: 4 + rb + k * passoB, r: rb, fill: cc || COR_PRAZO[l[k].nivel], stroke: cc ? 'none' : 'var(--ink)', 'stroke-opacity': 0.45, 'stroke-width': 1, 'data-c': i, 'data-k': k }));
       }
       if (l.length > ns) svg.append(sv('text', { x: cx, y: 4 + ns * passoB + 7, 'text-anchor': 'middle', 'font-size': 9, 'font-weight': 700, fill: 'var(--soft)', 'data-c': i }, '+' + (l.length - ns)));
     });
@@ -475,7 +475,7 @@ Containers.registrar('graficos', ctx => {
       ] },
       { rotulo: 'Compromissos', campos: [
         { chave: 'compromissos', rotulo: 'Compromissos da agenda nos meses', tipo: 'selecao', recarrega: true, mostrarSe: v => v.tipo === 'barras', opcoes: [['auto', 'Automático (se as barras forem meses)'], ['sim', 'Ligado'], ['nao', 'Desligado']], dica: 'Bolinhas sobre a barra do mês, na cor do prazo da Agenda (só os pendentes).' },
-        { chave: 'compromissosCor', rotulo: 'Cor das bolinhas', tipo: 'selecao', recarrega: true, mostrarSe: COMP, opcoes: [['prazo', 'Cor do prazo (como na Agenda)'], ['categoria', 'Cor da categoria (anel = prazo)']] },
+        { chave: 'compromissosCor', rotulo: 'Cor das bolinhas', tipo: 'selecao', recarrega: true, mostrarSe: COMP, opcoes: [['prazo', 'Cor do prazo (como na Agenda)'], ['categoria', 'Cor da categoria']] },
         Object.assign(Categorias.agenda.campoCores({ voltar: () => editar(editandoGrafico) }), { mostrarSe: v => COMP(v) && v.compromissosCor === 'categoria' }),
         { chave: 'compromissosMax', rotulo: 'Bolinhas por mês (no máximo)', tipo: 'numero', min: 1, max: 10, mostrarSe: COMP, dica: 'O resto aparece como +N.' },
         { chave: 'anoMeses', rotulo: 'Ano dos meses (se o rótulo só tiver o mês)', tipo: 'numero', min: 0, mostrarSe: COMP, dica: 'Deixe 0 para usar o ano de hoje.' }
