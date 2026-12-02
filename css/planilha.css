@@ -114,3 +114,23 @@
   @media (pointer: coarse) { .es-mini { height: 2.2rem; } .cs-c { height: 1.5rem; } .md-btn { width: 2.8rem; } }
   .painel-corpo > *, .pn-grupo, .pn-grupo-corpo > *, .pl-grade > *, .pl-bloco > *, .md > *, .cs > *, .es-op > * { min-width: 0; }
   .pn-grupo-corpo, .pl-grade, .pl-bloco, .md, .cs { max-width: 100%; }
+  /* ⚙ do cronômetro: cada aba é um bloco (Tempos, Planilha, Categorias) no mesmo padrão dos outros painéis */
+  .sh-bloco { display: grid; gap: .6rem; }
+  .sh-bloco h3 { margin: .4rem 0 0; font-size: .9rem; }
+  .sh-bloco .dica { margin: 0; }
+  .sh-bloco .sh-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+  .sh-bloco .sh-btns { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .sh-bloco .tres { gap: .5rem; }
+  .cfg-corpo > .pn-grupo-corpo[hidden] { display: none; }
+
+  /* Configurações gerais em abas (js/core/configuracoes.js): dentro das abas as seções ficam abertas e sem moldura; o título só separa */
+  .config.com-abas { gap: .9rem; }
+  .config.com-abas .cfg-abas { margin-bottom: 0; flex-wrap: wrap; }
+  .config.com-abas > details.sh { margin-top: 0; border: 0; background: none; }
+  .config.com-abas > details.sh > summary { min-height: 0; padding: 0 0 .5rem; background: none; cursor: default; pointer-events: none; font-size: .95rem; }
+  .config.com-abas > details.sh > summary::after { display: none; }
+  .config.com-abas > details.sh > .cx-corpo { padding: 0; }
+  .config.com-abas > [hidden] { display: none; }
+  .config.com-abas { min-height: 22rem; align-content: start; }
+  .config.com-abas .cat-resumo { margin-top: .4rem; }
+  .config.com-abas .cat-chips { margin-bottom: .2rem; }

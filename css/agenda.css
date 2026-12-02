@@ -35,3 +35,9 @@
   .ag-linha { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: .5rem; }
   .ag-edit .pl-btns { gap: .5rem; }
   .ag-status.salvando { color: var(--cor); font-weight: 600; }
+  /* altura automática (alturaModo: 'auto'): só em tela larga, onde os blocos ficam lado a lado. A agenda estica até o fim da linha do grid
+     (decidido pelo bloco vizinho) e a lista toma o espaço que sobra, rolando por dentro. Piso de 8rem; em tela estreita vale a altura fixa. */
+  @media (min-width: 72rem) {
+    .ct-area > .ag-box.ag-auto { align-self: stretch; display: flex; flex-direction: column; }
+    .ag-box.ag-auto .ag-lista { flex: 1 1 auto; height: 0; min-height: 8rem; max-height: none; }
+  }

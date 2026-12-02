@@ -12,6 +12,8 @@
                 as alças do editor de layout são filhos do bloco e sumiriam. Ex.: alvo '#pg-x .detalhes', caixa: true.
                 Ex. de exceto: o planejador da Grade fica sozinho (exceto: '.pl-dados'); o .pl-dados vai para as Configurações (ver js/core/configuracoes.js).
    painel   (opcional) { botaoEm: 'seletor onde o ⚙ entra', secoes: [ { alvo: 'seletor da peça' } ] }  cria um ⚙ no bloco que abre um painel com essas peças
+            Em vez de secoes, "abas": [ { rotulo: 'Tempos', secoes: [ { alvo: '...' } ] }, ... ] separa as peças em abas (como nos outros contêineres); a aba aberta é lembrada.
+            As peças de todas as abas ficam no documento o tempo todo (só escondidas), então os ids continuam achando seus elementos.
             (elas saem de onde estavam no index.html e vão para o painel; ver ligarPainel abaixo). Sem "painel", só dá para ajustar o lugar dele (layout, ordem, ocupa).
    Carregue antes de paginas.js. */
 Containers.registrar('fixo', ctx => {
@@ -28,7 +30,7 @@ Containers.registrar('fixo', ctx => {
     const caixa = Util.h('div', 'ct-caixa');
     caixa.append(raiz); raiz = caixa;
   }
-  if (d.painel && Array.isArray(d.painel.secoes)) ligarPainel(ctx, d, raiz);
+  if (d.painel && (Array.isArray(d.painel.secoes) || Array.isArray(d.painel.abas))) ligarPainel(ctx, d, raiz);
   return { raiz };
 });
 
@@ -40,10 +42,25 @@ function ligarPainel(ctx, d, raiz) {
   if (!guarda) { guarda = Util.h('div'); guarda.id = 'cfg-guarda'; guarda.hidden = true; document.body.append(guarda); }
   const corpo = Util.h('div', 'cfg-corpo');
   guarda.append(corpo);
-  (d.painel.secoes || []).forEach(s => {
-    const el = typeof s.alvo === 'string' ? document.querySelector(s.alvo) : null;
-    if (el) corpo.append(el); else console.error('painel de ' + ctx.id + ': não achei ' + s.alvo);
-  });
+  const leva = (s, destino) => {
+    let el = typeof s.alvo === 'string' ? document.querySelector(s.alvo) : null;
+    if (!el) { console.error('painel de ' + ctx.id + ': não achei ' + s.alvo); return; }
+    if (el.tagName === 'DETAILS') { const c = el.querySelector(':scope > .cx-corpo'); if (c) { destino.append(...c.childNodes); el.remove(); return; } }   // <details>: entra só o conteúdo
+    destino.append(el);
+  };
+  if (Array.isArray(d.painel.abas)) {                                     // abas: barra + um corpo por aba (todos no documento; só um aparece)
+    const barra = Util.h('div', 'pn-abas'), corpos = [], botoes = [];
+    barra.setAttribute('role', 'tablist');
+    let sel = 0;
+    const mostrar = i => { sel = i; botoes.forEach((b, k) => { b.classList.toggle('atual', k === i); b.setAttribute('aria-selected', String(k === i)); }); corpos.forEach((c, k) => { c.hidden = k !== i; }); };
+    d.painel.abas.forEach((a, i) => {
+      const b = Util.h('button', 'pn-aba', a.rotulo); b.type = 'button'; b.setAttribute('role', 'tab'); b.onclick = () => mostrar(i);
+      const c = Util.h('div', 'pn-grupo-corpo'); c.setAttribute('role', 'tabpanel');
+      (a.secoes || []).forEach(s => leva(s, c));
+      botoes.push(b); corpos.push(c); barra.append(b);
+    });
+    corpo.append(barra, ...corpos); mostrar(0);
+  } else (d.painel.secoes || []).forEach(s => leva(s, corpo));
   const onde = (d.painel.botaoEm && raiz.querySelector(d.painel.botaoEm)) || raiz;
   const b = Util.h('button', 'mini fixo-engrenagem', '⚙'); b.type = 'button';
   b.title = 'Configurar: ' + (d.titulo || ctx.id); b.setAttribute('aria-label', b.title);

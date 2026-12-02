@@ -58,3 +58,14 @@
   body.arrastando-gf { cursor: grabbing; user-select: none; -webkit-user-select: none; }
   /* legenda dos compromissos nos meses: bolinha com as cores do prazo */
   .gf-leg-imp.gf-leg-cmp b { width: .6rem; height: .6rem; border-radius: 50%; transform: none; opacity: 1; background: linear-gradient(90deg, #F2A7A7 33%, #FFD966 33% 66%, #B7E1CD 66%); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 45%, transparent); }
+  /* lista de gráficos no ⚙ do quadro */
+  .gf-lista { display: grid; gap: .4rem; }
+  .gf-lin { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; align-items: center; gap: .4rem; padding: .4rem .5rem; border: 1.5px solid var(--line); border-radius: calc(.6rem * var(--raio)); background: var(--card); }
+  .gf-lin.off .gf-lin-nome b { color: var(--soft); }
+  .gf-lin-nome { display: grid; min-width: 0; line-height: 1.25; }
+  .gf-lin-nome b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .88rem; }
+  .gf-lin-nome small { color: var(--soft); font-size: .72rem; }
+  .gf-lin-mv { display: flex; gap: .15rem; }
+  .gf-lin .mini:disabled { opacity: .35; cursor: default; }
+  .gf-lin-x:hover { border-color: var(--erro); color: var(--erro); }
+  @media (max-width: 30rem) { .gf-lin { grid-template-columns: auto minmax(0, 1fr) auto; } .gf-lin-mv { grid-column: 2; } .gf-lin-conf { grid-column: 3; grid-row: 1; } .gf-lin-x { grid-column: 3; } }

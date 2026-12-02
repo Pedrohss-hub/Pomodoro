@@ -282,7 +282,7 @@ Containers.registrar('graficos', ctx => {
       if (!d || d.sig !== sig(g)) return aviso(estado.carregando ? 'Carregando…' : estado.erro ? 'Não consegui carregar: ' + estado.erro : 'Ainda sem dados. Use ↻ Atualizar.', !!estado.erro && !estado.carregando);
       if (d.erro) return aviso(d.erro, true);
       if (g.tipo === 'histograma') return histograma(d);
-      if (!d.linhas.some(l => l[1] != null || l[2] != null))
+      if (!d.linhas || !d.linhas.some(l => l[1] != null || l[2] != null))
         return aviso('Não consegui interpretar os tempos de ' + onde(g) + ' (esperado: rótulo, tempo líquido, perdido)' + (d.amostra ? '. Primeiras linhas lidas: ' + d.amostra.map(l => l.join(' | ')).join(' / ') : '') + '.', true);
       const linhas = d.linhas.slice();
       while (linhas.length && linhas[0][1] == null && linhas[0][2] == null) linhas.shift();   // ignora cabeçalho
@@ -443,7 +443,7 @@ Containers.registrar('graficos', ctx => {
     { chave: 'tipo', rotulo: 'Tipo', tipo: 'selecao', recarrega: true, opcoes: [['barras', 'Barras'], ['linhas', 'Linhas'], ['histograma', 'Histograma (horário de início)']] },
     { tipo: 'abas', abas: [
       { rotulo: 'Dados', campos: [
-        { tipo: 'custom', montar: () => document.createComment('fonte') },     // o seletor de fonte entra aqui (ver editar)
+        { tipo: 'custom', marcador: 'fonte', montar: () => document.createComment('fonte') },     // o seletor de fonte entra aqui (ver editar)
         { chave: 'aba', rotulo: 'Aba da planilha', tipo: 'aba', mostrarSe: v => !v.fonte },
         { chave: 'intervalo', rotulo: 'Células', tipo: 'intervalo', mostrarSe: v => !v.fonte, dica: 'Rótulo (data), tempo líquido e perdido. Intervalos abertos como I3:K pegam até a última linha. No histograma: a coluna Início.' },
         { chave: 'anterior', rotulo: 'Período anterior (opcional)', tipo: 'intervalo', opcional: true, mostrarSe: v => nTipo(v) && !v.fonte, dica: 'Mesmo formato; aparece apagado atrás. Ex.: Q26:S33' },
@@ -458,8 +458,8 @@ Containers.registrar('graficos', ctx => {
       ] },
       { rotulo: 'Compromissos', campos: [
         { chave: 'compromissos', rotulo: 'Compromissos da agenda nos meses', tipo: 'selecao', recarrega: true, mostrarSe: v => v.tipo === 'barras', opcoes: [['auto', 'Automático (se as barras forem meses)'], ['sim', 'Ligado'], ['nao', 'Desligado']], dica: 'Bolinhas sobre a barra do mês, na cor do prazo da Agenda (só os pendentes).' },
-        { chave: 'compromissosCor', rotulo: 'Cor das bolinhas', tipo: 'selecao', mostrarSe: COMP, opcoes: [['prazo', 'Cor do prazo (como na Agenda)'], ['categoria', 'Cor da categoria (anel = prazo)']] },
-        { tipo: 'botao', rotulo: 'Categorias e cores…', acao: () => Categorias.abrirEditor(), mostrarSe: COMP },
+        { chave: 'compromissosCor', rotulo: 'Cor das bolinhas', tipo: 'selecao', recarrega: true, mostrarSe: COMP, opcoes: [['prazo', 'Cor do prazo (como na Agenda)'], ['categoria', 'Cor da categoria (anel = prazo)']] },
+        Object.assign(Categorias.campoCores({ voltar: () => editar(editandoGrafico) }), { mostrarSe: v => COMP(v) && v.compromissosCor === 'categoria' }),
         { chave: 'compromissosMax', rotulo: 'Bolinhas por mês (no máximo)', tipo: 'numero', min: 1, max: 10, mostrarSe: COMP, dica: 'O resto aparece como +N.' },
         { chave: 'anoMeses', rotulo: 'Ano dos meses (se o rótulo só tiver o mês)', tipo: 'numero', min: 0, mostrarSe: COMP, dica: 'Deixe 0 para usar o ano de hoje.' }
       ] }
@@ -467,9 +467,10 @@ Containers.registrar('graficos', ctx => {
   ];
   // o seletor de fonte deste gráfico entra no lugar do marcador da aba Dados
   const comFonte = g => CAMPOS_G.map(c => c.tipo !== 'abas' ? c : Object.assign({}, c, { abas: c.abas.map(a => Object.assign({}, a, { campos: a.campos.map(x =>
-    x.tipo === 'custom' ? FontesUI.campo({ valor: () => g.fonte || '', get eu() { return (ctx.def().titulo || 'Gráficos') + ' › ' + (g.titulo || 'gráfico'); }, nenhuma: 'Nenhuma (aba e células abaixo)', aoEscolher: id => { g.fonte = id; guardar(); Painel.atualizar(); } }) : x) })) }));
+    x.marcador === 'fonte' ? FontesUI.campo({ valor: () => g.fonte || '', get eu() { return (ctx.def().titulo || 'Gráficos') + ' › ' + (g.titulo || 'gráfico'); }, nenhuma: 'Nenhuma (aba e células abaixo)', aoEscolher: id => { g.fonte = id; guardar(); Painel.atualizar(); } }) : x) })) }));
+  let editandoGrafico = null;                                      // o gráfico do painel aberto (para o "‹ Voltar" do editor de categorias)
   function editar(g) {
-    editandoId = g.id; marcarEditando();
+    editandoId = g.id; editandoGrafico = g; marcarEditando();
     Painel.abrir({
       id: 'g:' + g.id, titulo: g.titulo || 'Gráfico', subtitulo: 'Gráfico · as mudanças valem na hora', campos: comFonte(g), valores: () => Object.assign({ passo: 60, frente: 'liq', compromissos: 'auto', compromissosMax: 5, anoMeses: 0, compromissosCor: 'prazo' }, g),
       aoMudar(chave, valor) {
@@ -482,7 +483,7 @@ Containers.registrar('graficos', ctx => {
         }
         guardar(); if (chave === 'tipo') Painel.atualizar();
       },
-      botoes: [{ rotulo: 'Excluir este gráfico', perigo: true, acao: () => {
+      botoes: [{ rotulo: '‹ Voltar ao quadro', acao: () => abrirQuadro() }, { rotulo: 'Excluir este gráfico', perigo: true, acao: () => {
         if (!confirm('Excluir o gráfico “' + (g.titulo || 'sem título') + '”?')) return;
         graficos.splice(graficos.indexOf(g), 1); Painel.fechar(); guardar();
       } }],
@@ -498,12 +499,36 @@ Containers.registrar('graficos', ctx => {
     Painel.fechar(); graficos.splice(0, graficos.length); guardar();
   };
   q('.gf-nova').onclick = novo;
-  q('.gf-engrenagem').onclick = () => Painel.abrir({
+  /* ---------- o ⚙ do quadro: título e a lista de todos os gráficos (mostrar, ordenar, configurar, excluir) ---------- */
+  const mover = (g, d) => {
+    const i = graficos.indexOf(g), j = i + d; if (j < 0 || j >= graficos.length) return;
+    graficos.splice(i, 1); graficos.splice(j, 0, g); persistir(); renderizarTudo(); Painel.atualizar();
+  };
+  const NOME_TIPO = { barras: 'Barras', linhas: 'Linhas', histograma: 'Histograma' };
+  const listaGraficos = () => {
+    const raizL = h('div', 'gf-lista');
+    raizL.append(h('h3', 'pn-secao', 'Gráficos do quadro'));
+    if (!graficos.length) raizL.append(h('p', 'pn-dica', 'Nenhum gráfico ainda. Use “+ Adicionar gráfico” abaixo.'));
+    graficos.forEach((g, i) => {
+      const lin = h('div', 'gf-lin' + (g.ativo ? '' : ' off'));
+      const cx = h('input'); cx.type = 'checkbox'; cx.checked = !!g.ativo; cx.title = cx.ariaLabel = 'Mostrar o gráfico ' + (g.titulo || 'sem título'); cx.dataset.foco = 'at:' + g.id;
+      cx.onchange = () => { g.ativo = cx.checked; guardar(); Painel.atualizar(); };
+      const nome = h('div', 'gf-lin-nome'); nome.append(h('b', null, g.titulo || 'Sem título'), h('small', null, (NOME_TIPO[g.tipo] || g.tipo) + (g.ativo ? '' : ' · oculto')));
+      const bt = (rot, dica, fn, off) => { const b = h('button', 'mini', rot); b.type = 'button'; b.title = b.ariaLabel = dica; b.disabled = !!off; b.onclick = fn; return b; };
+      const conf = bt('Configurar ›', 'Configurar o gráfico ' + (g.titulo || ''), () => editar(g)); conf.classList.add('gf-lin-conf');
+      const mv = h('div', 'gf-lin-mv'); mv.append(bt('↑', 'Subir', () => mover(g, -1), i === 0), bt('↓', 'Descer', () => mover(g, 1), i === graficos.length - 1));
+      const ex = bt('✕', 'Excluir o gráfico ' + (g.titulo || ''), () => { if (!confirm('Excluir o gráfico “' + (g.titulo || 'sem título') + '”?')) return; graficos.splice(graficos.indexOf(g), 1); guardar(); Painel.atualizar(); }); ex.classList.add('gf-lin-x');
+      lin.append(cx, nome, mv, conf, ex); raizL.append(lin);
+    });
+    return raizL;
+  };
+  const abrirQuadro = () => Painel.abrir({
     id: 'cfg:' + ctx.id, titulo: ctx.def().titulo || 'Gráficos de estudo', subtitulo: 'Quadro de gráficos · as mudanças valem na hora', alvo: raiz,
-    campos: [{ chave: 'titulo', rotulo: 'Título do quadro', tipo: 'texto' }], valores: () => ({ titulo: ctx.def().titulo || 'Gráficos de estudo' }),
+    campos: [{ chave: 'titulo', rotulo: 'Título do quadro', tipo: 'texto' }, { tipo: 'custom', montar: listaGraficos }], valores: () => ({ titulo: ctx.def().titulo || 'Gráficos de estudo' }),
     aoMudar(chave, valor) { ctx.ajustar({ titulo: valor }); q('.gf-titulo').textContent = valor; Painel.titulo(valor); },
     botoes: [{ rotulo: '+ Adicionar gráfico', acao: novo }, { rotulo: 'Remover todos os gráficos', perigo: true, acao: removerTodos }]
   });
+  q('.gf-engrenagem').onclick = abrirQuadro;
 
   // arrastar pela alça (⋮⋮) para mudar a ordem; vale com mouse e com toque
   let arr = null;

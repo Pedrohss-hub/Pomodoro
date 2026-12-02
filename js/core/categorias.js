@@ -10,7 +10,11 @@
      Categorias.canonico('nome antigo')    o nome de hoje de uma categoria renomeada (as antigas continuam valendo, com a mesma cor)
      Categorias.temPropria()               true se você já criou alguma
      Categorias.fornecer('id', () => [nomes])   um container oferece os nomes que usa, para o editor mostrá-los (ex.: a Agenda)
-     Categorias.abrirEditor()              abre o painel para criar, renomear, escolher a cor e apagar
+     Categorias.abrirEditor(aoVoltar)      abre o painel para criar, renomear, escolher a cor e apagar (aoVoltar opcional: mostra "‹ Voltar")
+     Categorias.todas()                    [{ nome, cor, propria }]: as suas e as que já aparecem nos dados
+     Categorias.campo({ chave, rotulo, vazio, dica, mudar, voltar })   campo do Painel: lista de categorias (bolinha + nome, criar na hora, gerenciar)
+     Categorias.campoCores({ voltar, dica })                           campo do Painel: prévia das cores + botão "Escolher as cores"
+     Categorias.seletor({ valor, aoEscolher, vazio, aoVoltar })       a mesma lista, como elemento solto
    Aviso (evento): 'categorias-mudou' (você mudou, ou chegou de outro aparelho): quem mostra cores se redesenha.
    Renomear NÃO muda o que já foi gravado na planilha: o nome antigo fica como apelido e continua com a cor. Apagar só tira da sua lista.
    Carregue depois de armazem.js, configuracoes.js e painel.js, e antes de js/containers/. */
@@ -104,79 +108,172 @@ const Categorias = (() => {
   }
   function apagar(item) { dados.itens = dados.itens.filter(i => i !== item); salvar(); }
 
-  /* ---------- o editor (um painel flutuante, o mesmo dos outros containers) ---------- */
+  /* ---------- peças de tela: bolinha, seletor (lista), prévia e editor ---------- */
+  const NOMES_COR = ['Vermelho', 'Laranja', 'Amarelo', 'Verde', 'Verde-água', 'Azul', 'Índigo', 'Roxo', 'Rosa', 'Cinza'];   // na mesma ordem de PALETA
+  const nomeDaCor = c => { const i = PALETA.findIndex(p => p.toLowerCase() === String(c || '').toLowerCase()); return i >= 0 ? NOMES_COR[i] : (c ? 'Outra cor' : 'Sem cor'); };
   const ROTULO_ORIGEM = { pomodoro: 'planilha de categorias', sessoes: 'sessões', agenda: 'agenda' };
+  const bolinha = c => { const e = h('i', 'cat-ponto' + (c ? '' : ' sem-cor')); if (c) e.style.background = c; e.setAttribute('aria-hidden', 'true'); return e; };
+  // a etiqueta como aparece na Agenda e no calendário (serve de prévia)
+  const etiqueta = (nome, c) => { const t = h('span', 'ag-tag' + (c ? ' cat-cor' : ''), nome); if (c) t.style.setProperty('--cat', c); return t; };
+  const aoMudar = (raiz, fn) => { const f = () => { if (!raiz.isConnected) { document.removeEventListener('categorias-mudou', f); return; } fn(); }; document.addEventListener('categorias-mudou', f); };
 
+  // todas as categorias que o site conhece: as suas (com ou sem cor) e as que já aparecem nos dados
+  function todas() {
+    const lista = dados.itens.map(i => ({ nome: i.nome, cor: i.cor, propria: true }));
+    usadas().forEach(u => lista.push({ nome: u.nome, cor: '', propria: false }));
+    return lista;
+  }
+
+  /* Seletor: um botão que abre a lista de categorias (bolinha + nome). Dentro dela: "Nenhuma", criar uma nova ali mesmo e "Gerenciar".
+       Categorias.seletor({ valor: 'Imp' | () => 'Imp', aoEscolher(nome), vazio: 'Nenhuma', aoVoltar }) -> elemento */
+  function seletor(o) {
+    const raiz = h('div', 'cat-sel'), vazio = o.vazio || 'Nenhuma';
+    let aberto = false, criando = false, erro = '';
+    const valor = () => String(typeof o.valor === 'function' ? o.valor() : (o.valor || ''));
+    const escolher = n => { aberto = false; criando = false; erro = ''; o.aoEscolher(n); desenhar(); };
+    function desenhar() {
+      const v = valor(), filhos = [];
+      const btn = h('button', 'cat-sel-btn'); btn.type = 'button'; btn.setAttribute('aria-haspopup', 'listbox'); btn.setAttribute('aria-expanded', String(aberto));
+      if (o.id) btn.dataset.foco = o.id;
+      btn.append(bolinha(v ? cor(v) : ''), h('span', 'cat-sel-nome' + (v ? '' : ' vazio'), v || vazio), h('span', 'cat-sel-seta', '▾'));
+      btn.onclick = () => { aberto = !aberto; criando = false; erro = ''; desenhar(); };
+      filhos.push(btn);
+      if (aberto) {
+        const lista = h('div', 'cat-sel-lista'); lista.setAttribute('role', 'listbox');
+        const op = (nome, c, rot) => {
+          const b = h('button', 'cat-sel-op' + ((nome === v || (nome && chave(nome) === chave(v))) ? ' atual' : '')); b.type = 'button'; b.setAttribute('role', 'option');
+          b.append(bolinha(c), h('span', 'cat-sel-nome', rot || nome)); b.onclick = () => escolher(nome); return b;
+        };
+        lista.append(op('', '', vazio));
+        const itens = todas(); if (v && !itens.some(i => chave(i.nome) === chave(v))) itens.unshift({ nome: v, cor: cor(v) });   // o valor de agora sempre aparece
+        itens.forEach(i => lista.append(op(i.nome, i.cor)));
+        if (!itens.length) lista.append(h('p', 'pn-dica', 'Nenhuma categoria ainda. Crie a primeira abaixo.'));
+        if (criando) {
+          const f = h('div', 'cat-sel-nova'), campo = h('input'); campo.type = 'text'; campo.maxLength = 40; campo.placeholder = 'Nome da nova categoria'; campo.autocomplete = 'off'; campo.setAttribute('aria-label', 'Nome da nova categoria');
+          const ok = h('button', 'painel-btn', 'Criar'); ok.type = 'button';
+          const criar_ = () => { const r = criar(campo.value); if (r) { erro = r; desenhar(); return; } escolher(String(campo.value).trim().slice(0, 40)); };
+          ok.onclick = criar_; campo.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); criar_(); } else if (ev.key === 'Escape') { ev.stopPropagation(); criando = false; desenhar(); } };
+          f.append(campo, ok); lista.append(f);
+          if (erro) lista.append(h('p', 'pn-erro', erro));
+          setTimeout(() => campo.focus({ preventScroll: true }), 0);
+        } else {
+          const novo = h('button', 'cat-sel-acao', '+ Nova categoria…'); novo.type = 'button'; novo.onclick = () => { criando = true; desenhar(); }; lista.append(novo);
+        }
+        const ger = h('button', 'cat-sel-acao', 'Gerenciar categorias e cores…'); ger.type = 'button'; ger.onclick = () => abrirEditor(o.aoVoltar); lista.append(ger);
+        filhos.push(lista);
+      }
+      raiz.replaceChildren(...filhos);
+    }
+    aoMudar(raiz, desenhar); desenhar();
+    return raiz;
+  }
+
+  /* Prévia: as categorias com a cor de cada uma + o botão que abre o editor (vai no ⚙ dos contêineres, junto da caixa "Cor das categorias").
+       Categorias.resumo(aoVoltar) -> elemento */
+  function resumo(aoVoltar) {
+    const raiz = h('div', 'cat-resumo');
+    function desenhar() {
+      const lista = todas(), ch = h('div', 'cat-chips');
+      if (!lista.length) ch.append(h('p', 'pn-dica', 'Você ainda não tem categorias. Elas aparecem aqui quando existirem na Agenda ou no cronômetro, ou quando você criar.'));
+      lista.slice(0, 12).forEach(i => ch.append(etiqueta(i.nome, i.cor)));
+      if (lista.length > 12) ch.append(h('small', null, '+' + (lista.length - 12)));
+      const b = h('button', 'painel-btn', lista.length ? 'Escolher as cores das categorias' : 'Criar categorias'); b.type = 'button'; b.onclick = () => abrirEditor(aoVoltar);
+      raiz.replaceChildren(ch, b);
+    }
+    aoMudar(raiz, desenhar); desenhar();
+    return raiz;
+  }
+
+  // campos prontos para o Painel (tipo 'custom'): usados no ⚙ de qualquer contêiner
+  //   Categorias.campo({ chave, rotulo, vazio, dica, mudar(chave, valor), voltar })   lista de categorias (ex.: "Categoria em destaque")
+  //   Categorias.campoCores({ voltar, dica })                                           prévia das cores + botão (vai depois da caixa "Cor das categorias")
+  const campo = o => ({ tipo: 'custom', montar: v => {
+    const c = h('div', 'cat-campo'); c.append(h('span', 'pn-rotulo', o.rotulo));
+    c.append(seletor({ valor: () => v[o.chave], vazio: o.vazio, aoEscolher: n => o.mudar(o.chave, n), aoVoltar: o.voltar }));
+    if (o.dica) c.append(h('p', 'pn-dica', o.dica));
+    return c;
+  } });
+  const campoCores = o => ({ tipo: 'custom', montar: () => { const c = h('div', 'cat-campo'); c.append(resumo((o || {}).voltar)); if (o && o.dica) c.append(h('p', 'pn-dica', o.dica)); return c; } });
+
+  /* O editor (um painel flutuante, o mesmo dos outros contêineres): UMA lista com todas as categorias; toque na bolinha para escolher a cor */
   function editor() {
     const raiz = h('div', 'cat-ed');
-    let aberta = null, erro = '', foco = null;                                                         // aberta = categoria com a paleta aberta; foco = campo que volta a ter foco
+    let aberta = null, erro = '', foco = null;                                                         // aberta = chave da categoria com a paleta aberta; foco = campo que volta a ter foco
 
-    const bola = (c, rotulo, aoClicar) => {
-      const b = h('button', 'cat-bola' + (c ? '' : ' sem-cor')); b.type = 'button'; b.title = rotulo; b.setAttribute('aria-label', rotulo);
-      if (c) b.style.background = c; b.onclick = aoClicar; return b;
-    };
-    const paleta = item => {
-      const p = h('div', 'cat-paleta');
-      PALETA.forEach(c => {
-        const b = h('button', 'cat-amostra' + (item.cor.toLowerCase() === c.toLowerCase() ? ' atual' : '')); b.type = 'button'; b.style.background = c;
-        b.title = b.ariaLabel = 'Usar a cor ' + c; b.onclick = () => { colorir(item, c); };
-        p.append(b);
+    const paleta = (nome, atualCor) => {
+      const p = h('div', 'cat-paleta'), grade = h('div', 'cat-amostras');
+      PALETA.forEach((c, i) => {
+        const b = h('button', 'cat-amostra' + (atualCor.toLowerCase() === c.toLowerCase() ? ' atual' : '')); b.type = 'button'; b.style.background = c;
+        b.title = NOMES_COR[i]; b.setAttribute('aria-label', NOMES_COR[i]); b.setAttribute('aria-pressed', String(atualCor.toLowerCase() === c.toLowerCase()));
+        b.onclick = () => { colorir(achar(nome) || nome, c); };
+        grade.append(b);
       });
-      const livre = h('input', 'cat-livre'); livre.type = 'color'; livre.value = COR_OK.test(item.cor) ? item.cor : PALETA[5]; livre.title = livre.ariaLabel = 'Outra cor';
-      livre.onchange = () => { colorir(item, livre.value); };
-      const sem = h('button', 'mini cat-sem', 'Sem cor'); sem.type = 'button'; sem.onclick = () => { colorir(item, ''); };
-      p.append(livre, sem); return p;
+      const extra = h('div', 'cat-extra');
+      const livre = h('input', 'cat-livre'); livre.type = 'color'; livre.value = COR_OK.test(atualCor) ? atualCor : PALETA[5]; livre.setAttribute('aria-label', 'Outra cor');
+      livre.onchange = () => { colorir(achar(nome) || nome, livre.value); };
+      const rl = h('label', 'cat-outra'); rl.append(livre, h('span', null, 'Outra cor…'));
+      const sem = h('button', 'mini cat-sem', 'Sem cor'); sem.type = 'button'; sem.onclick = () => { colorir(achar(nome) || nome, ''); };
+      extra.append(rl, sem);
+      const previa = h('div', 'cat-previa'); previa.append(h('small', null, 'Assim aparece: '), etiqueta(nome, atualCor), h('small', 'cat-cor-nome', nomeDaCor(atualCor)));
+      p.append(grade, extra, previa); return p;
+    };
+    const linhaCor = (nome, c, aoAbrir, aberta_) => {                                                 // o botão da cor: bolinha + seta, bem visível
+      const b = h('button', 'cat-corbtn' + (aberta_ ? ' aberto' : '')); b.type = 'button'; b.setAttribute('aria-expanded', String(!!aberta_));
+      b.title = b.ariaLabel = 'Escolher a cor de ' + nome; b.append(bolinha(c), h('span', 'cat-seta', '▾')); b.onclick = aoAbrir; return b;
     };
 
     function desenhar() {
       const filhos = [];
+      filhos.push(h('p', 'pn-dica cat-intro', 'Toque na bolinha de uma categoria para escolher a cor dela. As mudanças valem na hora.'));
+      const nova = h('div', 'cat-nova'), campo_ = h('input'); campo_.type = 'text'; campo_.maxLength = 40; campo_.placeholder = 'Nova categoria'; campo_.autocomplete = 'off'; campo_.setAttribute('aria-label', 'Nome da nova categoria'); campo_.dataset.foco = 'nova';
+      const add = h('button', 'painel-btn', '+ Adicionar'); add.type = 'button';
+      const adicionar = () => { foco = 'nova'; erro = criar(campo_.value); if (erro) desenhar(); };
+      add.onclick = adicionar; campo_.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); adicionar(); } };
+      nova.append(campo_, add); filhos.push(nova);
+      const msg = h('p', 'pn-erro', erro); msg.hidden = !erro; filhos.push(msg);
+
       const lista = h('div', 'cat-lista');
-      if (!dados.itens.length) lista.append(h('p', 'pn-dica', 'Você ainda não criou categorias. Escreva um nome abaixo e toque em Adicionar.'));
+      if (!dados.itens.length) lista.append(h('p', 'pn-dica', 'Você ainda não criou categorias. Escreva um nome acima e toque em Adicionar.'));
       dados.itens.forEach(item => {
-        const linha = h('div', 'cat-linha');
-        const nome = h('input'); nome.type = 'text'; nome.value = item.nome; nome.maxLength = 40; nome.autocomplete = 'off'; nome.setAttribute('aria-label', 'Nome da categoria'); nome.dataset.foco = 'n:' + chave(item.nome);
+        const k = chave(item.nome), linha = h('div', 'cat-linha');
+        const nome = h('input'); nome.type = 'text'; nome.value = item.nome; nome.maxLength = 40; nome.autocomplete = 'off'; nome.setAttribute('aria-label', 'Nome da categoria'); nome.dataset.foco = 'n:' + k;
         nome.onchange = () => { erro = renomear(item, nome.value); if (erro) { nome.value = item.nome; desenhar(); } };
         const x = h('button', 'cat-x', '✕'); x.type = 'button'; x.title = x.ariaLabel = 'Apagar a categoria ' + item.nome;
         x.onclick = () => { if (confirm('Apagar a categoria “' + item.nome + '” da sua lista?\nNada muda na planilha.')) apagar(item); };
-        linha.append(bola(item.cor, 'Escolher a cor de ' + item.nome, () => { aberta = aberta === item ? null : item; desenhar(); }), nome, x);
+        linha.append(linhaCor(item.nome, item.cor, () => { aberta = aberta === k ? null : k; desenhar(); }, aberta === k), nome, x);
         lista.append(linha);
-        if (aberta === item) lista.append(paleta(item));
+        if (aberta === k) lista.append(paleta(item.nome, item.cor));
       });
       filhos.push(lista);
-
-      const nova = h('div', 'cat-nova'), campo = h('input'); campo.type = 'text'; campo.maxLength = 40; campo.placeholder = 'Nova categoria'; campo.autocomplete = 'off'; campo.setAttribute('aria-label', 'Nome da nova categoria'); campo.dataset.foco = 'nova';
-      const add = h('button', 'painel-btn', '+ Adicionar'); add.type = 'button';
-      const adicionar = () => { foco = 'nova'; erro = criar(campo.value); if (erro) desenhar(); };
-      add.onclick = adicionar; campo.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); adicionar(); } };
-      nova.append(campo, add); filhos.push(nova);
-      const msg = h('p', 'pn-erro', erro); msg.hidden = !erro; filhos.push(msg);
 
       const ja = usadas();
       if (ja.length) {
         const bloco = h('div', 'cat-usadas');
-        bloco.append(h('h3', 'pn-secao', 'Já aparecem nos seus dados (sem cor)'));
+        bloco.append(h('h3', 'pn-secao', 'Já aparecem nos seus dados'), h('p', 'pn-dica', 'Ainda sem cor. Toque na bolinha para dar uma.'));
         ja.forEach(u => {
-          const linha = h('div', 'cat-linha cat-usada');
-          const b = bola('', 'Dar uma cor a ' + u.nome, () => { colorir(u.nome, proximaCor()); aberta = achar(u.nome); desenhar(); });
-          const t = h('span', 'cat-nome', u.nome), de = h('small', null, 'vem de: ' + u.de.map(d => ROTULO_ORIGEM[d] || d).join(', '));
-          linha.append(b, t, de); bloco.append(linha);
+          const k = chave(u.nome), linha = h('div', 'cat-linha cat-usada');
+          const t = h('span', 'cat-nome', u.nome), de = h('small', null, u.de.map(d => ROTULO_ORIGEM[d] || d).join(', '));
+          linha.append(linhaCor(u.nome, '', () => { aberta = aberta === k ? null : k; desenhar(); }, aberta === k), t, de); bloco.append(linha);
+          if (aberta === k) bloco.append(paleta(u.nome, ''));
         });
         filhos.push(bloco);
       }
-      filhos.push(h('p', 'pn-dica', 'As categorias da planilha continuam sendo lidas como sempre. As que você cria ficam no site (e no Sheets do Armazém, se estiver ligado); nada é escrito nas células de categorias da planilha. Renomear não muda o que já foi gravado: o nome antigo continua com a mesma cor. Apagar só tira da sua lista.'));
+      filhos.push(h('p', 'pn-dica', 'Nada é escrito na planilha: as cores ficam no site (e no Sheets do Armazém, se estiver ligado). Renomear não muda o que já foi gravado: o nome antigo continua com a mesma cor. Apagar só tira da sua lista.'));
       raiz.replaceChildren(...filhos);
       const alvo = foco ? [...raiz.querySelectorAll('[data-foco]')].find(n => n.dataset.foco === foco) : null;
       foco = null; if (alvo) alvo.focus({ preventScroll: true });
     }
-    const aoMudar = () => { if (!raiz.isConnected) { document.removeEventListener('categorias-mudou', aoMudar); return; } erro = ''; desenhar(); };
-    document.addEventListener('categorias-mudou', aoMudar);
+    aoMudar(raiz, () => { erro = ''; desenhar(); });
     desenhar();
     return raiz;
   }
 
-  function abrirEditor() {
+  // aoVoltar (opcional): função que reabre o painel de onde você veio; com ela aparece o botão "‹ Voltar"
+  function abrirEditor(aoVoltar) {
     const aberto = document.querySelector('dialog[open]'); if (aberto) aberto.close();                // o painel flutua por cima da página: fecha as Configurações antes
-    Painel.abrir({ id: 'cfg:categorias', titulo: 'Categorias', subtitulo: 'Nome e cor · as mudanças valem na hora', campos: [{ tipo: 'custom', montar: () => editor() }], valores: () => ({}), aoMudar: () => {} });
+    const volta = typeof aoVoltar === 'function' ? aoVoltar : null;
+    Painel.abrir({ id: 'cfg:categorias', titulo: 'Categorias e cores', subtitulo: 'Nome e cor · as mudanças valem na hora', campos: [{ tipo: 'custom', montar: () => editor() }], valores: () => ({}), aoMudar: () => {},
+      botoes: volta ? [{ rotulo: '‹ Voltar', acao: () => { Painel.fechar(); volta(); } }] : [] });
   }
 
   // fornecedores do cronômetro (a lista lida da planilha e as sessões já gravadas neste aparelho)
@@ -186,11 +283,13 @@ const Categorias = (() => {
   // entrada nas Configurações (vale para o site todo) e o botão dentro da seção "Planilha" do cronômetro
   try {
     Configuracoes.secao({ id: 'categorias', titulo: 'Categorias e cores', montar: corpo => {
-      corpo.append(h('p', 'dica', 'Crie categorias, escolha a cor de cada uma e veja essa cor no seletor, na Agenda, no calendário e nos gráficos.'));
-      const b = h('button', null, 'Abrir categorias e cores'); b.type = 'button'; b.onclick = abrirEditor; corpo.append(b);
+      corpo.append(h('p', 'dica', 'Cada categoria pode ter uma cor, usada no seletor, na Agenda, no calendário e nos gráficos.'));
+      corpo.append(resumo());
     } });
   } catch (e) { console.error('categorias: não consegui criar a seção nas Configurações:', e); }
-  const bt = document.getElementById('cat-editar'); if (bt) bt.onclick = abrirEditor;
+  const bt = document.getElementById('cat-editar'); if (bt) bt.onclick = () => abrirEditor();
+  const slot = document.getElementById('sh-cats-cores');            // a aba "Categorias" do ⚙ do cronômetro (index.html): prévia das cores + botão
+  if (slot) slot.append(resumo(() => { const g = document.querySelector('#pg-pomo .fixo-engrenagem'); if (g) g.click(); }));
 
-  return { cor, ponto, nomes, sugestoes, canonico, temPropria, itens, fornecer, abrirEditor };
+  return { cor, ponto, nomes, sugestoes, canonico, temPropria, itens, fornecer, abrirEditor, todas, seletor, resumo, campo, campoCores };
 })();

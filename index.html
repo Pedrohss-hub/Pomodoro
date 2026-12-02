@@ -41,13 +41,13 @@
 <script src="js/tema.js?v=2"></script>
 <link rel="stylesheet" href="css/base.css?v=4">
 <link rel="stylesheet" href="css/grade.css?v=3">
-<link rel="stylesheet" href="css/planilha.css?v=13">
-<link rel="stylesheet" href="css/graficos.css?v=6">
+<link rel="stylesheet" href="css/planilha.css?v=14">
+<link rel="stylesheet" href="css/graficos.css?v=7">
 <link rel="stylesheet" href="css/layout.css?v=12">
-<link rel="stylesheet" href="css/agenda.css?v=8">
+<link rel="stylesheet" href="css/agenda.css?v=9">
 <link rel="stylesheet" href="css/calendario.css?v=2">
 <link rel="stylesheet" href="css/aparencia.css?v=4">
-<link rel="stylesheet" href="css/categorias.css?v=1">
+<link rel="stylesheet" href="css/categorias.css?v=2">
 <link rel="stylesheet" href="css/fontes.css?v=2">
 </head>
 <body data-modo="foco">
@@ -209,17 +209,22 @@
         <label class="campo" for="token">Token</label>
         <input type="password" id="token" autocomplete="off">
       </div>
+      <p class="dica">URL e token ficam salvos só neste navegador.</p>
+      <div><button type="button" class="pl-btn" id="btn-aparencia"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg> Aparência: temas, cores, fonte e tamanhos</button></div>
+      <div id="sh-tempos" class="sh-bloco">
+        <h3>Duração de cada modo (minutos)</h3>
       <div class="tres">
-        <div><span>Foco (min)</span><input type="number" id="d-foco" min="1" max="180"></div>
+        <div><span>Foco</span><input type="number" id="d-foco" min="1" max="180"></div>
         <div><span>Pausa curta</span><input type="number" id="d-curta" min="1" max="60"></div>
         <div><span>Pausa longa</span><input type="number" id="d-longa" min="1" max="90"></div>
       </div>
-      <p class="dica">URL e token ficam salvos só neste navegador.</p>
+        <p class="dica">O modo Livre não tem duração: conta para cima até você encerrar.</p>
+        <h3>Teste</h3>
       <label class="teste" id="selo-teste" title="Permite enviar sessões com menos de 1 minuto"><input type="checkbox" id="teste"> <span>Modo teste: permite enviar sessões com menos de 1 minuto</span></label>
-      <div><button type="button" class="pl-btn" id="btn-aparencia"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg> Aparência: temas, cores, fonte e tamanhos</button></div>
-      <details class="sh" id="sh-det">
-        <summary>Planilha: o que enviar e de onde ler</summary><div class="cx-corpo">
-        <p class="dica" style="margin-top:.6rem">Estas opções vão junto com cada envio: é o site que diz ao script (versão <b>v-generico-2</b> ou mais nova) onde gravar e o que ler.</p>
+        <p class="dica">Ligado, o site envia sessões de 1 segundo para a planilha, confere e apaga a linha, para você testar a conexão. O que apagar depois está na aba “Planilha”.</p>
+      </div>
+      <div id="sh-grav" class="sh-bloco">
+        <p class="dica">Cada sessão terminada vai para uma aba da sua planilha. Escolha uma fonte de dados ou preencha a aba e as colunas (versão <b>v-generico-2</b> ou mais nova do script).</p>
         <h3>Enviar cada sessão para</h3>
         <div class="sh-2">
           <div><label class="campo" for="sh-aba">Aba de destino</label><input type="text" id="sh-aba" list="sh-abas" autocomplete="off"></div>
@@ -238,21 +243,23 @@
           <select id="sh-apagar"><option value="linha">Excluir a linha da planilha</option><option value="limpar">Só limpar as células enviadas</option><option value="nao">Não apagar</option></select>
           <p class="dica">O site confere que a linha chegou e é a da sessão antes de apagar. Precisa do script v-generico-2 ou mais novo.</p></div>
         <p class="dica" id="sh-resumo"></p>
+        <p class="dica" id="sh-msg" role="status"></p>
+        <div class="sh-btns"><button type="button" id="sh-buscar-abas">Buscar abas da planilha</button><button type="button" id="sh-restaurar">Limpar opções da planilha</button></div>
+      </div>
+      <div id="sh-cats" class="sh-bloco">
+        <p class="dica">A lista do menu “Categoria” do cronômetro vem destas células da planilha.</p>
         <h3>Ler as categorias de</h3>
         <div class="sh-2">
           <div><label class="campo" for="sh-abacfg">Aba</label><input type="text" id="sh-abacfg" list="sh-abas" autocomplete="off"></div>
           <div><label class="campo" for="sh-intervalo">Células (ex.: A23:A31)</label><input type="text" id="sh-intervalo" autocomplete="off"></div>
         </div>
-        <div class="sh-btns">
-          <button type="button" id="sh-buscar-abas">Buscar abas da planilha</button>
-          <button type="button" id="sh-testar">Testar leitura das categorias</button>
-          <button type="button" id="cat-editar" title="Criar categorias e escolher a cor de cada uma">Categorias e cores…</button>
-          <button type="button" id="sh-restaurar">Limpar opções</button>
-        </div>
-        <p class="dica" id="sh-msg" role="status"></p>
-      </div></details>
-      <details class="sh" id="ct-det">
-        <summary>Configurações do site: sincronizar entre aparelhos (Sheets)</summary><div class="cx-corpo">
+        <div class="sh-btns"><button type="button" id="sh-testar">Testar leitura das categorias</button></div>
+        <p class="dica" id="sh-msg-cats" role="status"></p>
+        <h3>Cores das categorias</h3>
+        <div id="sh-cats-cores"></div>
+      </div>
+      <details class="sh" id="ct-det" data-aba="sync" open>
+        <summary>Sincronizar entre aparelhos (Sheets)</summary><div class="cx-corpo">
         <p class="dica" style="margin-top:.6rem">Agenda e gráficos guardam a configuração neste navegador. Ligando abaixo, ela também fica numa aba da <b>sua</b> planilha e todos os aparelhos ficam iguais. A URL e o token continuam só em cada aparelho.</p>
         <label class="teste" style="margin:.6rem 0"><input type="checkbox" id="arm-ligado"> Guardar as configurações também no Sheets</label>
         <div class="sh-2">
@@ -272,7 +279,7 @@
         <textarea id="ct-saida" rows="8" spellcheck="false" hidden style="width:100%;margin-top:.6rem;font-family:ui-monospace,monospace;font-size:.75rem"></textarea>
         <p class="dica" id="ct-msg" role="status"></p>
       </div></details>
-      <details class="sh" id="av-det">
+      <details class="sh" id="av-det" data-aba="avancado" open>
         <summary>Avançado: falar direto com o script</summary><div class="cx-corpo">
         <p class="dica" style="margin-top:.6rem">O Apps Script é genérico (ler, escrever, anexar, limpar, abas, info, lote). Aqui você manda um pedido em JSON e vê a resposta. Ações que gravam pedem confirmação.</p>
         <div class="sh-2" style="margin-top:.6rem">
@@ -359,24 +366,24 @@
 <script src="js/core/painel.js?v=7"></script>
 <script src="js/core/legado.js?v=1"></script>
 <script src="js/pomodoro.js?v=11"></script>
-<script src="js/planilha.js?v=4"></script>
+<script src="js/planilha.js?v=5"></script>
 <script src="js/grade.js?v=3"></script>
 <script src="js/core/armazem.js?v=1"></script>
 <script src="js/core/fontes.js?v=4"></script>
 <script src="js/core/containers.js?v=6"></script>
-<script src="js/core/configuracoes.js?v=1"></script>
-<script src="js/core/categorias.js?v=1"></script>
+<script src="js/core/configuracoes.js?v=2"></script>
+<script src="js/core/categorias.js?v=2"></script>
 <script src="js/core/roteador.js?v=13"></script>
 <script src="js/core/controles.js?v=1"></script>
-<script src="js/core/fontes-ui.js?v=4"></script>
+<script src="js/core/fontes-ui.js?v=5"></script>
 <script src="js/core/painel-layout.js?v=9"></script>
 <script src="js/core/editor-grade.js?v=5"></script>
 <script src="js/core/editor-layout.js?v=15"></script>
-<script src="js/containers/fixo.js?v=4"></script>
-<script src="js/containers/agenda.js?v=11"></script>
-<script src="js/containers/calendario.js?v=5"></script>
-<script src="js/containers/graficos.js?v=13"></script>
-<script src="js/paginas.js?v=15"></script>
+<script src="js/containers/fixo.js?v=5"></script>
+<script src="js/containers/agenda.js?v=12"></script>
+<script src="js/containers/calendario.js?v=6"></script>
+<script src="js/containers/graficos.js?v=14"></script>
+<script src="js/paginas.js?v=16"></script>
 <script src="js/sincronia.js?v=1"></script>
 <script src="js/aparencia.js?v=2"></script>
 <script>

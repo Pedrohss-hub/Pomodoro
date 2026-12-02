@@ -9,7 +9,7 @@ const PAGINAS = [
     ],
     containers: [
       { id: 'pomodoro-fixo', tipo: 'fixo', layout: 'topo', ordem: 1, titulo: 'Timer e Sessões', alvo: '#pg-pomo > .grade',
-        painel: { botaoEm: '.timer .cat', secoes: [ { alvo: '#dlg-config .tres' }, { alvo: '#selo-teste' }, { alvo: '#sh-det' } ] } },   // ⚙ ao lado das categorias: durações, modo teste e Planilha
+        painel: { botaoEm: '.timer .cat', abas: [ { rotulo: 'Tempos', secoes: [ { alvo: '#sh-tempos' } ] }, { rotulo: 'Planilha', secoes: [ { alvo: '#sh-grav' } ] }, { rotulo: 'Categorias', secoes: [ { alvo: '#sh-cats' } ] } ] } },   // ⚙ ao lado das categorias: durações e teste | onde gravar as sessões | categorias do menu
       { id: 'calendario', tipo: 'calendario', layout: 'principal', ordem: 1, titulo: 'Calendário' },   // usa os itens da Agenda (não lê a planilha)
       { id: 'agenda', tipo: 'agenda', layout: 'principal', ordem: 2, titulo: 'Agenda', vermelho: 7, amarelo: 30, concluidas: false, altura: 18 },
       { id: 'graficos', tipo: 'graficos', layout: 'principal', ordem: 3, titulo: 'Gráficos de estudo', graficos: null }   // null = lista padrão (editável no ⚙ do quadro)

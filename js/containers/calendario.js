@@ -196,16 +196,17 @@ Containers.registrar('calendario', ctx => {
       { rotulo: 'Aparência', campos: [
         { chave: 'inicio', rotulo: 'A semana começa na', tipo: 'selecao', numero: true, opcoes: [[0, 'Domingo'], [1, 'Segunda']] },
         { chave: 'maximo', rotulo: 'Itens por dia antes do "+N"', tipo: 'numero', min: 1, max: 8 },
-        { chave: 'destaque', rotulo: 'Categoria em destaque', tipo: 'texto', dica: 'Os itens dessa categoria ficam dourados. Deixe vazio para não destacar.' },
+        Categorias.campo({ chave: 'destaque', rotulo: 'Categoria em destaque', vazio: 'Nenhuma (não destacar)', dica: 'Os itens dessa categoria ficam dourados.', mudar: (k, v) => mudar(k, v), voltar: () => abrirConfig() }),
         { chave: 'corCategoria', rotulo: 'Cor das categorias nos itens', tipo: 'caixa', dica: 'Cada item leva a cor da categoria dele (o destaque dourado continua valendo).' },
-        { tipo: 'botao', rotulo: 'Categorias e cores…', acao: () => Categorias.abrirEditor() }
+        Categorias.campoCores({ voltar: () => abrirConfig() })
       ] }
     ] }
   ];
-  q('.cal-engrenagem').onclick = () => Painel.abrir({
-    id: 'cfg:' + ctx.id, titulo: c().titulo, subtitulo: 'Calendário · as mudanças valem na hora', alvo: raiz, campos: CAMPOS, valores: c,
-    aoMudar(chaveCampo, valor) { ctx.ajustar({ [chaveCampo]: valor }); render(); Painel.titulo(c().titulo); }
+  const mudar = (chaveCampo, valor) => { ctx.ajustar({ [chaveCampo]: valor }); render(); Painel.titulo(c().titulo); };
+  const abrirConfig = () => Painel.abrir({
+    id: 'cfg:' + ctx.id, titulo: c().titulo, subtitulo: 'Calendário · as mudanças valem na hora', alvo: raiz, campos: CAMPOS, valores: c, aoMudar: mudar
   });
+  q('.cal-engrenagem').onclick = abrirConfig;
 
   document.addEventListener('agenda-atualizada', render);
   // a fonte foi editada, ou outro contêiner acabou de ler a mesma fonte

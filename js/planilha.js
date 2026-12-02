@@ -6,6 +6,7 @@
     ['tipo', 'Tipo', 'texto fixo, definido abaixo'], ['liquido', 'Tempo líquido', 'minutos focados']
   ];
   const msg = (t, cls) => { const e = $('#sh-msg'); e.textContent = t || ''; e.className = 'dica' + (cls ? ' ' + cls : ''); };
+  const msgC = (t, cls) => { const e = $('#sh-msg-cats'); e.textContent = t || ''; e.className = 'dica' + (cls ? ' ' + cls : ''); };   // a aba "Categorias" do ⚙ tem a sua própria linha de mensagem
   const tbody = $('#sh-campos');
   CAMPOS.forEach(([k, nome, dica]) => {
     const tr = document.createElement('tr'), a = document.createElement('td'), b = document.createElement('td');
@@ -116,15 +117,15 @@
   };
 
   $('#sh-testar').onclick = async () => {
-    msg('Lendo…');
+    msgC('Lendo…');
     try {
       const d = await pedir(lerCategoriasPlanilha);
       if (!d.ok) throw new Error(d.erro || 'resposta inesperada');
       if (!d.categorias.length) throw new Error('nenhuma categoria nessas células');
       categorias = d.categorias; categoriasCarregadas = true;
       LS.set('pomo-cats', categorias); renderCategorias();
-      msg('Leitura ok em ' + (d.aba || cfg.planilha.abaConfig) + '!' + (d.intervalo || cfg.planilha.intervalo) + ' (' + categorias.length + '): ' + categorias.join(', '), 'ok');
-    } catch (err) { msg('Falhou: ' + err.message, 'erro'); }
+      msgC('Leitura ok em ' + (d.aba || cfg.planilha.abaConfig) + '!' + (d.intervalo || cfg.planilha.intervalo) + ' (' + categorias.length + '): ' + categorias.join(', '), 'ok');
+    } catch (err) { msgC('Falhou: ' + err.message, 'erro'); }
   };
 
   $('#sh-restaurar').onclick = () => {
