@@ -40,7 +40,7 @@
 
 <script src="js/tema.js?v=2"></script>
 <link rel="stylesheet" href="css/base.css?v=6">
-<link rel="stylesheet" href="css/grade.css?v=6">
+<link rel="stylesheet" href="css/grade.css?v=7">
 <link rel="stylesheet" href="css/planilha.css?v=15">
 <link rel="stylesheet" href="css/graficos.css?v=9">
 <link rel="stylesheet" href="css/layout.css?v=13">
@@ -49,7 +49,7 @@
 <link rel="stylesheet" href="css/aparencia.css?v=5">
 <link rel="stylesheet" href="css/categorias.css?v=3">
 <link rel="stylesheet" href="css/fontes.css?v=3">
-<link rel="stylesheet" href="css/semestre.css?v=4">
+<link rel="stylesheet" href="css/semestre.css?v=6">
 </head>
 <body data-modo="foco">
 <main>
@@ -107,14 +107,15 @@
       <h1>Planejador de grade</h1>
       <div class="pl-ctrl">
         <label>Período atual <select id="pl-atual"></select></label>
-        <details class="pl-menu">
-          <summary class="pl-btn">Mais opções</summary>
-          <div class="pl-menu-lista">
+        <div class="pl-menu">
+          <button type="button" class="pl-menu-btn" id="pl-menu-btn" aria-expanded="false" aria-controls="pl-menu-lista">Mais opções
+            <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <div class="pl-menu-lista" id="pl-menu-lista" hidden>
             <label class="teste"><input type="checkbox" id="pl-recolher"> Recolher períodos passados</label>
             <button type="button" class="pl-btn" id="pl-tabela">Editar em tabela</button>
             <button type="button" class="pl-btn js-padrao" title="Guarda a grade atual como o estado para onde &quot;Voltar ao padrão&quot; retorna">Salvar como padrão</button>
           </div>
-        </details>
+        </div>
       </div>
     </div>
     <p class="dica" style="margin-bottom:1rem">Arraste um cartão (no celular, pela alça ⋮⋮) para o período. Toque nele para editar ou mudar o período.</p>
@@ -375,7 +376,7 @@
 <script src="js/pomodoro.js?v=11"></script>
 <script src="js/planilha.js?v=5"></script>
 <script src="js/core/armazem.js?v=1"></script>
-<script src="js/grade.js?v=5"></script>
+<script src="js/grade.js?v=6"></script>
 <script src="js/core/fontes.js?v=4"></script>
 <script src="js/core/containers.js?v=6"></script>
 <script src="js/core/configuracoes.js?v=2"></script>
@@ -384,15 +385,15 @@
 <script src="js/core/controles.js?v=1"></script>
 <script src="js/core/fontes-ui.js?v=5"></script>
 <script src="js/core/painel-layout.js?v=9"></script>
-<script src="js/core/editor-grade.js?v=5"></script>
+<script src="js/core/editor-grade.js?v=6"></script>
 <script src="js/core/editor-layout.js?v=15"></script>
-<script src="js/core/semestre.js?v=2"></script>
+<script src="js/core/semestre.js?v=3"></script>
 <script src="js/containers/fixo.js?v=5"></script>
 <script src="js/containers/agenda.js?v=13"></script>
 <script src="js/containers/calendario.js?v=10"></script>
 <script src="js/containers/graficos.js?v=19"></script>
-<script src="js/containers/horario.js?v=2"></script>
-<script src="js/containers/notas.js?v=3"></script>
+<script src="js/containers/horario.js?v=3"></script>
+<script src="js/containers/notas.js?v=4"></script>
 <script src="js/paginas.js?v=17"></script>
 <script src="js/sincronia.js?v=1"></script>
 <script src="js/aparencia.js?v=2"></script>

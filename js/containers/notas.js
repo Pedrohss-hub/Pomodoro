@@ -1,5 +1,5 @@
 /* Tipo de container "notas": notas, pesos, média e presença de cada disciplina do semestre.
-   As disciplinas vêm de Semestre (js/core/semestre.js), as mesmas do container "horario": cadastre lá (ou aqui, em "+ Disciplina").
+   As disciplinas do SEMESTRE ATUAL vêm de Semestre (js/core/semestre.js), as mesmas do container "horario": cadastre lá (ou aqui, em "+ Disciplina").
    Em cada disciplina:
      - AVALIAÇÕES: nome, peso e nota (deixe a nota vazia enquanto ela não saiu; peso vazio vale 1). A média é ponderada pelos pesos,
        só com as notas que já saíram, e o quadro diz quanto falta tirar nas avaliações restantes para chegar à média mínima
@@ -29,7 +29,7 @@ Containers.registrar('notas', ctx => {
       <div class="acoes-topo">
         <button type="button" class="mini not-nova">+ Disciplina</button>
         <button type="button" class="mini not-engrenagem" title="Configurar" aria-label="Configurar">⚙</button></div></div>
-    <p class="dica not-vazio" hidden>Nenhuma disciplina ainda. Cadastre em “+ Disciplina” (ou no quadro de horários) e lance aqui as notas e os pesos.</p>
+    <p class="dica not-vazio" hidden>Nenhuma disciplina no semestre atual. Cadastre em “+ Disciplina” (ou no quadro de horários) e lance aqui as notas e os pesos.</p>
     <div class="not-lista"></div>`;
   const q = s => raiz.querySelector(s);
 
@@ -45,26 +45,21 @@ Containers.registrar('notas', ctx => {
   function resumo(d, card) {
     const r = Semestre.dados().regras, k = Semestre.calcular(d);
     card.querySelector('.not-media').textContent = k.media == null ? '—' : fmt(k.media);
-    const sit = card.querySelector('.not-sit');
-    sit.className = 'not-sit' + (k.situacao === 'garantida' ? ' ok' : k.situacao === 'impossivel' ? ' alerta' : '');
-    sit.textContent = { vazio: 'sem avaliações', 'sem-notas': 'sem notas ainda', andamento: 'em andamento', garantida: 'média garantida', impossivel: k.completa ? 'abaixo da média' : 'média difícil', 'sem-formula': 'média sem itens' }[k.situacao];
-    let t;
-    if (k.situacao === 'vazio') t = 'Adicione as provas e trabalhos' + (d.medias.length ? '.' : ' com seus pesos.');
-    else if (k.situacao === 'sem-formula') t = 'A média final não usa nenhuma avaliação: marque os itens dela em “Médias calculadas”.';
-    else if (k.situacao === 'garantida') t = k.completa ? 'Média final ' + fmt(k.media) + ' (mínima ' + fmt(r.media) + ').' : 'Com o que já saiu, a média mínima (' + fmt(r.media) + ') está garantida.';
-    else if (k.situacao === 'impossivel') t = k.completa ? 'Média final ' + fmt(k.media) + ', abaixo da mínima (' + fmt(r.media) + ').' : 'Mesmo com nota máxima (' + fmt(r.max) + ') nas que faltam, a média mínima (' + fmt(r.media) + ') não é alcançada.';
-    else if (k.precisa != null) t = 'Precisa de ' + fmt(k.precisa) + ' em todas as avaliações que faltam para chegar a ' + fmt(r.media) + '.';
-    else t = '';
-    if (!k.completa && k.media != null && d.medias.length) t += ' (média parcial, com o que já saiu)';
-    card.querySelector('.not-resumo').textContent = t;
-    const pr = card.querySelector('.not-precisa');                      // a conta resumida, visível mesmo com a disciplina fechada
-    pr.textContent = k.precisa != null ? 'Precisa de ' + fmt(k.precisa) + ' nas que faltam' : k.situacao === 'garantida' && !k.completa ? 'Média já garantida' : '';
-    pr.hidden = !pr.textContent;
+    const rot = card.querySelector('.not-nota small'); rot.hidden = k.media == null; rot.textContent = k.completa ? 'média final' : 'média atual';
+    const meta = card.querySelector('.not-meta'); meta.replaceChildren();
+    let tom = '';
+    const nb = v => h('b', null, fmt(v));
+    if (k.situacao === 'vazio') meta.append('Adicione as avaliações para acompanhar a média.');
+    else if (k.situacao === 'sem-formula') { meta.append('A média final não usa nenhuma avaliação.'); tom = 'alerta'; }
+    else if (k.situacao === 'garantida') { tom = 'ok'; if (k.completa) meta.append('Média final ', nb(k.media), ', acima do mínimo (' + fmt(r.media) + ').'); else meta.append('Média mínima (' + fmt(r.media) + ') já garantida.'); }
+    else if (k.situacao === 'impossivel') { tom = 'alerta'; if (k.completa) meta.append('Média final ', nb(k.media), ', abaixo do mínimo (' + fmt(r.media) + ').'); else meta.append('Mesmo com ' + fmt(r.max) + ' no que falta, não chega a ' + fmt(r.media) + '.'); }
+    else if (k.precisa != null) meta.append('Para chegar a ' + fmt(r.media) + ', tire pelo menos ', nb(k.precisa), ' em cada avaliação que falta.');
+    meta.className = 'not-meta' + (tom ? ' ' + tom : '');
     card.querySelectorAll('[data-vm]').forEach(e => { e.textContent = fmt(k.valores[e.dataset.vm]); });
     const p = k.presenca, pe = card.querySelector('.not-pres-info');
     pe.className = 'not-pres-info' + (p.ok ? '' : ' alerta');
     pe.textContent = !p.controla ? 'Informe as aulas previstas para controlar a presença.'
-      : p.ok ? 'Pode faltar mais ' + p.restam + ' (limite: ' + p.permitidas + ' de ' + p.aulas + ' aulas, presença mínima ' + r.presenca + '%).'
+      : p.ok ? 'Ainda pode faltar ' + p.restam + ' vez(es) (limite de ' + p.permitidas + ' em ' + p.aulas + ' aulas; presença mínima ' + r.presenca + '%).'
         : 'Passou do limite de faltas (' + p.faltas + ' de ' + p.permitidas + ' permitidas).';
     card.querySelector('.not-faltas').textContent = String(p.faltas);
     const pend = card.querySelector('.not-pend');
@@ -76,14 +71,15 @@ Containers.registrar('notas', ctx => {
     const r = Semestre.dados().regras;
     const card = h('article', 'not-card' + (abertos.has(d.id) ? '' : ' fechado') + (d.medias.length ? ' com-medias' : '')); card.style.setProperty('--cor', Semestre.cor(d)); card.dataset.id = d.id;
     const topo = h('button', 'not-cab'); topo.type = 'button'; topo.setAttribute('aria-expanded', String(abertos.has(d.id)));
-    topo.append(h('i'), h('b', null, d.nome || d.codigo || '(sem nome)'), h('span', 'not-pend'), h('span', 'not-sit'), h('span', 'not-media'), h('span', 'not-precisa'));
+    const nota = h('span', 'not-nota'); nota.append(h('b', 'not-media'), h('small'));
+    topo.append(h('i'), h('span', 'not-nome', d.nome || d.codigo || '(sem nome)'), h('span', 'not-pend'), nota, h('span', 'not-meta'));
     topo.onclick = () => { if (abertos.has(d.id)) abertos.delete(d.id); else abertos.add(d.id); card.classList.toggle('fechado'); topo.setAttribute('aria-expanded', String(abertos.has(d.id))); };
     const corpo = h('div', 'not-corpo');
-    corpo.append(h('p', 'not-resumo'));
 
     // avaliações
     const av = h('div', 'not-tab');
-    const cab = h('div', 'not-linha cabeca'); ['Avaliação', 'Peso', 'Nota (de ' + fmt(r.max) + ')', ''].forEach((t, i) => cab.append(h('span', i === 1 ? 'c-peso' : null, t))); av.append(cab);
+    av.append(h('span', 'not-sub', 'Avaliações'));
+    const cab = h('div', 'not-linha cabeca'); ['Nome', 'Peso', 'Nota (0–' + fmt(r.max) + ')', ''].forEach((t, i) => cab.append(h('span', i === 1 ? 'c-peso' : null, t))); av.append(cab);
     const linhaAv = a => {
       const l = h('div', 'not-linha');
       const nome = campo(a.nome, 'n-nome', 'Nome da avaliação', 'ex.: P1, trabalho…');
@@ -166,9 +162,9 @@ Containers.registrar('notas', ctx => {
       }
       return bx;
     }
-    md.append(h('span', 'not-sub', 'Médias calculadas (opcional)'));
+    md.append(h('span', 'not-sub', 'Como a média é calculada'));
     d.medias.forEach((m, i) => md.append(blocoMedia(m, i)));
-    const maisMed = botao('+ Média', 'mini', 'Criar uma média a partir das avaliações e de outras médias');
+    const maisMed = botao(d.medias.length ? '+ Outra média' : '+ Regra especial de média', 'mini', 'Para regras como média das provas, média dos trabalhos e média final com condição');
     maisMed.onclick = () => {
       const m = { id: Semestre.novoItem(), nome: '', op: 'media', entradas: d.medias.length ? [] : d.avaliacoes.map(a => ({ ref: a.id, peso: a.peso })), se: null, senao: null };
       d.medias.push(m); medAbertas.add(m.id); salvar(); montar();
@@ -179,11 +175,11 @@ Containers.registrar('notas', ctx => {
       fs.onchange = () => { d.final = fs.value; refresh(); };
       fl.append('Média final: ', fs); md.append(fl);
     }
-    md.append(maisMed);
+    if (d.medias.length) md.append(maisMed);
 
     // requisitos (sem nota)
     const rq = h('div', 'not-reqs');
-    rq.append(h('span', 'not-sub', 'Precisa cumprir (sem nota)'));
+    if (d.requisitos.length) rq.append(h('span', 'not-sub', 'Precisa cumprir (sem nota)'));
     d.requisitos.forEach(x => {
       const l = h('div', 'not-req' + (x.feito ? ' feito' : ''));
       const chk = h('input'); chk.type = 'checkbox'; chk.checked = !!x.feito; chk.setAttribute('aria-label', 'Cumprido');
@@ -194,7 +190,7 @@ Containers.registrar('notas', ctx => {
       del.onclick = () => { d.requisitos = d.requisitos.filter(k => k !== x); salvar(); montar(); };
       l.append(chk, nome, del); rq.append(l);
     });
-    const maisRq = botao('+ Requisito', 'mini', 'Algo que precisa ser cumprido para ser aprovado (trabalho, presença...)');
+    const maisRq = botao('+ Requisito (trabalho, presença…)', 'mini', 'Algo que precisa ser cumprido para ser aprovado (trabalho, presença...)');
     maisRq.onclick = () => { d.requisitos.push({ id: Semestre.novoItem(), nome: '', feito: false }); salvar(); montar(); const i = raiz.querySelector('[data-id="' + d.id + '"] .not-req:last-of-type .n-nome'); if (i) i.focus(); };
 
     // presença
@@ -209,10 +205,12 @@ Containers.registrar('notas', ctx => {
     const lab1 = h('label', null, 'Aulas previstas '); lab1.append(aulas);
     const lab2 = h('span', 'not-faltas-box'); lab2.append('Faltas ', menos, nfaltas, mais);
     l1.append(lab1, lab2);
-    pr.append(l1, h('p', 'not-pres-info'));
+    pr.append(h('span', 'not-sub', 'Presença'), l1, h('p', 'not-pres-info'));
 
-    const acoes = h('div', 'not-acoes'); acoes.append(maisAv, maisRq);
-    corpo.append(av, acoes, md, rq, pr);
+    const acoes = h('div', 'not-acoes'); acoes.append(maisAv, maisRq); if (!d.medias.length) acoes.append(maisMed);
+    corpo.append(av, acoes);
+    if (d.medias.length) corpo.append(md);
+    corpo.append(rq, pr);
     card.append(topo, corpo);
     resumo(d, card);
     return card;
@@ -223,14 +221,14 @@ Containers.registrar('notas', ctx => {
     q('.not-titulo').textContent = c().titulo;
     const alt = Number(c().altura);
     q('.not-lista').style.maxHeight = alt > 0 ? alt + 'rem' : '';
-    q('.not-vazio').hidden = S.disciplinas.length > 0;
-    q('.not-lista').replaceChildren(...S.disciplinas.map(cartao));
+    q('.not-vazio').hidden = Semestre.doSemestre(Semestre.vigente()).length > 0;
+    q('.not-lista').replaceChildren(...Semestre.doSemestre(Semestre.vigente()).map(cartao));
   }
 
   q('.not-nova').onclick = () => {
     const nome = (prompt('Nome da disciplina:') || '').trim();
     if (!nome) return;
-    abertos.add(Semestre.nova(nome).id); Semestre.salvar();
+    abertos.add(Semestre.nova(nome, Semestre.vigente()).id); Semestre.salvar();
   };
   document.addEventListener('semestre-mudou', () => { if (!silencio) montar(); });
 

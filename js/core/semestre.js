@@ -5,7 +5,8 @@
    Guardado no Armazém (js/core/armazem.js), chave "semestre": no navegador e, se a sincronização estiver ligada, no Sheets.
    Formato:
      { regras: { media: 5, presenca: 70, max: 10 },        // média mínima, presença mínima (%) e nota máxima
-       disciplinas: [ { id, nome, codigo, cor,             // cor: '' = automática
+       semestres: [ { id, nome } ], vigente: id,            // semestre atual e planos futuros (o container "horario" alterna entre eles)
+       disciplinas: [ { id, sem, nome, codigo, cor,         // sem: id do semestre; cor: '' = automática
            horarios:   [ { dia: 0-6 (0 = domingo), ini: 'HH:mm', fim: 'HH:mm', local } ],
            avaliacoes: [ { id, nome, peso, nota } ],       // nota: '' = ainda não saiu; peso: número (> 0)
            medias:     [ { id, nome, op, entradas, se, senao } ],   // médias calculadas (opcional; ver "a conta da média" abaixo)
@@ -32,9 +33,12 @@ const Semestre = (() => {
   function normalizar(s) {
     const o = (s && typeof s === 'object') ? s : {};
     o.regras = Object.assign({ media: 5, presenca: 70, max: 10 }, o.regras);
+    if (!Array.isArray(o.semestres) || !o.semestres.length) o.semestres = [{ id: 'atual', nome: 'Semestre atual' }];
+    if (!o.semestres.some(x => x.id === o.vigente)) o.vigente = o.semestres[0].id;
     o.disciplinas = (Array.isArray(o.disciplinas) ? o.disciplinas : []).map(d => Object.assign({
       id: novoId(), nome: '', codigo: '', cor: '', horarios: [], avaliacoes: [], medias: [], final: '', requisitos: [], aulas: 0, faltas: 0
     }, d));
+    o.disciplinas.forEach(d => { if (!o.semestres.some(x => x.id === d.sem)) d.sem = o.vigente; });   // sem semestre = o atual
     return o;
   }
   let D = normalizar(Armazem.obter(CHAVE, null));
@@ -44,9 +48,21 @@ const Semestre = (() => {
   const dados = () => D;
   const salvar = () => { Armazem.guardar(CHAVE, D); Util.avisar('semestre-mudou'); };
   const achar = id => D.disciplinas.find(d => d.id === id);
-  const nova = nome => {
+  const nova = (nome, sem) => {
     const d = normalizar({ disciplinas: [{ nome: nome || '' }] }).disciplinas[0];
+    d.sem = D.semestres.some(x => x.id === sem) ? sem : D.vigente;
     D.disciplinas.push(d); return d;
+  };
+  /* Semestres: um é o VIGENTE (o que você está cursando: é o que o container "notas" mostra); os outros são planos futuros
+     (ou passados), só com horários. "Tornar atual" troca o vigente quando o novo semestre começar. */
+  const semestres = () => D.semestres;
+  const vigente = () => D.vigente;
+  const doSemestre = id => D.disciplinas.filter(d => d.sem === id);
+  const novoSemestre = nome => { const s = { id: novoId(), nome: nome || 'Próximo semestre' }; D.semestres.push(s); return s; };
+  const tornarVigente = id => { if (D.semestres.some(x => x.id === id)) D.vigente = id; };
+  const apagarSemestre = id => {                                  // nunca apaga o vigente nem o último que sobra
+    if (id === D.vigente || D.semestres.length < 2) return false;
+    D.semestres = D.semestres.filter(x => x.id !== id); D.disciplinas = D.disciplinas.filter(d => d.sem !== id); return true;
   };
   const apagar = id => { D.disciplinas = D.disciplinas.filter(d => d.id !== id); };
   const novoItem = () => novoId();
@@ -114,5 +130,5 @@ const Semestre = (() => {
       presenca: { controla: aulas > 0, aulas, faltas, permitidas, restam: permitidas == null ? null : permitidas - faltas, ok: permitidas == null ? true : faltas <= permitidas } };
   }
 
-  return { dados, salvar, achar, nova, apagar, novoItem, cor, calcular, minutos, hora, formatar, numero };
+  return { dados, salvar, achar, nova, apagar, semestres, vigente, doSemestre, novoSemestre, tornarVigente, apagarSemestre, novoItem, cor, calcular, minutos, hora, formatar, numero };
 })();

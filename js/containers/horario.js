@@ -3,6 +3,8 @@
      - "+ Disciplina" cadastra nome, código, cor e os horários (dia, início, fim, local); uma disciplina pode ter vários horários
      - a tabela mostra a semana, um bloco por aula, na cor da disciplina; clicar num bloco (ou no nome na lista) edita
      - Segunda a sexta aparecem sempre; sábado e domingo só se tiverem aula; as horas da tabela se ajustam às suas aulas
+     - SEMESTRES: abas no alto. "+ Planejar outro semestre" cria um plano futuro (só horários), para montar a grade do próximo semestre antes de o atual acabar;
+       "Tornar este o semestre atual" passa as notas para ele quando o novo semestre começar (o anterior fica guardado)
      - se duas aulas se sobrepõem, elas ficam lado a lado e o quadro avisa o conflito
    Os dados ficam em Semestre (js/core/semestre.js), os mesmos do container "notas": a disciplina é cadastrada uma vez só,
    e vai para o Sheets junto com as outras configurações quando a sincronização estiver ligada.
@@ -21,6 +23,9 @@ Containers.registrar('horario', ctx => {
     try { const l = new Intl.Locale(navigator.language), w = l.weekInfo || (l.getWeekInfo && l.getWeekInfo()); if (w && w.firstDay) return w.firstDay % 7; } catch { /* sem Intl.Locale: usa segunda */ }
     return 1;
   };
+  let sel = null;                                                                // semestre que está sendo mostrado (padrão: o atual)
+  const semSel = () => (Semestre.semestres().some(x => x.id === sel) ? sel : Semestre.vigente());
+  const discs = () => Semestre.doSemestre(semSel());
   const ALT_HORA = 2.6, SEP = 1.1;                                               // rem por hora na tabela; altura da faixa que esconde horas sem aula
 
   /* ---------- HTML fixo ---------- */
@@ -30,7 +35,9 @@ Containers.registrar('horario', ctx => {
       <div class="acoes-topo">
         <button type="button" class="mini hor-nova">+ Disciplina</button>
         <button type="button" class="mini hor-engrenagem" title="Configurar" aria-label="Configurar">⚙</button></div></div>
-    <p class="dica hor-vazio" hidden>Nenhuma disciplina ainda. Clique em “+ Disciplina” e coloque os dias e horários das aulas.</p>
+    <div class="hor-abas" role="tablist" aria-label="Semestres"></div>
+    <div class="hor-abas-acoes"></div>
+    <p class="dica hor-vazio" hidden>Nenhuma disciplina neste semestre. Clique em “+ Disciplina” e coloque os dias e horários das aulas.</p>
     <div class="hor-rolagem"><div class="hor-tabela" role="table" aria-label="Horário da semana"></div></div>
     <p class="hor-aviso" role="status" hidden></p>
     <div class="hor-lista" aria-label="Disciplinas do semestre"></div>`;
@@ -39,7 +46,7 @@ Containers.registrar('horario', ctx => {
   /* ---------- tabela ---------- */
   function aulasDoDia(dia) {
     const out = [];
-    Semestre.dados().disciplinas.forEach(d => d.horarios.forEach(x => {
+    discs().forEach(d => d.horarios.forEach(x => {
       const ini = Semestre.minutos(x.ini), fim = Semestre.minutos(x.fim);
       if (Number(x.dia) === dia && ini != null && fim != null && fim > ini) out.push({ d, x, ini, fim });
     }));
@@ -60,9 +67,40 @@ Containers.registrar('horario', ctx => {
     return conflitos;
   }
 
+  /* ---------- semestres (atual e planos futuros) ---------- */
+  function desenharAbas() {
+    const abas = q('.hor-abas'), acoes = q('.hor-abas-acoes'), atual = semSel(), vig = Semestre.vigente();
+    abas.replaceChildren(); acoes.replaceChildren();
+    Semestre.semestres().forEach(sm => {
+      const b = h('button', 'hor-aba' + (sm.id === atual ? ' ativa' : ''), sm.nome + (sm.id === vig && Semestre.semestres().length > 1 ? ' · atual' : ''));
+      b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(sm.id === atual)); b.dataset.sem = sm.id; abas.append(b);
+    });
+    const mais = h('button', 'hor-aba nova', '+ Planejar outro semestre'); mais.type = 'button'; mais.dataset.acao = 'novo'; mais.title = 'Monte a grade de horários do próximo semestre antes de o atual terminar'; abas.append(mais);
+    if (atual !== vig) {
+      [['renomear', 'Renomear'], ['atual', 'Tornar este o semestre atual'], ['excluir', 'Excluir semestre']].forEach(([a, t]) => {
+        const b = h('button', 'hor-link' + (a === 'excluir' ? ' perigo' : ''), t); b.type = 'button'; b.dataset.acao = a; acoes.append(b);
+      });
+    }
+    acoes.hidden = atual === vig;
+  }
+  function acaoSemestre(a) {
+    const atual = semSel(), sm = Semestre.semestres().find(x => x.id === atual);
+    if (a === 'novo') { const n = Semestre.novoSemestre('Próximo semestre'); sel = n.id; Semestre.salvar(); return; }
+    if (a === 'renomear') { const nome = (prompt('Nome do semestre:', sm.nome) || '').trim(); if (nome) { sm.nome = nome; Semestre.salvar(); } return; }
+    if (a === 'atual') {
+      if (!confirm('Tornar “' + sm.nome + '” o semestre atual? O container de notas passa a mostrar as disciplinas dele. O semestre anterior continua guardado aqui.')) return;
+      Semestre.tornarVigente(atual); Semestre.salvar(); return;
+    }
+    if (a === 'excluir') {
+      if (!confirm('Excluir “' + sm.nome + '” e as ' + Semestre.doSemestre(atual).length + ' disciplina(s) dele? (nada muda no Sheets)')) return;
+      if (Semestre.apagarSemestre(atual)) { sel = null; Semestre.salvar(); }
+    }
+  }
+
   function desenhar() {
     q('.hor-titulo').textContent = c().titulo;
-    const S = Semestre.dados(), tabela = q('.hor-tabela'), aviso = q('.hor-aviso');
+    const S = { disciplinas: discs() }, tabela = q('.hor-tabela'), aviso = q('.hor-aviso');
+    desenharAbas();
     const usados = new Set();
     S.disciplinas.forEach(d => d.horarios.forEach(x => { if (Semestre.minutos(x.ini) != null) usados.add(Number(x.dia)); }));
     const ini0 = primeiroDia(), dias = [];
@@ -111,7 +149,8 @@ Containers.registrar('horario', ctx => {
           b.style.setProperty('--cor', Semestre.cor(a.d)); b.dataset.id = a.d.id;
           const nome = a.d.codigo || a.d.nome || '(sem nome)';
           b.title = [a.d.nome || a.d.codigo, Semestre.hora(a.ini) + '–' + Semestre.hora(a.fim), a.x.local].filter(Boolean).join(' · ') + ' — clique para editar';
-          b.append(h('b', null, nome), h('small', null, Semestre.hora(a.ini) + '–' + Semestre.hora(a.fim) + (a.x.local ? ' · ' + a.x.local : '')));
+          b.append(h('b', null, nome), h('small', 'hor-hora', Semestre.hora(a.ini) + '–' + Semestre.hora(a.fim)));
+          if (a.x.local) b.append(h('small', 'hor-sala', a.x.local));
           col.append(b);
         });
         tabela.append(col);
@@ -195,14 +234,16 @@ Containers.registrar('horario', ctx => {
       if (a == null || b == null) return erro('Preencha o início e o fim de cada horário.');
       if (b <= a) return erro('O fim precisa ser depois do início (' + x.ini + '–' + x.fim + ').');
     }
-    const d = editId ? Semestre.achar(editId) : Semestre.nova('');
+    const d = editId ? Semestre.achar(editId) : Semestre.nova('', semSel());
     Object.assign(d, { nome, codigo, cor: qd('.hd-cor').dataset.mudou ? qd('.hd-cor').value : '', horarios: hs.map(x => ({ dia: Number(x.dia), ini: x.ini, fim: x.fim, local: (x.local || '').trim() })) });
     Semestre.salvar(); dlg.close();
   };
 
   raiz.addEventListener('click', ev => {
-    const alvo = ev.target.closest('[data-id]');
-    if (ev.target.closest('.hor-nova')) abrir(null);
+    const alvo = ev.target.closest('[data-id]'), aba = ev.target.closest('[data-sem]'), ac = ev.target.closest('[data-acao]');
+    if (aba) { sel = aba.dataset.sem; desenhar(); }
+    else if (ac) acaoSemestre(ac.dataset.acao);
+    else if (ev.target.closest('.hor-nova')) abrir(null);
     else if (alvo) abrir(alvo.dataset.id);
   });
 

@@ -1,6 +1,6 @@
 /* Service worker do Painel de Estudos
    Para forçar a atualização do app em todos os aparelhos, mude o número da VERSAO. */
-const VERSAO = '57';
+const VERSAO = '58';
 const CACHE = 'painel-estudos-' + VERSAO;
 
 const ARQUIVOS = [
@@ -10,7 +10,7 @@ const ARQUIVOS = [
   './icon-192.png',
   './icon-512.png',
   './css/base.css?v=6',
-  './css/grade.css?v=6',
+  './css/grade.css?v=7',
   './css/planilha.css?v=15',
   './css/graficos.css?v=9',
   './css/layout.css?v=13',
@@ -19,7 +19,7 @@ const ARQUIVOS = [
   './css/aparencia.css?v=5',
   './css/categorias.css?v=3',
   './css/fontes.css?v=3',
-  './css/semestre.css?v=4',
+  './css/semestre.css?v=6',
   './js/tema.js?v=2',
   './js/core/sheets.js?v=5',
   './js/core/util.js?v=2',
@@ -28,7 +28,7 @@ const ARQUIVOS = [
   './js/core/legado.js?v=1',
   './js/pomodoro.js?v=11',
   './js/planilha.js?v=5',
-  './js/grade.js?v=5',
+  './js/grade.js?v=6',
   './js/containers/graficos.js?v=19',
   './js/core/armazem.js?v=1',
   './js/core/fontes.js?v=4',
@@ -39,14 +39,14 @@ const ARQUIVOS = [
   './js/core/controles.js?v=1',
   './js/core/fontes-ui.js?v=5',
   './js/core/painel-layout.js?v=9',
-  './js/core/editor-grade.js?v=5',
+  './js/core/editor-grade.js?v=6',
   './js/core/editor-layout.js?v=15',
-  './js/core/semestre.js?v=2',
+  './js/core/semestre.js?v=3',
   './js/containers/fixo.js?v=5',
   './js/containers/agenda.js?v=13',
   './js/containers/calendario.js?v=10',
-  './js/containers/horario.js?v=2',
-  './js/containers/notas.js?v=3',
+  './js/containers/horario.js?v=3',
+  './js/containers/notas.js?v=4',
   './js/paginas.js?v=17',
   './js/sincronia.js?v=1',
   './js/aparencia.js?v=2'

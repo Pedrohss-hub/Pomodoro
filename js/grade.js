@@ -461,6 +461,13 @@ EDM0685|Experimentação e Modelagem|1|2|EST`;
   selAtual.append(new Option('Automático', ''));
   for (let p = 1; p <= MAXP; p++) selAtual.append(new Option(p + 'º período', String(p)));
   selAtual.onchange = () => { G.atual = selAtual.value ? Number(selAtual.value) : null; salvar(); desenhar(); };
+  // menu "Mais opções" (abre e fecha; fecha ao clicar fora ou com Esc)
+  const menuBtn = $('#pl-menu-btn'), menuLista = $('#pl-menu-lista');
+  const menu = abrir => { menuLista.hidden = !abrir; menuBtn.setAttribute('aria-expanded', String(abrir)); };
+  menuBtn.onclick = () => menu(menuLista.hidden);
+  document.addEventListener('click', ev => { if (!menuLista.hidden && !ev.target.closest('.pl-menu')) menu(false); });
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !menuLista.hidden) menu(false); });
+  menuLista.addEventListener('click', ev => { if (ev.target.closest('button')) menu(false); });
   $('#pl-recolher').onchange = e => { G.recolher = e.target.checked; salvar(); desenhar(); };
 
   /* ---------- diálogo de edição ---------- */
