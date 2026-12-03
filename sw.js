@@ -1,6 +1,6 @@
 /* Service worker do Painel de Estudos
    Para forçar a atualização do app em todos os aparelhos, mude o número da VERSAO. */
-const VERSAO = '58';
+const VERSAO = '62';
 const CACHE = 'painel-estudos-' + VERSAO;
 
 const ARQUIVOS = [
@@ -19,6 +19,7 @@ const ARQUIVOS = [
   './css/aparencia.css?v=5',
   './css/categorias.css?v=3',
   './css/fontes.css?v=3',
+  './css/visoes.css?v=1',
   './css/semestre.css?v=6',
   './js/tema.js?v=2',
   './js/core/sheets.js?v=5',
@@ -29,15 +30,17 @@ const ARQUIVOS = [
   './js/pomodoro.js?v=11',
   './js/planilha.js?v=5',
   './js/grade.js?v=6',
-  './js/containers/graficos.js?v=19',
+  './js/containers/graficos.js?v=22',
   './js/core/armazem.js?v=1',
-  './js/core/fontes.js?v=4',
+  './js/core/fontes.js?v=5',
+  './js/core/visoes.js?v=3',
   './js/core/containers.js?v=6',
   './js/core/configuracoes.js?v=2',
   './js/core/categorias.js?v=3',
   './js/core/roteador.js?v=13',
   './js/core/controles.js?v=1',
   './js/core/fontes-ui.js?v=5',
+  './js/core/visoes-ui.js?v=2',
   './js/core/painel-layout.js?v=9',
   './js/core/editor-grade.js?v=6',
   './js/core/editor-layout.js?v=15',
