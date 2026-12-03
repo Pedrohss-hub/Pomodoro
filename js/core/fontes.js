@@ -160,7 +160,7 @@ const Fontes = (() => {
     if (/^\d{4}-\d{2}-\d{2}T/.test(String(va))) { const d = new Date(va); if (!isNaN(d)) return mkData(d.getFullYear(), d.getMonth(), d.getDate()); }
     let m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(va)) || /^(\d{4})-(\d{2})-(\d{2})/.exec(String(ex));
     if (m) return mkData(+m[1], +m[2] - 1, +m[3]);
-    m = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})/.exec(String(ex).trim());
+    m = /^(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})(?!\d)/.exec(String(ex).trim());   // ano de 4 dígitos primeiro (senão 2026 virava 20)
     return m ? mkData(+m[3] < 100 ? 2000 + +m[3] : +m[3], +m[2] - 1, +m[1]) : null;
   }
   function lerNumero(ex, va) {

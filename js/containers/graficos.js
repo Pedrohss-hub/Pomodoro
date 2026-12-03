@@ -11,6 +11,8 @@
    Cada mês com compromissos ganha um fio de 1 px, bem apagado, da última bolinha até o eixo (atrás das barras), para mostrar a que mês elas pertencem.
    "mesAbrev" (caixa no ⚙ das barras): mostra o mês abreviado (Jan, Fev…, pelo idioma do navegador) no eixo, se cada barra for um mês; desligado = rótulos de sempre.
    Em cada gráfico de linhas, "frente" ('liq' padrão | 'per') escolhe a linha desenhada por cima.
+   Com uma FONTE o gráfico pode usar uma VISÃO (g.usaVisao + g.visao; ver js/core/visoes.js e visoes-ui.js): os registros são agrupados e calculados aqui, na hora
+   (por dia, semana, mês…; vários cálculos; filtros; semana atual/anterior), sem fórmula na planilha. Sem isso, nada muda: cada registro da fonte (ou cada linha do intervalo) é uma barra.
    Configuração (em js/paginas.js): { titulo, graficos: [lista] } (null = lista padrão; o ⚙ do quadro edita a lista). */
 Containers.registrar('graficos', ctx => {
   // sem gráficos de fábrica: a lista é a que o aparelho guardou (ajustes do container). Quem é novo começa sem nenhum e cria pelo "+ Gráfico".
@@ -27,8 +29,9 @@ Containers.registrar('graficos', ctx => {
   const estado = { dados: salvoCache.dados || {}, em: salvoCache.em || 0, carregando: false, erro: '' };
   // de onde vem cada gráfico: uma FONTE (g.fonte; ver Fontes em js/core/fontes.js) ou, sem fonte, aba + células (como sempre)
   const assFonte = id => { const f = Fontes.obter(id); return f ? JSON.stringify([f.aba, f.intervalo, f.linhaCabecalho, f.campos]) : ''; };
-  const sig = g => (g.fonte ? 'fonte:' + g.fonte + ':' + assFonte(g.fonte) : g.aba + '!' + g.intervalo) + (g.tipo === 'histograma' ? '#h' : (g.anterior && !g.fonte ? '+' + g.anterior : '') + (g.diaSemana ? '#d' : ''));
+  const sig = g => (g.fonte ? 'fonte:' + g.fonte + ':' + assFonte(g.fonte) : g.aba + '!' + g.intervalo) + (usaVisao(g) ? '#vis' : '') + (g.tipo === 'histograma' ? '#h' : (g.anterior && !g.fonte ? '+' + g.anterior : '') + (g.diaSemana ? '#d' : ''));
   const semOrigem = g => !g.fonte && !(g.aba && g.intervalo);
+  const usaVisao = g => !!(g.fonte && g.usaVisao && g.visao && g.tipo !== 'histograma');   // a visão só vale com fonte e fora do histograma
   const onde = g => g.fonte ? 'a fonte “' + ((Fontes.obter(g.fonte) || {}).nome || g.fonte) + '”' : g.aba + '!' + g.intervalo;
   const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
   // dia da semana de uma linha [rótulo, líquido, perdido, data ISO]: usa a data da célula; se faltar, tenta ler dd/mm[/aaaa] do rótulo
@@ -284,6 +287,49 @@ Containers.registrar('graficos', ctx => {
       pintar();
     }
 
+    // gráfico com VISÃO: os registros da fonte (já em cache) são agrupados e calculados agora; o desenho é o mesmo de sempre
+    const PALETA = ['#2E9E6B', '#B04FD1', '#D1495B', '#2A9DB5', '#8A6D3B', '#5C7CFA'];
+    function visao() {
+      const f = Fontes.obter(g.fonte), c = Fontes.registrosEmCache(g.fonte);
+      if (!f || !c) return aviso(estado.carregando ? 'Carregando…' : 'Ainda sem dados. Use ↻ Atualizar.');
+      const r = Visoes.calcular(c.registros, g.visao, f);
+      if (!r.ok) return aviso('Visão incompleta: ' + r.avisos.join('; '), true);
+      if (!r.rotulos.length) return aviso('Nenhum registro neste período.');
+      const v = Visoes.limpar(g.visao), tempo = r.series.some(s => s.unidade === 'duracao'), dado = r.series.filter(s => tempo ? s.unidade === 'duracao' : true);
+      if (!dado.length) return aviso('Nenhum registro neste período.');
+      const unid = tempo ? 'h' : 'n', separa = dado.some(s => s.categoria);
+      const conv = vs => vs.map(x => x == null ? 0 : tempo ? x / 60 : Math.round(x * 100) / 100);      // tempo vem em minutos: o desenho usa horas
+      const series = dado.map((s, i) => {
+        const chave = separa ? s.chave : i === 0 ? 'liq' : i === 1 ? 'per' : s.chave;
+        const cor = separa ? (Categorias.cor(s.categoria) || PALETA[i % PALETA.length]) : i === 0 ? CORES.liq : i === 1 ? CORES.per : PALETA[i % PALETA.length];
+        return { nome: separa ? Categorias.canonico(s.categoria) : s.nome, chave, cor, valores: conv(s.valores), oculta: ocultas.has(chave) };
+      });
+      const ant = !separa && r.anterior && r.anterior.find(a => a.chave === dado[0].chave);                // período anterior: só do 1º cálculo
+      if (ant) series.push({ nome: 'Anterior', chave: 'ant', cor: series[0].cor, fundo: true, valores: conv(ant.valores), oculta: ocultas.has('ant') });
+      const dia = v.agrupar === 'dia';
+      const linhas = r.chaves.map((k, i) => { const x = new Date(k * 864e5); return [r.rotulos[i], 0, 0, v.agrupar === 'categoria' ? '' : new Date(x.getUTCFullYear(), x.getUTCMonth(), x.getUTCDate()).toISOString()]; });
+      const rot = r.rotulos.map((t, i) => (g.diaSemana && r.diasSemana[i]) || t), dicas = r.dicas.map((t, i) => (g.diaSemana && r.diasSemana[i] ? r.diasSemana[i] + ' · ' : '') + t);
+      const marcas = g.imp && dia ? linhas.map(l => { const d = dataLinha(l), n = d ? impDoDia(d, g) : []; return n.length ? n : null; }) : null;
+      if (marcas) marcas.rotulo = rotuloImp(g);
+      const hj = new Date(), hoje = dia ? linhas.findIndex(l => { const d = dataLinha(l); return d && d.getFullYear() === hj.getFullYear() && d.getMonth() === hj.getMonth() && d.getDate() === hj.getDate(); }) : -1;
+      const cmps = v.agrupar === 'mes' ? compromissosPorLinha(g, linhas) : null, cmpsMax = Math.min(10, Math.max(1, Number(g.compromissosMax) || 5));
+      ultimo = { rot, series, dicas, marcas, hoje: hoje >= 0 ? hoje : null, frente: !separa && g.frente === 'per' && series[1] ? 'per' : series[0].chave, cmps, cmpsMax, unid };
+      const soma = a => a.reduce((x, y) => x + y, 0);
+      sub.textContent = dado.filter(s => s.como === 'somar' || s.como === 'contar').map((s, i) => s.nome + ' ' + (tempo ? horaTxt(soma(conv(s.valores))) : soma(conv(s.valores)).toLocaleString(undefined, { maximumFractionDigits: 2 }))).join(' · ');
+      series.forEach(s => {
+        const b = h('button', 'gf-leg-b' + (s.oculta ? ' off' : '')); b.type = 'button';
+        const p = h('i'); p.style.background = s.cor; if (s.fundo) p.style.opacity = 0.35; b.append(p, document.createTextNode(s.nome));
+        b.title = 'Clique para ' + (s.oculta ? 'mostrar' : 'ocultar');
+        b.onclick = () => { const k = s.chave; if (ocultas.has(k)) ocultas.delete(k); else if (series.filter(x => !x.oculta).length > 1) ocultas.add(k); atualizar(); };
+        leg.append(b);
+      });
+      if (marcas && marcas.some(Boolean)) { const lg = h('span', 'gf-leg-imp'), b = h('b'); b.style.background = IMP; lg.append(b, document.createTextNode(marcas.rotulo)); leg.append(lg); }
+      if (cmps) { const lg = h('span', 'gf-leg-imp gf-leg-cmp' + (cmps.porCategoria ? ' por-cat' : '')); lg.append(h('b'), document.createTextNode('Compromissos')); leg.append(lg); }
+      const extra = r.avisos.concat(dado.length < r.series.length ? ['misturei tipos de valor: mostrei só os de tempo'] : []);
+      if (extra.length) aviso(extra.join(' · '));
+      pintar();
+    }
+
     function atualizar() {
       const v = plot.querySelector('svg'); if (v) v.remove();
       leg.replaceChildren(); sub.textContent = ''; ultimo = null; aviso('');
@@ -293,6 +339,7 @@ Containers.registrar('graficos', ctx => {
       if (!d || d.sig !== sig(g)) return aviso(estado.carregando ? 'Carregando…' : estado.erro ? 'Não consegui carregar: ' + estado.erro : 'Ainda sem dados. Use ↻ Atualizar.', !!estado.erro && !estado.carregando);
       if (d.erro) return aviso(d.erro, true);
       if (g.tipo === 'histograma') return histograma(d);
+      if (usaVisao(g)) return visao();
       if (!d.linhas || !d.linhas.some(l => l[1] != null || l[2] != null))
         return aviso('Não consegui interpretar os tempos de ' + onde(g) + ' (esperado: rótulo, tempo líquido, perdido)' + (d.amostra ? '. Primeiras linhas lidas: ' + d.amostra.map(l => l.join(' | ')).join(' / ') : '') + '.', true);
       const linhas = d.linhas.slice();
@@ -431,7 +478,7 @@ Containers.registrar('graficos', ctx => {
       for (const id of [...new Set(porFonte.map(g => g.fonte))]) {      // uma leitura por fonte, mesmo que vários gráficos a usem
         let r = null, erro = '';
         try { r = await Fontes.ler(id, { forcar }); } catch (err) { erro = err.message; }
-        porFonte.filter(g => g.fonte === id).forEach(g => { estado.dados[g.id] = Object.assign({ sig: sig(g) }, r ? converterFonte(r, g) : { erro: 'não consegui ler a fonte: ' + erro }); });
+        porFonte.filter(g => g.fonte === id).forEach(g => { estado.dados[g.id] = Object.assign({ sig: sig(g) }, r ? (usaVisao(g) ? { visao: true } : converterFonte(r, g)) : { erro: 'não consegui ler a fonte: ' + erro }); });
       }
       estado.em = Date.now();
       LS.set(CACHE, { em: estado.em, dados: estado.dados });
@@ -459,6 +506,8 @@ Containers.registrar('graficos', ctx => {
     { tipo: 'abas', abas: [
       { rotulo: 'Dados', campos: [
         { tipo: 'custom', marcador: 'fonte', montar: () => document.createComment('fonte') },     // o seletor de fonte entra aqui (ver editar)
+        { chave: 'usaVisao', rotulo: 'Calcular com uma visão (agrupar, somar, filtrar)', tipo: 'caixa', recarrega: true, mostrarSe: v => nTipo(v) && !!v.fonte, dica: 'Desligado: cada registro da fonte vira uma barra (tabela-resumo pronta). Ligado: o site agrupa e calcula, sem fórmula na planilha.' },
+        { tipo: 'custom', marcador: 'visao', mostrarSe: v => nTipo(v) && !!v.fonte && !!v.usaVisao, montar: () => document.createComment('visao') },
         { chave: 'aba', rotulo: 'Aba da planilha', tipo: 'aba', mostrarSe: v => !v.fonte },
         { chave: 'intervalo', rotulo: 'Células', tipo: 'intervalo', mostrarSe: v => !v.fonte, dica: 'Rótulo (data), tempo líquido e perdido. Intervalos abertos como I3:K pegam até a última linha. No histograma: a coluna Início.' },
         { chave: 'anterior', rotulo: 'Período anterior (opcional)', tipo: 'intervalo', opcional: true, mostrarSe: v => nTipo(v) && !v.fonte, dica: 'Mesmo formato; aparece apagado atrás. Ex.: Q26:S33' },
@@ -484,6 +533,7 @@ Containers.registrar('graficos', ctx => {
   ];
   // o seletor de fonte deste gráfico entra no lugar do marcador da aba Dados
   const comFonte = g => CAMPOS_G.map(c => c.tipo !== 'abas' ? c : Object.assign({}, c, { abas: c.abas.map(a => Object.assign({}, a, { campos: a.campos.map(x =>
+    x.marcador === 'visao' ? Object.assign(VisoesUI.campo({ visao: () => g.visao, fonte: () => Fontes.obter(g.fonte), aoMudar: nv => { g.visao = nv; guardar(); } }), { mostrarSe: x.mostrarSe }) :
     x.marcador === 'fonte' ? FontesUI.campo({ valor: () => g.fonte || '', get eu() { return (ctx.def().titulo || 'Gráficos') + ' › ' + (g.titulo || 'gráfico'); }, nenhuma: 'Nenhuma (aba e células abaixo)', aoEscolher: id => { g.fonte = id; guardar(); Painel.atualizar(); } }) : x) })) }));
   let editandoGrafico = null;                                      // o gráfico do painel aberto (para o "‹ Voltar" do editor de categorias)
   function editar(g) {
@@ -493,6 +543,7 @@ Containers.registrar('graficos', ctx => {
       aoMudar(chave, valor) {
         g[chave] = valor;
         if (chave === 'tipo' && valor === 'histograma') g.passo = g.passo || 60;
+        if (chave === 'usaVisao' && valor && !g.visao) g.visao = Visoes.padrao(Fontes.obter(g.fonte)) || Visoes.limpar({ calculos: [{ campo: '', como: 'contar' }] });
         if (chave === 'titulo') {                                       // só o título: troca o texto sem redesenhar
           persistir(); Painel.titulo(valor || 'Gráfico');
           grade.querySelectorAll('.gf-card').forEach(c => { if (c.dataset.id === g.id) c.querySelector('h3').textContent = valor || 'Gráfico'; });

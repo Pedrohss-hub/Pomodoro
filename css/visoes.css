@@ -1,0 +1,5 @@
+/* Seção "Visão" do painel (js/core/visoes-ui.js). Só classes vo-*; reaproveita .fo de css/fontes.css. */
+  .vo-tit { margin: .4rem 0 0; font-size: .85rem; font-weight: 600; }
+  .vo-caixa { display: flex; align-items: center; gap: .5rem; font-size: .85rem; }
+  .vo-linha { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: .4rem; align-items: center; }
+  .vo-x { min-width: 2rem; }
