@@ -16,6 +16,7 @@
    A grade (colunas, linhas e blocos) só se edita em tela larga (>= 72 rem), como o editor visual; em tela estreita o painel mostra só nome, largura e espaços.
    Layout antigo (tipo/pilha/coluna1) aparece aqui já convertido em colunas e linhas; ao mexer nele ele vira grade livre (o que estava guardado não é apagado).
    O botão "+ Novo layout" (no rodapé) cria um layout vazio no fim da página; arraste um bloco para dentro dele.
+   O botão "+ Contêiner" (js/core/novo-conteiner.js) cria um bloco novo (tipo, nome, fonte, layout); os criados por você aparecem num grupo com Duplicar e Apagar.
    Só quem o chama é o editor de layout:  PainelLayout.abrir({ pid, titulo, contar(idDoLayout) => nº de blocos, blocos(idDoLayout) => [{ id, titulo }], bloco(idDoBloco) => elemento do bloco,
                                             area(idDoLayout) => elemento do layout, destino() => elemento da página, aoAlterar() })
                                           PainelLayout.atualizar()  redesenha o painel (use depois de mover blocos)
@@ -155,6 +156,8 @@ const PainelLayout = (() => {
     });
     if (n > 1) lista.push({ tipo: 'custom', montar: () => espacoUI('Espaço entre os layouts', entre, () => ctx.destino(),
       v => { Roteador.ajustarPagina(ctx.pid, { entre: v }); depois(); }, v => ctx.destino().style.setProperty('--ct-entre', String(v)), 'entre') });
+    const criados = Containers.criadosDa(ctx.pid);           // os criados pela tela (js/core/novo-conteiner.js): duplicar e apagar
+    if (criados.length) lista.push({ tipo: 'grupo', chave: 'g:' + ctx.pid + ':criados', rotulo: 'Contêineres criados por você · ' + criados.length, aberto: false, campos: [{ tipo: 'custom', montar: () => NovoConteiner.lista(ctx.pid, depois) }] });
     campos.splice(0, campos.length, ...lista);
   }
 
@@ -201,7 +204,7 @@ const PainelLayout = (() => {
     mq = matchMedia('(min-width: 72rem)'); mq.addEventListener('change', larguraMudou);
     Painel.abrir({ id: pid(), titulo: 'Layouts', subtitulo: 'Página ' + (c.titulo || c.pid) + ' · vale na hora', classe: 'pn-translucido', campos, valores, aoMudar,
       aoFechar: () => { if (mq) mq.removeEventListener('change', larguraMudou); mq = null; },
-      botoes: [{ rotulo: '+ Novo layout', acao: novo }] });
+      botoes: [{ rotulo: '+ Novo layout', acao: novo }, { rotulo: '+ Contêiner', acao: () => NovoConteiner.abrir(ctx.pid) }] });
   }
   const atualizar = () => { if (aberto()) { montar(); Painel.atualizar(); } };
   const fechar = () => { if (aberto()) Painel.fechar(); };

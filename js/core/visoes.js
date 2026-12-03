@@ -3,7 +3,7 @@
 
    Uma visão é um objeto simples (guardado dentro do gráfico, no Armazém):
      { campoData: 'data' | '' ('' = o campo de papel "data" ou o 1º do tipo data),
-       agrupar: 'dia' | 'semana' | 'mes' | 'trimestre' | 'ano' | 'categoria',
+       agrupar: 'dia' | 'semana' | 'mes' | 'trimestre' | 'ano' | 'categoria' | 'total',   // total = um número só (o Resumo usa)
        campoCategoria: '' (igual: papel "categoria" ou o 1º do tipo categoria),
        separar: false          // true = uma série por categoria (para colorir com as cores das categorias)
        calculos: [ { campo: 'liquido', como: 'somar' | 'contar' | 'media' | 'minimo' | 'maximo', nome?: 'Tempo líquido' } ],   // até 6, podem ser vários ao mesmo tempo
@@ -90,9 +90,9 @@ const Visoes = (() => {
     v = v && typeof v === 'object' ? v : {};
     const o = {
       campoData: chaveOk(v.campoData) ? String(v.campoData) : '',
-      agrupar: UNIDADES.concat('categoria').includes(v.agrupar) ? v.agrupar : 'dia',
+      agrupar: UNIDADES.concat('categoria', 'total').includes(v.agrupar) ? v.agrupar : 'dia',
       campoCategoria: chaveOk(v.campoCategoria) ? String(v.campoCategoria) : '',
-      separar: !!v.separar,
+      separar: !!v.separar && v.agrupar !== 'total',
       calculos: [], filtros: [],
       periodo: v.periodo === 'tudo' || /^(atual|anterior):(dia|semana|mes|trimestre|ano)$/.test(v.periodo || '') ? v.periodo : 'tudo',
       anterior: !!v.anterior,
@@ -137,7 +137,7 @@ const Visoes = (() => {
       else if (c.como === 'somar' && campo && campo.tipo === 'hora') out.push('somar horas do dia (“' + (campo.cabecalho || campo.chave) + '”) não faz sentido: use média, mínimo ou máximo');
       else if (c.como !== 'contar' && campo && !NUMERICOS.includes(campo.tipo)) out.push('“' + (campo.cabecalho || campo.chave) + '” não é número, tempo nem sim/não: não dá para ' + c.como);
     });
-    const temTempo = v.agrupar !== 'categoria' || v.periodo !== 'tudo';
+    const temTempo = (v.agrupar !== 'categoria' && v.agrupar !== 'total') || v.periodo !== 'tudo';
     if (temTempo && !campoData(v, fonte)) out.push('a fonte precisa de um campo do tipo data');
     if ((v.agrupar === 'categoria' || v.separar) && !campoCategoria(v, fonte)) out.push('a fonte precisa de um campo de categoria');
     v.filtros.forEach(f => { if (!campoDe(fonte, f.campo)) out.push('o campo do filtro “' + f.campo + '” não existe na fonte'); });
@@ -179,7 +179,7 @@ const Visoes = (() => {
       const vistos = new Map(); regs.forEach(r => { const n = nomeCat(r), k = norm(n); if (!vistos.has(k)) vistos.set(k, n); });
       categorias = [...vistos.values()];
     }
-    const ehTempo = v.agrupar !== 'categoria';
+    const ehTempo = v.agrupar !== 'categoria' && v.agrupar !== 'total';
     let grupos = [];
     if (ehTempo) {
       let d0, d1;
@@ -190,6 +190,8 @@ const Visoes = (() => {
         if (v.preencher) for (let k = inicioGrupo(v.agrupar, d0, primeiro); k <= d1 && grupos.length < MAX_GRUPOS; k = proximoGrupo(v.agrupar, k)) grupos.push({ chave: k, regs: por.get(k) || [] });
         else grupos = [...por.keys()].sort((x, y) => x - y).slice(0, MAX_GRUPOS).map(k => ({ chave: k, regs: por.get(k) }));
       }
+    } else if (v.agrupar === 'total') {
+      grupos = [{ chave: 0, regs }];                                                      // tudo junto: um grupo só
     } else {
       grupos = (categorias || []).map((n, i) => ({ chave: i, nome: n, regs: regs.filter(r => norm(nomeCat(r)) === norm(n)) }));
     }
@@ -201,7 +203,7 @@ const Visoes = (() => {
     v.calculos.forEach((c, i) => {
       const campo = c.campo ? campoDe(fonte, c.campo) : null, base = { campo: c.campo, como: c.como, unidade: unidadeDe(c, campo) }, nome = nomeCalculo(c, campo);
       const cc = campoCategoria(v, fonte);
-      if (v.separar && v.agrupar !== 'categoria' && cc) {
+      if (v.separar && v.agrupar !== 'categoria' && v.agrupar !== 'total' && cc) {
         categorias.slice(0, MAX_CATEGORIAS).forEach((cat, k) => series.push(Object.assign({ chave: 'c' + i + ':' + k, nome: v.calculos.length > 1 ? nome + ' · ' + cat : cat, categoria: cat }, base, {
           valores: grupos.map(g => agregar(c.como, g.regs.filter(r => norm(r[cc.chave]) === norm(cat)), campo)) })));
       } else {
@@ -231,11 +233,13 @@ const Visoes = (() => {
     if (a.semData) avisos.push(a.semData + ' registro(s) sem data foram ignorados');
 
     // rótulos: tudo pelo Intl (idioma do navegador)
-    const varios = new Set(grupos.map(g => v.agrupar === 'categoria' ? 0 : dataDe(g.chave)[0])).size > 1;
+    const semTempo = v.agrupar === 'categoria' || v.agrupar === 'total';
+    const varios = new Set(grupos.map(g => semTempo ? 0 : dataDe(g.chave)[0])).size > 1;
     const yy = n => '/' + fm.anoCurto.format(new Date(n * 864e5));
     const rotulos = [], dicas = [], diasSemana = [];
     grupos.forEach(g => {
       if (v.agrupar === 'categoria') { rotulos.push(g.nome); dicas.push(g.nome); diasSemana.push(''); return; }
+      if (v.agrupar === 'total') { rotulos.push(''); dicas.push(''); diasSemana.push(''); return; }
       const d = new Date(g.chave * 864e5), fim = new Date((proximoGrupo(v.agrupar, g.chave) - 1) * 864e5);
       if (v.agrupar === 'dia') { rotulos.push(fm.diaMes.format(d)); dicas.push(fm.completa.format(d)); diasSemana.push(limpaNome(fm.semana.format(d), idioma)); return; }
       diasSemana.push('');
@@ -247,7 +251,7 @@ const Visoes = (() => {
 
     // período anterior: o mesmo cálculo no período de antes, posição a posição (dia 1 com dia 1…); sobra ou falta vira vazio
     let anterior = null;
-    if (v.anterior && /^atual:/.test(v.periodo) && v.agrupar !== 'categoria') {
+    if (v.anterior && /^atual:/.test(v.periodo) && v.agrupar !== 'categoria') {   // (vale também para 'total': um valor só, comparado com o do período anterior)
       const b = agrupar(lista, v, fonte, v.periodo.replace('atual:', 'anterior:'), h, primeiro, a.categorias);
       anterior = montarSeries(b.grupos, v, fonte, a.categorias).map(s => ({ chave: s.chave, valores: grupos.map((_, i) => (i < s.valores.length ? s.valores[i] : null)) }));
     }

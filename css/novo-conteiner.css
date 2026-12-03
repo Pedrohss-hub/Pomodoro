@@ -1,0 +1,4 @@
+/* Lista dos contêineres criados pela tela (js/core/novo-conteiner.js), dentro do Painel de layouts. */
+  .nc-linha { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: .4rem; align-items: center; margin: .3rem 0; }
+  .nc-nome { min-width: 0; overflow-wrap: anywhere; font-size: .88rem; }
+  .nc-apagar { color: var(--perigo, #b3261e); }

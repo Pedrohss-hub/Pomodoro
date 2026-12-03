@@ -2,7 +2,8 @@
    Tudo vale na hora: cada campo que você muda já é guardado e a visão é recalculada. Nada aqui lê ou grava na planilha.
 
    Como usar (campo do Painel, tipo 'custom'):
-     VisoesUI.campo({ visao: () => objetoGuardado | null, fonte: () => Fontes.obter(id), aoMudar(visaoNova) })
+     VisoesUI.campo({ visao: () => objetoGuardado | null, fonte: () => Fontes.obter(id), aoMudar(visaoNova), resumo: false })
+   resumo: true = para um número só (Resumo): esconde "Agrupar por" e "Separar por categoria" e guarda agrupar: 'total'.
    A seção mostra: agrupar por, período (por calendário), primeiro dia da semana (só quando a semana importa), "mostrar o período anterior",
    "separar por categoria", os cálculos (pode haver vários) e os filtros. Campos e categorias vêm da FONTE escolhida: nada fixo no código.
    Nomes dos dias da semana vêm do Intl (idioma do navegador). Texto entra sempre como texto, nunca como HTML.
@@ -31,26 +32,26 @@ const VisoesUI = (() => {
       l.append(i, h('span', null, rotulo)); return l;
     };
     // pega a visão guardada, deixa a função mexer, valida de novo, guarda e redesenha
-    const mudar = fn => { const v = Visoes.limpar(o.visao()); fn(v); o.aoMudar(Visoes.limpar(v)); desenhar(); };
+    const mudar = fn => { const v = Visoes.limpar(o.visao()); fn(v); if (o.resumo) { v.agrupar = 'total'; v.separar = false; } o.aoMudar(Visoes.limpar(v)); desenhar(); };
 
     function desenhar() {
       const a = document.activeElement, foco = a && raiz.contains(a) && a.dataset ? a.dataset.foco : null;
-      const f = o.fonte(), v = Visoes.limpar(o.visao());
+      const f = o.fonte(), v = Visoes.limpar(o.visao()); if (o.resumo) { v.agrupar = 'total'; v.separar = false; }
       raiz.replaceChildren();
       if (!f) { raiz.append(h('p', 'pn-dica', 'Escolha uma fonte de dados acima para montar a visão.')); return; }
       const cs = f.campos || [], numericos = cs.filter(c => NUM.includes(c.tipo)), textuais = cs.filter(c => PARA_FILTRO.includes(c.tipo));
       const paraCalculo = como => como === 'somar' ? numericos.filter(n => n.tipo !== 'hora') : numericos;   // somar horas do dia não faz sentido
       const temCategoria = cs.some(c => c.tipo === 'categoria' || c.chave === 'categoria');
 
-      raiz.append(campo('Agrupar por', sel(Visoes.AGRUPAR.filter(([k]) => k !== 'categoria' || temCategoria), v.agrupar, k => mudar(x => { x.agrupar = k; if (k === 'categoria') x.separar = false; }), 'vo-agrupar', 'Agrupar por')));
+      if (!o.resumo) raiz.append(campo('Agrupar por', sel(Visoes.AGRUPAR.filter(([k]) => k !== 'categoria' || temCategoria), v.agrupar, k => mudar(x => { x.agrupar = k; if (k === 'categoria') x.separar = false; }), 'vo-agrupar', 'Agrupar por')));
       raiz.append(campo('Período', sel(Visoes.PERIODOS, v.periodo, k => mudar(x => { x.periodo = k; if (!/^atual:/.test(k)) x.anterior = false; }), 'vo-periodo', 'Período'), 'Pelo calendário: “semana atual” vai do primeiro dia da semana até o último, não “os últimos 7 dias”.'));
       if (v.agrupar === 'semana' || /semana/.test(v.periodo)) {
         const padrao = nomesDias()[Visoes.primeiroDiaPadrao()];
         raiz.append(campo('A semana começa no(a)', sel([['', 'Padrão do idioma (' + padrao + ')']].concat(nomesDias().map((n, i) => [String(i), n])), v.primeiroDia == null ? '' : String(v.primeiroDia),
           k => mudar(x => { x.primeiroDia = k === '' ? null : Number(k); }), 'vo-primeiro', 'Primeiro dia da semana')));
       }
-      if (/^atual:/.test(v.periodo) && v.agrupar !== 'categoria' && !v.separar) raiz.append(caixa('Mostrar também o período anterior do 1º cálculo (apagado ao fundo)', v.anterior, k => mudar(x => { x.anterior = k; }), 'vo-ant'));
-      if (v.agrupar !== 'categoria' && temCategoria) raiz.append(caixa('Separar por categoria (uma cor para cada)', v.separar, k => mudar(x => { x.separar = k; if (k) x.anterior = false; }), 'vo-sep'));
+      if (/^atual:/.test(v.periodo) && v.agrupar !== 'categoria' && !v.separar) raiz.append(caixa(o.resumo ? 'Mostrar também o valor do período anterior' : 'Mostrar também o período anterior do 1º cálculo (apagado ao fundo)', v.anterior, k => mudar(x => { x.anterior = k; }), 'vo-ant'));
+      if (!o.resumo && v.agrupar !== 'categoria' && temCategoria) raiz.append(caixa('Separar por categoria (uma cor para cada)', v.separar, k => mudar(x => { x.separar = k; if (k) x.anterior = false; }), 'vo-sep'));
 
       // cálculos: pode haver mais de um ao mesmo tempo
       raiz.append(h('h4', 'vo-tit', 'Cálculos'));

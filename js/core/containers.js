@@ -10,6 +10,13 @@
                                acoes opcional: [{ rotulo, dica, fazer }] = botões para a barra da página (o Roteador coloca)
    Quem monta os containers de cada página e avisa quando a página muda é o Roteador (js/core/roteador.js).
    As mudanças que você faz nos containers (⚙) são guardadas pelo Armazém (js/core/armazem.js): neste navegador e, se ligado, no Sheets.
+   CONTÊINERES CRIADOS PELA TELA (js/core/novo-conteiner.js): ficam numa lista dentro da mesma chave "containers" do Armazém (campo reservado "__criados"),
+   cada um com a definição inteira { id, tipo, pagina, layout, ordem, titulo, fonte... }; o Roteador os monta junto com os de js/paginas.js.
+     Containers.criar(def)        guarda um novo (o id é escolhido aqui: tipo-1, tipo-2...); devolve a definição guardada
+     Containers.duplicar(id)      copia um criado (com a configuração de agora); devolve a cópia ou null
+     Containers.remover(id)       apaga SÓ um criado (nunca os de js/paginas.js); NUNCA mexe na planilha; true se apagou
+     Containers.criados() / criadosDa(idDaPagina) / ehCriado(id)       as definições guardadas
+     Containers.desmontar(id)     (o Roteador chama) para de avisar um container que saiu da página
    Carregue depois de pomodoro.js (usa LS) e de armazem.js, e antes dos arquivos de js/containers/. */
 const Containers = (() => {
   const CHAVE = 'containers';             // nome desta configuração no Armazém (navegador + Sheets)
@@ -27,7 +34,35 @@ const Containers = (() => {
   const vivos = [];                       // containers já colocados na página
   const fontes = {};                      // nome -> Map(id do container -> função que devolve uma lista); ver publicar/consultar
 
+  const CRIADOS = '__criados';            // campo reservado dentro de "containers": a lista dos contêineres criados pela tela
   const registrar = (tipo, fabrica) => { tipos[tipo] = fabrica; };
+  const tiposRegistrados = () => Object.keys(tipos);
+  const lista = () => (Array.isArray(ajustes[CRIADOS]) ? ajustes[CRIADOS] : []).filter(d => d && /^[a-z0-9_-]+$/i.test(d.id || '') && typeof d.tipo === 'string' && typeof d.pagina === 'string');
+  const criados = () => lista().map(d => Object.assign({}, d));
+  const criadosDa = pid => criados().filter(d => d.pagina === pid);
+  const ehCriado = id => lista().some(d => d.id === id);
+  function idNovo(tipo) {
+    const usados = new Set(Object.keys(bases).concat(Object.keys(ajustes), lista().map(d => d.id)));
+    const raizId = String(tipo).replace(/[^a-z0-9_-]/gi, '') || 'bloco';
+    let n = 1; while (usados.has(raizId + '-' + n)) n++;
+    return raizId + '-' + n;
+  }
+  function criar(def) {
+    const d = Object.assign({}, def, { id: idNovo(def.tipo), criado: true });
+    ajustes[CRIADOS] = lista().concat(d); salvar(); return Object.assign({}, d);
+  }
+  function duplicar(id) {
+    const o = lista().find(d => d.id === id); if (!o) return null;
+    const c = Object.assign({}, o, Object.assign({}, ajustes[id]));     // a definição guardada + o que você mudou na tela
+    delete c.id; delete c.ligado; delete c.col; delete c.lin;           // a posição na grade livre não se copia (senão um fica em cima do outro)
+    c.titulo = (c.titulo || id) + ' (cópia)';
+    return criar(c);
+  }
+  function remover(id) {
+    if (!ehCriado(id)) return false;                                     // os de js/paginas.js nunca são apagados
+    ajustes[CRIADOS] = lista().filter(d => d.id !== id); delete ajustes[id]; salvar(); return true;
+  }
+  const desmontar = id => { for (let i = vivos.length - 1; i >= 0; i--) if (vivos[i].id === id) vivos.splice(i, 1); };
   const def = id => Object.assign({}, bases[id], ajustes[id]);
   const ajustar = (id, campos) => { ajustes[id] = Object.assign({}, ajustes[id], campos); salvar(); };
 
@@ -52,7 +87,7 @@ const Containers = (() => {
         consultar: nome => [...(fontes[nome] ? fontes[nome].values() : [])].flatMap(f => f()) });
       const alvo = typeof destino === 'function' ? destino(def(base.id)) : destino;
       alvo.insertBefore(inst.raiz, opcoes.antes || null);
-      vivos.push({ inst, visivel });
+      vivos.push({ id: base.id, inst, visivel });
       if (inst.iniciar) inst.iniciar();
       return inst;
     } catch (err) { console.error('container "' + base.id + '" falhou ao montar:', err); return null; }
@@ -66,5 +101,5 @@ const Containers = (() => {
   const todas = () => Object.keys(bases).map(id => def(id));     // definições de agora (padrão + o que você mudou), prontas para colar em js/paginas.js
   const limparAjustes = () => { Object.keys(bases).forEach(id => { ajustes[id] = {}; }); salvar(); };   // {} (e não apagar) para não herdar de novo a configuração antiga
 
-  return { registrar, montar, def, ajustar, paginaMudou, todas, limparAjustes };
+  return { registrar, tiposRegistrados, montar, def, ajustar, paginaMudou, todas, limparAjustes, criar, duplicar, remover, criados, criadosDa, ehCriado, desmontar };
 })();

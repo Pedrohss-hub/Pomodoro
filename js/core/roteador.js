@@ -36,6 +36,8 @@
      Roteador.layouts(id) devolve as áreas de agora ({ layouts, entre }); Roteador.limparAjustes() apaga os ajustes feitos pela tela. A tela que mexe nisso é js/core/painel-layout.js.
      Cada área é um <div class="ct-area"> dentro do destino da página; se a página não tiver o destino, o roteador cria um .painel-estudo.
      Containers do tipo "fixo" (js/containers/fixo.js) levam um bloco que já está escrito no index.html (o timer e as sessões, a grade) para dentro de uma área.
+   Contêineres criados pela tela: Containers.criadosDa(idDaPágina) entram junto com os de "containers" (ver js/core/novo-conteiner.js). Roteador.adicionar(idDaPágina, def) coloca um novo sem recarregar,
+   Roteador.remover(id) tira um criado; os dois avisam 'conteineres-mudou' (detail.pagina), e o editor de layout se refaz.
    O endereço da página é o #id (ex.: #grade). Sem endereço conhecido, abre a primeira página.
    Botões da barra da página (o [data-acoes] do index.html; nas páginas criadas aqui a barra nasce sozinha). Duas origens:
      - de um CONTAINER: ele devolve  acoes: [{ rotulo, dica, fazer }]  (nenhum container usa isso hoje);
@@ -244,6 +246,28 @@ const Roteador = (() => {
   // o CSS das trilhas de uma grade ({ colunas, linhas }); o editor de grade usa para mostrar o resultado ao vivo, antes de guardar
   const cssTrilhas = (colunas, linhas) => ({ colunas: colunas.slice(0, MAX_COL).map(colCss).join(' '), linhas: Array.isArray(linhas) && linhas.length ? linhas.slice(0, MAX_LIN).map(linCss).join(' ') : null });
 
+  const avisarMudou = pid => document.dispatchEvent(new CustomEvent('conteineres-mudou', { detail: { pagina: pid } }));
+  // coloca um contêiner NOVO (já guardado por Containers.criar) na página, sem recarregar; devolve a instância ou null
+  function adicionar(pid, def) {
+    const reg = montadas.find(m => m.p.id === pid); if (!reg) return null;
+    const inst = Containers.montar(def, d => (reg.areas.get(d.layout) || reg.areas.get(reg.ls[0].id)), { visivel: () => visivel(pid) });
+    if (!inst) return null;
+    const it = { inst, def, pos: reg.itens.length + 1 }; reg.itens.push(it);
+    if (reg.info) reg.info.itens.push({ id: def.id, raiz: inst.raiz });
+    posicionar(it, reg); acabar(reg); estilizar(reg); empilhar(reg); avisarMudou(pid);
+    return inst;
+  }
+  // tira da página um contêiner CRIADO (o bloco some; nada é apagado da planilha); quem chama já tirou da lista com Containers.remover
+  function remover(id) {
+    for (const reg of montadas) {
+      const i = reg.itens.findIndex(it => it.def.id === id); if (i < 0) continue;
+      const [it] = reg.itens.splice(i, 1); it.inst.raiz.remove(); Containers.desmontar(id);
+      if (reg.info) reg.info.itens = reg.info.itens.filter(x => x.id !== id);
+      acabar(reg); estilizar(reg); empilhar(reg); avisarMudou(reg.p.id); return true;
+    }
+    return false;
+  }
+
   // apaga os ajustes de layout feitos pela tela (volta ao que está em js/paginas.js); quem chama recarrega a página
   function limparAjustes() { Object.keys(ajustesPag).forEach(k => { delete ajustesPag[k]; }); salvarPag(); }
 
@@ -295,7 +319,8 @@ const Roteador = (() => {
     };
     montadas.length = 0;
     ligadas.forEach(p => {
-      const acoes = [], lista = p.containers || [];
+      const acoes = [], criadosDaPagina = Containers.criadosDa(p.id), ja = new Set((p.containers || []).map(c => c.id));
+      const lista = (p.containers || []).concat(criadosDaPagina.filter(c => !ja.has(c.id)));      // os de paginas.js e os criados pela tela
       if (!lista.length) return;
       const destino = destinoDe(p);
       if (!destino) { console.error('página "' + p.id + '": não achei o destino ' + (p.destino || '.painel-estudo') + ' para os containers'); return; }
@@ -311,6 +336,7 @@ const Roteador = (() => {
       acabar(reg); estilizar(reg); empilhar(reg);
       montadas.push(reg);
       const info = { id: p.id, el: els[p.id], destino, itens: reg.itens.map(it => ({ id: it.def.id, raiz: it.inst.raiz })) };
+      reg.info = info;                                                  // adicionar/remover mantêm info.itens em dia (o editor de layout usa)
       provedores.forEach(fn => { try { const a = fn(info); if (a) acoes.push(a); } catch (err) { console.error('botão de página falhou (' + p.id + '):', err); } });
       colocarAcoes(els[p.id], acoes, p.id);
     });
@@ -324,5 +350,5 @@ const Roteador = (() => {
     window.addEventListener('hashchange', mostrar);
   }
 
-  return { iniciar, visivel, atual, reaplicar, acaoDePagina, ajustarPagina, layouts, modelo, cssTrilhas, limparAjustes, empilhar: empilharTudo };
+  return { iniciar, visivel, atual, reaplicar, acaoDePagina, ajustarPagina, layouts, modelo, cssTrilhas, limparAjustes, empilhar: empilharTudo, adicionar, remover };
 })();

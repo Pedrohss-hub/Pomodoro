@@ -271,6 +271,8 @@ const EditorLayout = (() => {
     botao: b => { botoes.set(info.id, b); b.setAttribute('aria-pressed', 'false'); b.classList.add('el-botao'); }
   });
   window.addEventListener('hashchange', sair);              // trocou de página: sai do modo
+  // criou, duplicou ou apagou um contêiner com o modo ligado: refaz as alças (o Roteador já atualizou info.itens)
+  document.addEventListener('conteineres-mudou', ev => { if (ed && ev.detail && ed.info.id === ev.detail.pagina) entrar(ed.info); });
 
   return { entrar, sair, ligado: () => !!ed };
 })();

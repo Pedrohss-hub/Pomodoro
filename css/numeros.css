@@ -1,0 +1,10 @@
+/* Resumo com números (js/containers/numeros.js): cartões com o valor grande e o nome embaixo. */
+  .num-box { container-type: inline-size; }
+  .num-periodo { margin: 0 0 .6rem; font-size: .8rem; color: var(--soft); }
+  .num-cartoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .6rem; }
+  .num-cartao { display: flex; flex-direction: column; gap: .15rem; min-width: 0; padding: .7rem .8rem; border: 1.5px solid var(--line); border-radius: calc(.7rem * var(--raio)); background: var(--card); }
+  .num-valor { font-size: 1.7rem; line-height: 1.1; }
+  .num-nome { font-size: .82rem; color: var(--soft); overflow-wrap: anywhere; }
+  .num-ant { font-size: .75rem; color: var(--soft); }
+  .num-msg { margin: .4rem 0 0; font-size: .82rem; color: var(--soft); }
+  .num-msg:empty, .num-periodo:empty { display: none; }
