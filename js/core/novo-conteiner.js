@@ -3,7 +3,7 @@
    algum criado por você, o grupo "Contêineres criados por você" com Duplicar e Apagar. Fora do modo de edição nada muda na tela.
    Criar: escolha o tipo, o nome, a fonte de dados (pode ficar sem, e escolher depois no ⚙ do bloco) e o layout (a área) da página.
           O bloco entra no primeiro espaço livre do layout (na grade livre) ou no fim da fila; arraste para onde quiser.
-   Tipos: agenda, calendário, gráficos e "Resumo com números" (js/containers/numeros.js). Só aparecem os tipos que estão carregados.
+   Tipos: agenda, calendário, gráficos, "Resumo com números" (js/containers/numeros.js), "Lançamentos" e "Cartão e pessoas" (js/containers/lancamentos.js, cartao.js). Só aparecem os tipos que estão carregados.
    Guardado: Containers.criar (chave "containers" do Armazém: navegador + Sheets, como qualquer ajuste). Duplicar e apagar só valem para os criados
    por você: os de js/paginas.js nunca são apagados aqui, e NADA é apagado da planilha (a fonte e os dados continuam lá).
    Como usar (quem chama é o painel-layout.js):
@@ -17,7 +17,9 @@ const NovoConteiner = (() => {
     ['numeros', 'Resumo com números', 'Números calculados de uma fonte (ex.: horas de estudo na semana).', 'Resumo', {}],
     ['agenda', 'Agenda', 'Lista de compromissos lida de uma fonte.', 'Agenda', {}],
     ['calendario', 'Calendário', 'O mês com os itens de uma Agenda ou fonte.', 'Calendário', {}],
-    ['graficos', 'Gráficos', 'Um quadro de gráficos (monte os gráficos no ⚙).', 'Gráficos', {}]
+    ['graficos', 'Gráficos', 'Um quadro de gráficos (monte os gráficos no ⚙).', 'Gráficos', {}],
+    ['lancamentos', 'Lançamentos (dinheiro)', 'Entradas e saídas: adicionar, editar e ver o período.', 'Lançamentos', {}],
+    ['cartao', 'Cartão e pessoas', 'Faturas do cartão de crédito e quem te deve.', 'Cartão e pessoas', {}]
   ];
   const disponiveis = () => { const ok = new Set(Containers.tiposRegistrados()); return TIPOS.filter(t => ok.has(t[0])); };
   const rotuloDoTipo = tipo => (TIPOS.find(t => t[0] === tipo) || [])[1] || tipo;

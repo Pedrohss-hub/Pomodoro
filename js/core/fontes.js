@@ -31,6 +31,8 @@
      Fontes.abasExistentes() / Fontes.temAba(lista, nome)    // nomes das abas que já existem na planilha
      await Fontes.criarAba(id)                              // modo Automática: cria a aba no Google Sheets SÓ se não existir (nunca altera uma que existe); { aba, criada, colunas }. Script v-generico-3 ou mais novo
      await Fontes.gravar(id, { data: new Date(), valor: 12.5, … })   // modo Automática: grava um registro novo na 1ª linha livre; achar as colunas pelo cabeçalho; { linha }
+     await Fontes.atualizar(id, linha, { valor: 20 })        // modo Automática: muda campos de um registro que já existe (a linha vem de registro.linha); só toca nas colunas pedidas
+     await Fontes.excluirRegistro(id, linha, { texto: 'como aparece' })   // modo Automática: apaga a linha SÓ se o campo mostrar esse texto (confere antes; script v-generico-2 ou mais novo)
      Fontes.adotarExistentes()                              // cria fontes "Minha aba" a partir do que já está configurado (Agenda e Sessões); já é chamado por lista()/obter()
    Avisos (eventos): 'fonte-atualizada' (detail.id: uma leitura terminou) e 'fontes-mudou' (a lista mudou aqui ou veio de outro aparelho).
    Datas: igual à Agenda (data ISO do script em horário local; senão dd/mm/aaaa). Mês/dia invertido (mm/dd) não é entendido.
@@ -356,6 +358,37 @@ const Fontes = (() => {
     return { linha: d.linha };
   }
 
+  // muda campos de um registro que já existe (só fontes Automáticas; "Minha aba" nunca é gravada pelo site). Só as colunas dos campos pedidos são tocadas.
+  async function atualizar(id, linha, valores = {}) {
+    const f = dados.itens.find(x => x.id === id); if (!f) throw new Error('fonte não encontrada: ' + id);
+    if (f.modo !== 'auto') throw new Error('a fonte “' + f.nome + '” é “Minha aba”: o site só grava em fontes Automáticas');
+    if (!Number.isInteger(linha) || linha < 1) throw new Error('não sei qual é a linha deste registro; atualize a lista e tente de novo');
+    const chaves = Object.keys(valores).filter(k => f.campos.some(c => c.chave === k)); if (!chaves.length) return { linha };
+    const celulas = {}; chaves.forEach(k => { celulas[k] = paraCelula(f.campos.find(c => c.chave === k), valores[k]); });
+    Util.exigirInternet();
+    const { colunas } = await colunasParaGravar(f);
+    for (const k of chaves) {
+      const d = await Sheets.escrever(f.aba, colunas[k] + linha, [[celulas[k]]]);
+      if (!d || !d.ok) throw erroDoScript(d);
+    }
+    tirarCache(id); emitir('fonte-atualizada', { id });
+    return { linha };
+  }
+  // apaga a linha de um registro SÓ se as colunas conferidas ainda mostrarem o que você viu (conferir: { chave: 'texto exibido' })
+  async function excluirRegistro(id, linha, conferir = {}) {
+    const f = dados.itens.find(x => x.id === id); if (!f) throw new Error('fonte não encontrada: ' + id);
+    if (f.modo !== 'auto') throw new Error('a fonte “' + f.nome + '” é “Minha aba”: o site só apaga registros de fontes Automáticas');
+    if (!Number.isInteger(linha) || linha < 1) throw new Error('não sei qual é a linha deste registro; atualize a lista e tente de novo');
+    Util.exigirInternet();
+    const { colunas } = await colunasParaGravar(f), conf = {};
+    Object.keys(conferir).forEach(k => { if (colunas[k]) conf[colunas[k]] = String(conferir[k]); });
+    if (!Object.keys(conf).length) throw new Error('sem como conferir a linha antes de apagar; nada foi apagado');
+    const d = await Sheets.apagarLinha(f.aba, linha, { conferir: conf, como: 'excluir' });
+    if (!d || !d.ok) throw erroDoScript(d);
+    tirarCache(id); emitir('fonte-atualizada', { id });
+    return { linha };
+  }
+
   /* ---------- ler uma definição (sem cache) ---------- */
   async function lerDefinicao(def, opcoes = {}) {
     const f = limparFonte(Object.assign({ id: 'previa' }, def)); if (!f) throw new Error('fonte inválida');
@@ -448,5 +481,5 @@ const Fontes = (() => {
     return andamento[id];
   }
 
-  return { lista, obter, criar, ajustar, duplicar, apagar, ler, lerDefinicao, descobrir, usos, chaveDe, planoDeAba, abasExistentes, temAba, criarAba, gravar, registrosEmCache, estado, invalidar, comoAgenda, sugerir, paraData, adotarExistentes, TIPOS, MODOS };
+  return { lista, obter, criar, ajustar, duplicar, apagar, ler, lerDefinicao, descobrir, usos, chaveDe, planoDeAba, abasExistentes, temAba, criarAba, gravar, atualizar, excluirRegistro, registrosEmCache, estado, invalidar, comoAgenda, sugerir, paraData, adotarExistentes, TIPOS, MODOS };
 })();

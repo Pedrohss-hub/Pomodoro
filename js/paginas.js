@@ -33,9 +33,14 @@ const PAGINAS = [
       { id: 'anual', nome: 'Anual', tipo: 'coluna', largura: 'ampla' },
       { id: 'planejar', nome: 'Planejar', tipo: 'coluna', largura: 'ampla' }
     ],
-    configuracoes: [ { id: 'moeda', titulo: 'Moeda e valores', montar: corpo => Moeda.montarSecao(corpo) } ],
+    configuracoes: [
+      { id: 'moeda', titulo: 'Moeda e valores', montar: corpo => Moeda.montarSecao(corpo) },
+      { id: 'contas', titulo: 'Contas e cartões', montar: corpo => Contas.montarSecao(corpo) }
+    ],
     containers: [
-      { id: 'fin-resumo', tipo: 'numeros', layout: 'resumo', ordem: 1, titulo: 'Resumo do período' }   // sem fonte escolhida mostra “escolha uma fonte”; as fontes financeiras vêm nas próximas etapas
+      { id: 'fin-resumo', tipo: 'numeros', layout: 'resumo', ordem: 1, titulo: 'Resumo do período' },
+      { id: 'fin-transacoes', tipo: 'lancamentos', layout: 'transacoes', ordem: 1, titulo: 'Lançamentos' },
+      { id: 'fin-cartao', tipo: 'cartao', layout: 'cartao', ordem: 1, titulo: 'Cartão e pessoas' }   // sem fonte escolhida mostra “escolha uma fonte”; as fontes financeiras vêm nas próximas etapas
     ] }
 ];
 /* Páginas: "fixa" aponta para uma página escrita no index.html (módulo fixo: Pomodoro, Grade). Sem "fixa", a página é criada
