@@ -42,12 +42,18 @@
    Botões da barra da página (o [data-acoes] do index.html; nas páginas criadas aqui a barra nasce sozinha). Duas origens:
      - de um CONTAINER: ele devolve  acoes: [{ rotulo, dica, fazer }]  (nenhum container usa isso hoje);
      - da PÁGINA (não é de um container): quem quiser chama  Roteador.acaoDePagina(info => acao | nada)  antes do iniciar().
-       A função roda uma vez por página montada e recebe  info = { id, el, destino, itens: [{ id, raiz }] }  (só os containers ligados);
+       A função roda uma vez por página montada e recebe  info = { id, el, destino, pagina (a definição do paginas.js), itens: [{ id, raiz }] }  (só os containers ligados);
        devolve  { rotulo, dica, fazer, botao, canto, icone }  para ganhar um botão naquela página, ou nada. "botao" (opcional) recebe o botão criado.
        Com  canto: true  o botão vai para o canto do site (o [data-cantos] do index.html, ao lado da engrenagem) em vez da barra da página;
        "icone" (um <svg> escrito no código) o deixa só com o símbolo, e "rotulo"/"dica" viram o aria-label e a dica (title).
        Botões de canto são um por página, mas só o da página aberta aparece.
        Exemplo: o js/core/editor-layout.js ("Editar layout"). Os botões de containers vêm primeiro, depois os de página.
+   ABAS INTERNAS (opcional): na página, abas: true  mostra UM layout (área) por vez, com uma barra de abas no topo da página (uma aba por layout; o nome é o
+     "nome" do layout, que se muda no Painel de layouts; rola de lado no celular). A última aba aberta fica guardada neste aparelho. Sem abas, os layouts
+     continuam empilhados, como sempre. Em "Editar layout" edita-se a aba aberta. Ajuste pela tela (chave "paginas"): { abas: true|false } vale mais que o paginas.js.
+       Roteador.aba(idDaPágina) → id do layout aberto;  Roteador.irParaAba(idDaPágina, idDoLayout)  — avisa 'aba-mudou' (detail: { pagina, aba }).
+   PERÍODO (opcional): periodo: true  coloca no topo da página a barra "◀ mês ▶" (js/core/periodo.js), compartilhada pelos contêineres.
+   valores: true  (lido por js/core/moeda.js) liga o botão "ocultar valores" no canto do site nessa página.
    Carregue depois de util.js e containers.js; quem chama Roteador.iniciar(PAGINAS) é o js/paginas.js, por último. */
 const Roteador = (() => {
   const h = Util.h;
@@ -187,6 +193,52 @@ const Roteador = (() => {
   }
   const empilharTudo = () => montadas.forEach(empilhar);          // o editor chama enquanto você arrasta (a ordem muda ao vivo)
 
+  /* abas internas e barra do topo da página (abas e período). Esconder uma área por aba usa a classe .aba-oculta (e não o atributo hidden),
+     para o editor de layout, que mostra áreas vazias, não desfazer a aba. */
+  const abasDe = p => { const aj = ajustesPag[p.id] || {}; return aj.abas != null ? !!aj.abas : !!p.abas; };
+  const temTopo = p => abasDe(p) || (!!p.periodo && typeof Periodo !== 'undefined');
+  const guardarAba = (p, id) => { try { localStorage.setItem('pg-aba-' + p.id, id); } catch (e) { /* sem localStorage: vale só até recarregar */ } };
+  function topoAplicar(reg) {
+    const p = reg.p, quer = abasDe(p), periodo = !!p.periodo && typeof Periodo !== 'undefined';
+    if (!quer && !periodo) {
+      if (reg.topo) { reg.topo.remove(); reg.topo = null; reg.nav = null; reg.pb = null; }
+      if (reg.vazio) { reg.vazio.remove(); reg.vazio = null; }
+      reg.areas.forEach(el => el.classList.remove('aba-oculta')); return;
+    }
+    if (!reg.topo) { reg.topo = h('div', 'pg-topo'); reg.destino.parentNode.insertBefore(reg.topo, reg.destino); }
+    if (periodo && !reg.pb) { reg.pb = Periodo.barra(); reg.topo.append(reg.pb); }
+    if (!quer) {
+      if (reg.nav) { reg.nav.remove(); reg.nav = null; } if (reg.vazio) { reg.vazio.remove(); reg.vazio = null; }
+      reg.areas.forEach(el => el.classList.remove('aba-oculta')); return;
+    }
+    if (!reg.nav) { reg.nav = h('div', 'pg-abas'); reg.nav.setAttribute('role', 'tablist'); reg.topo.prepend(reg.nav); }
+    if (!reg.vazio) { reg.vazio = h('p', 'pg-aba-vazia', 'Esta aba ainda está vazia. Use “Editar layout” (ou “+ Contêiner”) para colocar blocos nela.'); reg.topo.after(reg.vazio); }
+    if (!reg.ls.some(l => l.id === reg.aba)) {                                  // aba de agora: a lembrada neste aparelho ou a primeira
+      let lembrada = null; try { lembrada = localStorage.getItem('pg-aba-' + p.id); } catch (e) { /* sem localStorage */ }
+      reg.aba = reg.ls.some(l => l.id === lembrada) ? lembrada : reg.ls[0].id;
+    }
+    const assinatura = reg.ls.map(l => l.id + '\u0001' + (l.nome || l.id)).join('\u0002');
+    if (reg.assinatura !== assinatura) {                                         // refaz os botões só quando as abas mudaram (para o foco não se perder)
+      reg.assinatura = assinatura;
+      reg.nav.replaceChildren(...reg.ls.map(l => {
+        const b = h('button', 'pg-aba', l.nome || l.id); b.type = 'button'; b.dataset.aba = l.id; b.setAttribute('role', 'tab');
+        b.onclick = () => irParaAba(p.id, l.id); return b;
+      }));
+    }
+    [...reg.nav.children].forEach(b => { const on = b.dataset.aba === reg.aba; b.classList.toggle('ativa', on); b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
+    reg.areas.forEach((el, id) => el.classList.toggle('aba-oculta', id !== reg.aba));
+    const ativa = reg.areas.get(reg.aba); reg.vazio.hidden = !!(ativa && ativa.children.length);
+  }
+  const aba = pid => { const reg = montadas.find(m => m.p.id === pid); return reg && reg.nav ? reg.aba : null; };
+  function irParaAba(pid, id) {
+    const reg = montadas.find(m => m.p.id === pid); if (!reg || !abasDe(reg.p) || !reg.ls.some(l => l.id === id)) return false;
+    reg.aba = id; guardarAba(reg.p, id); topoAplicar(reg);
+    document.dispatchEvent(new CustomEvent('aba-mudou', { detail: { pagina: pid, aba: id } }));
+    Containers.paginaMudou();                    // quem ficou visível se atualiza (gráficos medem a largura de novo)
+    avisarMudou(pid);                            // o editor de layout se refaz para a aba aberta
+    return true;
+  }
+
   // área vazia some (senão o espaço entre áreas ficaria sobrando); sem espaço no topo quando a página começa por um bloco fixo (o timer)
   function acabar(reg) {
     reg.areas.forEach((el, id) => { if (!reg.ls.some(l => l.id === id)) { el.remove(); reg.areas.delete(id); } });
@@ -194,7 +246,8 @@ const Roteador = (() => {
     const primeira = reg.ls.map(l => reg.areas.get(l.id)).find(el => !el.hidden);
     const ordem = it => Number(it.inst.raiz.style.order) || 0;
     const primeiro = primeira && reg.itens.filter(it => it.inst.raiz.parentNode === primeira).sort((a, b) => ordem(a) - ordem(b))[0];
-    reg.destino.style.setProperty('--ct-topo', primeiro && primeiro.def.tipo === 'fixo' ? '0' : '1');
+    topoAplicar(reg);
+    reg.destino.style.setProperty('--ct-topo', reg.topo ? '.35' : primeiro && primeiro.def.tipo === 'fixo' ? '0' : '1');
   }
 
   // refaz áreas, ordem e largura de todas as páginas (use depois de mudar algo com Containers.ajustar)
@@ -321,7 +374,7 @@ const Roteador = (() => {
     ligadas.forEach(p => {
       const acoes = [], criadosDaPagina = Containers.criadosDa(p.id), ja = new Set((p.containers || []).map(c => c.id));
       const lista = (p.containers || []).concat(criadosDaPagina.filter(c => !ja.has(c.id)));      // os de paginas.js e os criados pela tela
-      if (!lista.length) return;
+      if (!lista.length && !temTopo(p)) return;                       // página sem blocos e sem abas/período: nada a montar
       const destino = destinoDe(p);
       if (!destino) { console.error('página "' + p.id + '": não achei o destino ' + (p.destino || '.painel-estudo') + ' para os containers'); return; }
       const reg = { p, destino, areas: new Map(), ls: [], itens: [] };
@@ -335,7 +388,7 @@ const Roteador = (() => {
       });
       acabar(reg); estilizar(reg); empilhar(reg);
       montadas.push(reg);
-      const info = { id: p.id, el: els[p.id], destino, itens: reg.itens.map(it => ({ id: it.def.id, raiz: it.inst.raiz })) };
+      const info = { id: p.id, el: els[p.id], destino, pagina: p, itens: reg.itens.map(it => ({ id: it.def.id, raiz: it.inst.raiz })) };
       reg.info = info;                                                  // adicionar/remover mantêm info.itens em dia (o editor de layout usa)
       provedores.forEach(fn => { try { const a = fn(info); if (a) acoes.push(a); } catch (err) { console.error('botão de página falhou (' + p.id + '):', err); } });
       colocarAcoes(els[p.id], acoes, p.id);
@@ -350,5 +403,5 @@ const Roteador = (() => {
     window.addEventListener('hashchange', mostrar);
   }
 
-  return { iniciar, visivel, atual, reaplicar, acaoDePagina, ajustarPagina, layouts, modelo, cssTrilhas, limparAjustes, empilhar: empilharTudo, adicionar, remover };
+  return { iniciar, visivel, atual, aba, irParaAba, reaplicar, acaoDePagina, ajustarPagina, layouts, modelo, cssTrilhas, limparAjustes, empilhar: empilharTudo, adicionar, remover };
 })();

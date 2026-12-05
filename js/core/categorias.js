@@ -2,9 +2,11 @@
    Nada é apagado de lugar nenhum: as categorias lidas da planilha, as da Agenda e as das Sessões continuam funcionando;
    elas aparecem no editor "sem cor" e ganham cor quando você escolhe uma. Sem nenhuma categoria sua, o site fica exatamente como era.
 
-   DOIS GRUPOS que não se misturam: "estudo" (o que você estuda: cronômetro e sessões; é o que Categorias.cor(...) etc. usam)
-   e "agenda" (importância dos compromissos: Categorias.agenda.cor(...), .campo(...), .campoCores(...) — Agenda, Calendário e Gráficos).
-   Os dois têm a mesma API abaixo.
+   TRÊS GRUPOS que não se misturam: "estudo" (o que você estuda: cronômetro e sessões; é o que Categorias.cor(...) etc. usam),
+   "agenda" (importância dos compromissos: Categorias.agenda.cor(...), .campo(...), .campoCores(...) — Agenda, Calendário e Gráficos)
+   e "financeiro" (Categorias.financeiro.*: categorias dos gastos e receitas; começa vazio e cada categoria pode ter um ÍCONE/emoji além da cor).
+   Os três têm a mesma API abaixo; só o financeiro mostra o campo do ícone.
+     Categorias.financeiro.icone('Lazer')   o ícone (texto curto, ex.: um emoji) ou ''     .rotulo('Lazer')   '🎡 Lazer' (ícone + nome; sem ícone, só o nome)
 
    Como usar (quem precisa):
      Categorias.cor('Estudo')              cor '#rrggbb' da categoria, ou '' se não tiver (o nome vale sem diferença de maiúscula/acento)
@@ -35,7 +37,7 @@ const Categorias = (() => {
       const nome = String(i && i.nome != null ? i.nome : '').trim().slice(0, 40);
       if (!nome || vistos.has(chave(nome))) return;
       vistos.add(chave(nome));
-      itens.push({ nome, cor: COR_OK.test(i.cor || '') ? i.cor : '', antes: (Array.isArray(i.antes) ? i.antes : []).map(a => String(a).trim()).filter(Boolean).slice(0, 10) });
+      itens.push({ nome, cor: COR_OK.test(i.cor || '') ? i.cor : '', icone: String(i && i.icone != null ? i.icone : '').trim().slice(0, 8), antes: (Array.isArray(i.antes) ? i.antes : []).map(a => String(a).trim()).filter(Boolean).slice(0, 10) });
     });
     return { itens };
   }
@@ -53,6 +55,8 @@ const Categorias = (() => {
     const temPropria = () => dados.itens.length > 0;
     const itens = () => dados.itens.map(i => Object.assign({}, i));
     const canonico = nome => { const i = achar(nome); return i ? i.nome : nome; };
+    const icone = nome => { const i = achar(nome); return i && i.icone ? i.icone : ''; };
+    const rotulo = nome => (icone(nome) ? icone(nome) + ' ' : '') + nome;
 
     function ponto(nome) {
       const c = cor(nome); if (!c) return null;
@@ -247,7 +251,11 @@ const Categorias = (() => {
           nome.onchange = () => { erro = renomear(item, nome.value); if (erro) { nome.value = item.nome; desenhar(); } };
           const x = h('button', 'cat-x', '✕'); x.type = 'button'; x.title = x.ariaLabel = 'Apagar a categoria ' + item.nome;
           x.onclick = () => { if (confirm('Apagar a categoria “' + item.nome + '” da sua lista?\nNada muda na planilha.')) apagar(item); };
-          linha.append(linhaCor(item.nome, item.cor, () => { aberta = aberta === k ? null : k; desenhar(); }, aberta === k), nome, x);
+          if (o.icones) {                                                                                  // só o grupo financeiro: um ícone (emoji) curto antes do nome
+            const ic = h('input', 'cat-icone'); ic.type = 'text'; ic.maxLength = 8; ic.value = item.icone || ''; ic.placeholder = '🙂'; ic.autocomplete = 'off'; ic.setAttribute('aria-label', 'Ícone (emoji) de ' + item.nome); ic.dataset.foco = 'i:' + k;
+            ic.onchange = () => { item.icone = ic.value.trim().slice(0, 8); salvar(); };
+            linha.classList.add('com-icone'); linha.append(linhaCor(item.nome, item.cor, () => { aberta = aberta === k ? null : k; desenhar(); }, aberta === k), ic, nome, x);
+          } else linha.append(linhaCor(item.nome, item.cor, () => { aberta = aberta === k ? null : k; desenhar(); }, aberta === k), nome, x);
           lista.append(linha);
           if (aberta === k) lista.append(paleta(item.nome, item.cor));
         });
@@ -282,7 +290,7 @@ const Categorias = (() => {
       Painel.abrir({ id: 'cfg:categorias:' + id, titulo: o.titulo, subtitulo: o.sub + ' · as mudanças valem na hora', campos: [{ tipo: 'custom', montar: () => editor() }], valores: () => ({}), aoMudar: () => {},
         botoes: volta ? [{ rotulo: '‹ Voltar', acao: () => { Painel.fechar(); volta(); } }] : [] });
     }
-    return { cor, ponto, nomes, sugestoes, canonico, temPropria, itens, fornecer, abrirEditor, todas, seletor, resumo, campo, campoCores, recarregar };
+    return { cor, ponto, nomes, sugestoes, canonico, icone, rotulo, temPropria, itens, fornecer, abrirEditor, todas, seletor, resumo, campo, campoCores, recarregar };
   }
 
   // os dois grupos. Formato guardado: { itens: [...estudo], agenda: { itens: [...] } }. Quem já tinha só "itens" continua igual no estudo,
@@ -290,8 +298,10 @@ const Categorias = (() => {
   const bruto = Armazem.obter(CHAVE, null), deAgenda = v => (v && v.agenda && typeof v.agenda === 'object') ? v.agenda : v;
   const estudo = criarGrupo('estudo', { titulo: 'Categorias de estudo', sub: 'O que você está estudando (cronômetro e sessões)', origens: { pomodoro: 'planilha de categorias', sessoes: 'sessões' }, inicial: bruto });
   const agenda = criarGrupo('agenda', { titulo: 'Categorias da agenda', sub: 'Importância dos compromissos (Agenda, calendário e gráficos)', origens: { agenda: 'agenda' }, inicial: deAgenda(bruto) });
-  function gravarTudo() { Armazem.guardar(CHAVE, { itens: estudo.itens(), agenda: { itens: agenda.itens() } }); Util.avisar('categorias-mudou'); }
-  Armazem.usar(CHAVE, () => { const b = Armazem.obter(CHAVE, null); estudo.recarregar(b); agenda.recarregar(deAgenda(b)); Util.avisar('categorias-mudou'); });   // chegou de outro aparelho
+  // o grupo financeiro começa VAZIO (não copia nada) e é guardado dentro do mesmo valor, em "financeiro"; quem não usa não vê diferença
+  const financeiro = criarGrupo('financeiro', { titulo: 'Categorias financeiras', sub: 'Gastos e receitas (página Financeiro)', origens: {}, icones: true, inicial: bruto && bruto.financeiro });
+  function gravarTudo() { Armazem.guardar(CHAVE, { itens: estudo.itens(), agenda: { itens: agenda.itens() }, financeiro: { itens: financeiro.itens() } }); Util.avisar('categorias-mudou'); }
+  Armazem.usar(CHAVE, () => { const b = Armazem.obter(CHAVE, null); estudo.recarregar(b); agenda.recarregar(deAgenda(b)); financeiro.recarregar(b && b.financeiro); Util.avisar('categorias-mudou'); });   // chegou de outro aparelho
 
   // fornecedores do cronômetro (a lista lida da planilha e as sessões já gravadas neste aparelho)
   estudo.fornecer('pomodoro', () => (typeof categorias !== 'undefined' ? categorias : []));
@@ -305,11 +315,14 @@ const Categorias = (() => {
     Configuracoes.secao({ id: 'categorias-agenda', titulo: 'Categorias da agenda', montar: corpo => {
       corpo.append(h('p', 'dica', 'A importância dos compromissos. Vale para a Agenda, o calendário e os gráficos.')); corpo.append(agenda.resumo());
     } });
+    Configuracoes.secao({ id: 'categorias-financeiro', titulo: 'Categorias financeiras', montar: corpo => {
+      corpo.append(h('p', 'dica', 'Gastos e receitas: nome, cor e um ícone (emoji) opcional. Vale para a página Financeiro.')); corpo.append(financeiro.resumo());
+    } });
   } catch (e) { console.error('categorias: não consegui criar a seção nas Configurações:', e); }
   const bt = document.getElementById('cat-editar'); if (bt) bt.onclick = () => estudo.abrirEditor();
   const slot = document.getElementById('sh-cats-cores');
   if (slot) slot.append(estudo.resumo(() => { const g = document.querySelector('#pg-pomo .fixo-engrenagem'); if (g) g.click(); }));
 
   // Categorias.* = o grupo "estudo" (o cronômetro usa assim); Categorias.agenda.* = o grupo da agenda
-  return Object.assign({}, estudo, { estudo, agenda });
+  return Object.assign({}, estudo, { estudo, agenda, financeiro });
 })();

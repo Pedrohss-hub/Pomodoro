@@ -21,6 +21,21 @@ const PAGINAS = [
       { id: 'notas', tipo: 'notas', layout: 'principal', ordem: 2, col: 2, lin: 1, titulo: 'Notas e média' },
       { id: 'grade-fixo', tipo: 'fixo', layout: 'principal', ordem: 3, col: 1, lin: 2, ocupa: 2, titulo: 'Planejador de grade', alvo: '#pg-grade', envolver: true, exceto: '.pl-dados',
         painel: { botaoEm: '.pl-ctrl', secoes: [ { alvo: '#pg-grade .pl-dados' } ] } }   // ⚙ do planejador: Dados e backup
+    ] },
+  { id: 'financeiro', titulo: 'Financeiro', larga: true, abas: true, periodo: true, valores: true,
+    // abas internas: um layout por aba (os nomes se mudam no Painel de layouts); a barra de período e o botão "ocultar valores" valem para a página toda
+    layouts: [
+      { id: 'resumo', nome: 'Resumo', tipo: 'coluna', largura: 'ampla' },
+      { id: 'transacoes', nome: 'Transações', tipo: 'coluna', largura: 'ampla' },
+      { id: 'cartao', nome: 'Cartão e pessoas', tipo: 'coluna', largura: 'ampla' },
+      { id: 'fundos', nome: 'Fundos', tipo: 'coluna', largura: 'ampla' },
+      { id: 'investimentos', nome: 'Investimentos', tipo: 'coluna', largura: 'ampla' },
+      { id: 'anual', nome: 'Anual', tipo: 'coluna', largura: 'ampla' },
+      { id: 'planejar', nome: 'Planejar', tipo: 'coluna', largura: 'ampla' }
+    ],
+    configuracoes: [ { id: 'moeda', titulo: 'Moeda e valores', montar: corpo => Moeda.montarSecao(corpo) } ],
+    containers: [
+      { id: 'fin-resumo', tipo: 'numeros', layout: 'resumo', ordem: 1, titulo: 'Resumo do período' }   // sem fonte escolhida mostra “escolha uma fonte”; as fontes financeiras vêm nas próximas etapas
     ] }
 ];
 /* Páginas: "fixa" aponta para uma página escrita no index.html (módulo fixo: Pomodoro, Grade). Sem "fixa", a página é criada
@@ -40,6 +55,7 @@ const PAGINAS = [
      ordem   a posição dele DENTRO da área (1, 2, 3...); se faltar, vale a posição na lista
      ocupa   quantas colunas ele ocupa (1, 2 ou 3, até o limite do tipo da área); se faltar, vale 1
    Na página, "configuracoes": [ { id, titulo, alvo | montar } ] cria seções só dela dentro das Configurações (ver js/core/configuracoes.js).
+   Na página também: abas: true (uma aba por layout, só um layout aparece por vez), periodo: true (barra "◀ mês ▶" no topo) e valores: true (botão "ocultar valores"): ver js/core/roteador.js.
    Container de tipo 'fixo' leva um bloco que já está no index.html para dentro de uma área (ver js/containers/fixo.js).
    No celular e em telas estreitas cada área vira uma coluna só, seguindo a ordem.
    GRADE LIVRE (opcional): num layout, "colunas" e "linhas" (listas de tamanhos) no lugar de tipo/pilha/coluna1; e, no container, col, lin, ocupa e ocupaLin.

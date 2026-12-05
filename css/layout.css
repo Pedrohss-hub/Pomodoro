@@ -12,7 +12,15 @@
    Abaixo de 72rem (celular e tablet) cada área vira uma coluna só, na ordem: assim nenhum layout quebra em tela pequena. */
   .painel-estudo { display: flex; flex-direction: column; gap: calc(3rem * var(--esp) * var(--ct-entre, 1)); margin-top: calc(3rem * var(--esp) * var(--ct-topo, 1)); }
   .ct-area { display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(1rem * var(--esp) * var(--ct-espaco, 1)); align-items: start; }
-  .ct-area[hidden] { display: none; }
+  .ct-area[hidden], .ct-area.aba-oculta { display: none !important; }
+  /* topo da página: abas internas (uma por layout) e a barra de período; só existe quando a página liga abas ou período */
+  .pg-topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin: .5rem auto 0; width: 100%; max-width: 84rem; box-sizing: border-box; }
+  .pg-abas { display: flex; flex: 1 1 18rem; min-width: 0; gap: .35rem; overflow-x: auto; padding-bottom: .15rem; scrollbar-width: thin; }
+  .pg-aba { flex: none; padding: .35rem .8rem; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--soft); font: inherit; font-size: .85rem; font-weight: 600; white-space: nowrap; cursor: pointer; }
+  .pg-aba:hover { color: var(--ink); border-color: var(--soft); }
+  .pg-aba.ativa { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+  .pg-aba-vazia { margin: 1.5rem auto 0; max-width: 28rem; text-align: center; font-size: .9rem; color: var(--soft); }
+  .pg-aba-vazia[hidden] { display: none; }
   .ct-area > * { margin: 0; min-width: 0; min-height: var(--ct-alt-min, 0); }
   @media (min-width: 72rem) {
     .ct-area { grid-template-columns: var(--ct-colunas, minmax(0, 1fr)); }

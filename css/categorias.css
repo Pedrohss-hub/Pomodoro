@@ -8,6 +8,8 @@
   .cat-ed { display: grid; gap: .6rem; }
   .cat-lista { display: grid; gap: .4rem; }
   .cat-linha { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .5rem; }
+  .cat-linha.com-icone { grid-template-columns: auto 3rem minmax(0, 1fr) auto; }
+  .cat-linha input.cat-icone[type="text"] { text-align: center; padding-left: .2rem; padding-right: .2rem; }
   .cat-linha input[type="text"] { min-width: 0; width: 100%; padding: .45rem .6rem; border: 1.5px solid var(--line); border-radius: calc(.5rem * var(--raio)); background: var(--card); font: inherit; color: inherit; }
   .cat-bola { width: 1.7rem; height: 1.7rem; padding: 0; border: 1.5px solid var(--line); border-radius: 50%; cursor: pointer; box-shadow: inset 0 0 0 2px var(--card); }
   .cat-bola.sem-cor { background: transparent; border-style: dashed; box-shadow: none; }
