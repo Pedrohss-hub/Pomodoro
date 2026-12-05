@@ -10,6 +10,12 @@
      uma CONDIÇÃO: "só vale se estes itens forem >= N; caso contrário, calcule de outro jeito". Ex.: média das provas MP, média dos trabalhos MT e
      MF = (MT + 2×MP)/3 se MP e MT >= 5, senão o menor dos dois. A média final é a escolhida em "Média final" (padrão: a última).
      Quando existe alguma média calculada, o peso da avaliação some: os pesos passam a ficar dentro de cada média.
+   RECUPERAÇÃO (REC): com a média final pronta, o cartão mostra o selo Aprovada / Recuperação / Reprovada e uma faixa 0–10 com as zonas.
+     Na faixa da REC (padrão: média entre 3 e a média mínima) aparece o bloco "Recuperação": média antes da REC, a nota da REC (campo), a nova média
+     e o resultado; sem nota, diz quanto precisa tirar e há um deslizante "E se eu tirar…" que só simula (não grava). Em "Recuperação", no fim do
+     cartão, cada disciplina escolhe se tem REC (Padrão do semestre | Sim | Não), como a nova média é calculada (padrão, média simples, outros pesos
+     ou Personalizada: a REC vira o item "Prova de recuperação" nas médias calculadas) e a nota final máxima após a REC (opcional). Os limites e os
+     pesos padrão ficam nas regras do semestre (⚙). Durante o semestre, "Precisa de X" mostra duas metas: passar direto e pelo menos ir à REC.
    Com a disciplina fechada, o cabeçalho já mostra "Precisa de X nas que faltam" (a nota que falta tirar para chegar à média mínima).
    O quadro tem altura máxima (⚙, em rem; 0 = sem limite) e rola por dentro; as disciplinas começam fechadas (só o nome, a situação e a média).
    Regras do semestre (⚙): média mínima, presença mínima em % e nota máxima. Ficam junto das disciplinas, em Semestre.
@@ -42,20 +48,90 @@ Containers.registrar('notas', ctx => {
   const botao = (txt, cls, dica) => { const b = h('button', cls, txt); b.type = 'button'; if (dica) { b.title = dica; b.setAttribute('aria-label', dica); } return b; };
 
   /* ---------- o resumo de uma disciplina (refeito sem recriar os campos que você está digitando) ---------- */
+  const SELOS = { andamento: ['…', 'Em andamento'], aprovada: ['✓', 'Aprovada'], rec: ['!', 'Recuperação'], reprovada: ['✕', 'Reprovada'] };
+  const sims = new Map();                                          // \"E se eu tirar…\": o valor do deslizante por disciplina (só nesta tela; não grava)
   function resumo(d, card) {
-    const r = Semestre.dados().regras, k = Semestre.calcular(d);
-    card.querySelector('.not-media').textContent = k.media == null ? '—' : fmt(k.media);
-    const rot = card.querySelector('.not-nota small'); rot.hidden = k.media == null; rot.textContent = k.completa ? 'média final' : 'média atual';
+    const r = Semestre.dados().regras, k = Semestre.calcular(d), rc = k.rec;
+    const nb = v => h('b', null, fmt(v));
+    const mediaTela = rc.depois != null ? rc.depois : k.media;
+    card.querySelector('.not-media').textContent = mediaTela == null ? '—' : fmt(mediaTela);
+    const rot = card.querySelector('.not-nota small'); rot.hidden = mediaTela == null; rot.textContent = rc.depois != null ? 'após a REC' : k.completa ? 'média final' : 'média atual';
+    const selo = card.querySelector('.not-selo'), S = SELOS[k.resultado];
+    selo.hidden = !S; selo.className = 'not-selo ' + k.resultado; selo.textContent = S ? S[0] + ' ' + S[1] : '';
+
+    // texto do cabeçalho
     const meta = card.querySelector('.not-meta'); meta.replaceChildren();
     let tom = '';
-    const nb = v => h('b', null, fmt(v));
-    if (k.situacao === 'vazio') meta.append('Adicione as avaliações para acompanhar a média.');
-    else if (k.situacao === 'sem-formula') { meta.append('A média final não usa nenhuma avaliação.'); tom = 'alerta'; }
-    else if (k.situacao === 'garantida') { tom = 'ok'; if (k.completa) meta.append('Média final ', nb(k.media), ', acima do mínimo (' + fmt(r.media) + ').'); else meta.append('Média mínima (' + fmt(r.media) + ') já garantida.'); }
-    else if (k.situacao === 'impossivel') { tom = 'alerta'; if (k.completa) meta.append('Média final ', nb(k.media), ', abaixo do mínimo (' + fmt(r.media) + ').'); else meta.append('Mesmo com ' + fmt(r.max) + ' no que falta, não chega a ' + fmt(r.media) + '.'); }
-    else if (k.precisa != null) meta.append('Para chegar a ' + fmt(r.media) + ', tire pelo menos ', nb(k.precisa), ' em cada avaliação que falta.');
+    const mn = fmt(r.media), rm = fmt(rc.min);
+    if (k.resultado === 'vazio') meta.append('Adicione as avaliações para acompanhar a média.');
+    else if (k.resultado === 'sem-formula') { meta.append('A média final não usa nenhuma avaliação.'); tom = 'alerta'; }
+    else if (k.resultado === 'andamento') {
+      if (k.situacao === 'garantida') { tom = 'ok'; meta.append('Média mínima (' + mn + ') já garantida.'); }
+      else if (rc.podeIrRec) { tom = 'aviso'; meta.append('Mesmo com ' + fmt(r.max) + ' no que falta, não chega a ' + mn + '; ainda dá para ir à REC (média ≥ ' + rm + ').'); }
+      else if (k.precisa != null) {
+        meta.append('Para passar direto (' + mn + '), tire pelo menos ', nb(k.precisa), ' em cada avaliação que falta.');
+        const m = rc.metaRec;
+        if (m && m.ja) meta.append(' Já garante pelo menos a REC.');
+        else if (m && m.valor != null) meta.append(' Para pelo menos ir à REC (' + rm + '): ', nb(m.valor), '.');
+      }
+    }
+    else if (k.resultado === 'aprovada') {
+      tom = 'ok';
+      if (rc.depois != null) meta.append('Média antes da REC ', nb(k.media), '; nova média ', nb(rc.depois), ', acima do mínimo (' + mn + ').');
+      else meta.append('Média final ', nb(k.media), ', acima do mínimo (' + mn + ').');
+    }
+    else if (k.resultado === 'rec') {
+      tom = 'aviso'; meta.append('Média ', nb(k.media), ': vai para a recuperação (entre ' + rm + ' e ' + mn + ').');
+      const p = rc.precisa;
+      if (p && p.valor != null) meta.append(' Precisa de ', nb(p.valor), ' na REC.');
+      else if (p && p.nao) meta.append(' Nem com ' + fmt(r.max) + ' na REC chega a ' + mn + '.');
+    }
+    else {                                                          // reprovada
+      tom = 'alerta';
+      if (rc.semDireito) meta.append('Média ', nb(k.media), ' na faixa da REC, mas as faltas passaram do limite: sem direito à REC.');
+      else if (rc.depois != null) meta.append('Média antes da REC ', nb(k.media), '; nova média ', nb(rc.depois), ', abaixo do mínimo (' + mn + ').');
+      else if (!k.completa) meta.append('Mesmo com ' + fmt(r.max) + ' no que falta, ' + (rc.tem ? 'fica abaixo de ' + rm + ': sem REC.' : 'não chega a ' + mn + '.'));
+      else if (rc.tem && k.media < rc.min) meta.append('Média final ', nb(k.media), ', abaixo de ' + rm + ': sem direito à REC.');
+      else meta.append('Média final ', nb(k.media), ', abaixo do mínimo (' + mn + ').');
+    }
     meta.className = 'not-meta' + (tom ? ' ' + tom : '');
-    card.querySelectorAll('[data-vm]').forEach(e => { e.textContent = fmt(k.valores[e.dataset.vm]); });
+
+    // faixa 0–máx com as zonas (reprovado | REC | aprovado) e a média
+    const fx = card.querySelector('.not-faixa'); fx.hidden = k.media == null && rc.depois == null;
+    if (!fx.hidden) {
+      const pct = v => Math.max(0, Math.min(100, v / r.max * 100));
+      const ini = rc.tem ? Math.min(rc.min, r.media) : r.media;
+      const wRep = pct(ini), wRec = rc.tem ? pct(r.media) - pct(ini) : 0, wApr = 100 - pct(r.media);
+      const set = (cls, w, txt) => { const e = fx.querySelector(cls); e.style.width = w + '%'; e.hidden = w <= 0; if (txt != null) e.textContent = txt; };
+      set('.f-rep', wRep); set('.f-rec', wRec); set('.f-apr', wApr);
+      fx.querySelector('.f-rotulos .l-rep').textContent = 'Reprovado < ' + fmt(ini);
+      set('.f-rotulos .l-rep', wRep); set('.f-rotulos .l-rec', wRec, 'REC ' + fmt(ini) + '–' + fmt(r.media)); set('.f-rotulos .l-apr', wApr, 'Aprovado ≥ ' + fmt(r.media));
+      const ponto = (cls, v) => { const e = fx.querySelector(cls); e.hidden = v == null; if (v != null) e.style.left = pct(v) + '%'; };
+      ponto('.f-ponto:not(.dep)', k.media); ponto('.f-ponto.dep', rc.depois);
+      fx.setAttribute('aria-label', 'Média ' + fmt(k.media) + (rc.depois != null ? ', depois da REC ' + fmt(rc.depois) : '') + ' numa escala de 0 a ' + fmt(r.max) + ': reprovado abaixo de ' + fmt(ini) + (rc.tem ? ', recuperação de ' + fmt(ini) + ' a ' + fmt(r.media) : '') + ', aprovado a partir de ' + fmt(r.media));
+    }
+
+    // bloco da recuperação
+    const bx = card.querySelector('.not-rec'); bx.hidden = !rc.emRec;
+    if (rc.emRec) {
+      bx.querySelector('.not-rec-antes').replaceChildren('Média antes da REC: ', nb(k.media));
+      const rs = bx.querySelector('.not-rec-res'); rs.replaceChildren(); rs.className = 'not-rec-res';
+      if (rc.depois != null) { const ok = k.resultado === 'aprovada'; rs.classList.add(ok ? 'ok' : 'alerta'); rs.append('Nova média ', nb(rc.depois), ' → ', h('b', null, ok ? 'Aprovada' : 'Reprovada')); }
+      else {
+        const p = rc.precisa;
+        if (p && p.valor != null) rs.append('Precisa de ', nb(p.valor), ' na REC para chegar a ' + mn + '.');
+        else if (p && p.ja) rs.append('Qualquer nota na REC já fecha em ' + mn + ' ou mais.');
+        else if (p && p.nao) { rs.classList.add('alerta'); rs.append('Nem com ' + fmt(r.max) + ' na REC chega a ' + mn + (rc.teto != null && rc.teto < r.media ? ' (a nota final está limitada a ' + fmt(rc.teto) + ')' : '') + '.'); }
+      }
+      // E se eu tirar… (só simula)
+      const sim = bx.querySelector('.not-rec-sim'), sl = sim.querySelector('input'), saida = sim.querySelector('output');
+      sim.hidden = rc.nota != null;
+      sl.max = String(r.max);
+      if (!sims.has(d.id)) sl.value = String(Math.min(r.max, Math.ceil(((rc.precisa && rc.precisa.valor != null) ? rc.precisa.valor : r.media) * 10 - 1e-6) / 10));
+      const x = Math.round(parseFloat(sl.value) * 10) / 10, v = k.simular(x);
+      saida.replaceChildren('Com ' + fmt(x) + ' na REC: nova média ', nb(v), ' (' + (v != null && v >= r.media - 1e-9 ? 'aprovada' : 'reprovada') + ')');
+    }
+
     const p = k.presenca, pe = card.querySelector('.not-pres-info');
     pe.className = 'not-pres-info' + (p.ok ? '' : ' alerta');
     pe.textContent = !p.controla ? 'Informe as aulas previstas para controlar a presença.'
@@ -64,6 +140,7 @@ Containers.registrar('notas', ctx => {
     card.querySelector('.not-faltas').textContent = String(p.faltas);
     const pend = card.querySelector('.not-pend');
     pend.hidden = !k.pendentes; pend.textContent = k.pendentes + (k.pendentes === 1 ? ' pendência' : ' pendências');
+    card.querySelectorAll('[data-vm]').forEach(e => { e.textContent = fmt(k.valores[e.dataset.vm]); });
   }
 
   /* ---------- uma disciplina ---------- */
@@ -72,7 +149,8 @@ Containers.registrar('notas', ctx => {
     const card = h('article', 'not-card' + (abertos.has(d.id) ? '' : ' fechado') + (d.medias.length ? ' com-medias' : '')); card.style.setProperty('--cor', Semestre.cor(d)); card.dataset.id = d.id;
     const topo = h('button', 'not-cab'); topo.type = 'button'; topo.setAttribute('aria-expanded', String(abertos.has(d.id)));
     const nota = h('span', 'not-nota'); nota.append(h('b', 'not-media'), h('small'));
-    topo.append(h('i'), h('span', 'not-nome', d.nome || d.codigo || '(sem nome)'), h('span', 'not-pend'), nota, h('span', 'not-meta'));
+    const l2 = h('span', 'not-l2'); l2.append(h('span', 'not-selo'), h('span', 'not-meta'));
+    topo.append(h('i'), h('span', 'not-nome', d.nome || d.codigo || '(sem nome)'), h('span', 'not-pend'), nota, l2);
     topo.onclick = () => { if (abertos.has(d.id)) abertos.delete(d.id); else abertos.add(d.id); card.classList.toggle('fechado'); topo.setAttribute('aria-expanded', String(abertos.has(d.id))); };
     const corpo = h('div', 'not-corpo');
 
@@ -100,7 +178,8 @@ Containers.registrar('notas', ctx => {
     // médias calculadas
     const md = h('div', 'not-meds');
     const refresh = () => { salvar(); resumo(d, card); };
-    const disponiveis = ate => d.avaliacoes.concat(d.medias.slice(0, ate)).map(x => ({ id: x.id, nome: x.nome || (x.op ? '(média sem nome)' : '(avaliação sem nome)') }));
+    const itemRec = () => (Semestre.recConfig(d).tem && Semestre.recConfig(d).modelo === 'pers') ? [{ id: Semestre.REC_ID, nome: 'Prova de recuperação' }] : [];
+    const disponiveis = ate => d.avaliacoes.concat(itemRec(), d.medias.slice(0, ate)).map(x => ({ id: x.id, nome: x.nome || (x.op ? '(média sem nome)' : '(avaliação sem nome)') }));
     const OPS = [['media', 'Média ponderada'], ['min', 'Menor valor'], ['max', 'Maior valor'], ['soma', 'Soma (com pesos)']];
     // escolhe a conta e os itens de uma média (ou do "caso contrário")
     function editorEntradas(spec, disp, rotulo) {
@@ -207,10 +286,60 @@ Containers.registrar('notas', ctx => {
     l1.append(lab1, lab2);
     pr.append(h('span', 'not-sub', 'Presença'), l1, h('p', 'not-pres-info'));
 
+    // faixa 0–máx com as zonas (preenchida em resumo)
+    const faixa = h('div', 'not-faixa'); faixa.setAttribute('role', 'img');
+    const fb = h('div', 'f-barra'); fb.append(h('span', 'f-rep'), h('span', 'f-rec'), h('span', 'f-apr'), h('i', 'f-ponto'), h('i', 'f-ponto dep'));
+    const fr = h('div', 'f-rotulos'); fr.append(h('span', 'l-rep'), h('span', 'l-rec'), h('span', 'l-apr'));
+    faixa.append(fb, fr);
+
+    // bloco da recuperação (só aparece quando a média cai na faixa da REC)
+    const recBox = h('div', 'not-rec');
+    const recNota = campo(d.rec.nota, 'n-num', 'Nota da recuperação', '—', 'decimal');
+    recNota.classList.toggle('erro', d.rec.nota !== '' && Semestre.numero(d.rec.nota) > r.max);
+    recNota.onchange = () => {
+      const n = Semestre.numero(recNota.value); d.rec.nota = n != null && n >= 0 ? n : ''; recNota.value = d.rec.nota;
+      recNota.classList.toggle('erro', d.rec.nota !== '' && d.rec.nota > r.max); salvar(); resumo(d, card);
+    };
+    const recLinha = h('label', 'not-rec-nota'); recLinha.append('Nota da REC ', recNota);
+    const slider = h('input'); slider.type = 'range'; slider.min = '0'; slider.step = '0.1'; slider.setAttribute('aria-label', 'Nota hipotética na recuperação');
+    slider.oninput = () => { sims.set(d.id, true); resumo(d, card); };
+    const sim = h('div', 'not-rec-sim'); sim.append(h('span', 'not-rec-sim-t', 'E se eu tirar…'), slider, h('output'));
+    recBox.append(h('span', 'not-sub', 'Recuperação'), h('p', 'not-rec-antes'), recLinha, h('p', 'not-rec-res'), sim);
+
+    // como esta disciplina trata a recuperação
+    const cfg = h('div', 'not-recfg'); cfg.append(h('span', 'not-sub', 'Recuperação'));
+    const rcfg = Semestre.recConfig(d);
+    const seletor = (rotulo, opcoes, valor, aoMudar) => {
+      const l = h('label', 'not-recfg-l'), sel = h('select'); sel.setAttribute('aria-label', rotulo);
+      opcoes.forEach(([v, t]) => sel.append(new Option(t, v))); sel.value = valor; sel.onchange = () => aoMudar(sel.value);
+      l.append(h('span', null, rotulo), sel); return l;
+    };
+    cfg.append(seletor('Tem recuperação?', [['', 'Padrão do semestre (' + (r.rec !== false ? 'sim' : 'não') + ')'], ['sim', 'Sim'], ['nao', 'Não']], d.rec.tem || '', v => { d.rec.tem = v; salvar(); montar(); }));
+    if (rcfg.tem) {
+      const pm = Semestre.numero(r.recPm) || 1, pr = Semestre.numero(r.recPr) || 2;
+      const txtPesos = (a, b) => '(média × ' + fmt(a) + ' + REC × ' + fmt(b) + ') ÷ ' + fmt(a + b);
+      cfg.append(seletor('Como o professor calcula a nova média', [
+        ['padrao', 'Padrão do semestre: ' + txtPesos(pm, pr)], ['11', 'Média simples: (média + REC) ÷ 2'], ['pesos', 'Outros pesos…'], ['pers', 'Personalizada (a REC entra nas médias)']
+      ], rcfg.tipo, v => { d.rec.modelo = v; if (v === 'pesos' && d.rec.pm === '' && d.rec.pr === '') { d.rec.pm = rcfg.pm; d.rec.pr = rcfg.pr; } salvar(); montar(); }));
+      if (rcfg.tipo === 'pesos') {
+        const pa = campo(d.rec.pm, 'n-num', 'Peso da média atual', '1', 'decimal'), pb = campo(d.rec.pr, 'n-num', 'Peso da REC', '2', 'decimal');
+        const grava = (e, chave) => { const n = Semestre.numero(e.value); d.rec[chave] = n != null && n > 0 ? n : ''; e.value = d.rec[chave]; salvar(); resumo(d, card); };
+        pa.onchange = () => grava(pa, 'pm'); pb.onchange = () => grava(pb, 'pr');
+        const l = h('div', 'not-recfg-pesos'); l.append(h('span', null, 'Peso da média atual'), pa, h('span', null, 'Peso da REC'), pb); cfg.append(l);
+      }
+      if (rcfg.tipo === 'pers') cfg.append(h('p', 'dica', 'Em “Como a média é calculada”, crie uma média que use o item “Prova de recuperação”. Ela passa a valer depois que você lançar a nota da REC.'));
+      const teto = campo(d.rec.teto, 'n-num', 'Nota final máxima após a REC', 'sem limite', 'decimal');
+      teto.onchange = () => { const n = Semestre.numero(teto.value); d.rec.teto = n != null && n > 0 ? n : ''; teto.value = d.rec.teto; salvar(); resumo(d, card); };
+      const igual = botao('= média mínima', 'mini', 'Quem passa na REC fica com a média mínima (ex.: 5,0)');
+      igual.onclick = () => { d.rec.teto = r.media; teto.value = d.rec.teto; salvar(); resumo(d, card); };
+      const lt = h('label', 'not-recfg-l'); const caixa = h('span', 'not-recfg-teto'); caixa.append(teto, igual);
+      lt.append(h('span', null, 'Nota final máxima após a REC'), caixa); cfg.append(lt);
+    }
+
     const acoes = h('div', 'not-acoes'); acoes.append(maisAv, maisRq); if (!d.medias.length) acoes.append(maisMed);
-    corpo.append(av, acoes);
+    corpo.append(faixa, recBox, av, acoes);
     if (d.medias.length) corpo.append(md);
-    corpo.append(rq, pr);
+    corpo.append(rq, pr, cfg);
     card.append(topo, corpo);
     resumo(d, card);
     return card;
@@ -239,14 +368,19 @@ Containers.registrar('notas', ctx => {
     { chave: 'altura', rotulo: 'Altura máxima do quadro (rem)', tipo: 'numero', min: 0, max: 200, dica: '0 = sem limite. Passando disso, o quadro rola por dentro. 1 rem ≈ 16 px.' },
     { chave: 'media', rotulo: 'Média mínima para passar', tipo: 'texto', dica: 'Pode usar vírgula (ex.: 5 ou 6,5).' },
     { chave: 'presenca', rotulo: 'Presença mínima (%)', tipo: 'numero', min: 0, max: 100 },
-    { chave: 'max', rotulo: 'Nota máxima', tipo: 'numero', min: 1, max: 1000 }
+    { chave: 'max', rotulo: 'Nota máxima', tipo: 'numero', min: 1, max: 1000 },
+    { chave: 'rec', rotulo: 'As disciplinas têm recuperação (padrão)', tipo: 'caixa', dica: 'Cada disciplina pode mudar isso no próprio cartão.' },
+    { chave: 'recMin', rotulo: 'Média mínima para ir à recuperação', tipo: 'texto', mostrarSe: v => v.rec !== false, dica: 'Média entre este valor e a média mínima para passar = recuperação. Abaixo dele, reprovado.' },
+    { chave: 'recPm', rotulo: 'Peso da média atual na nova média', tipo: 'texto', mostrarSe: v => v.rec !== false, dica: 'Padrão 1. Com peso 2 na REC: (média + 2 × REC) ÷ 3.' },
+    { chave: 'recPr', rotulo: 'Peso da REC na nova média', tipo: 'texto', mostrarSe: v => v.rec !== false }
   ];
-  const valores = () => Object.assign({ titulo: c().titulo, altura: c().altura }, regras(), { media: fmt(regras().media) });
+  const valores = () => Object.assign({ titulo: c().titulo, altura: c().altura }, regras(), { media: fmt(regras().media), recMin: fmt(regras().recMin), recPm: fmt(regras().recPm), recPr: fmt(regras().recPr) });
   const mudar = (k, v) => {
     if (k === 'titulo') { ctx.ajustar({ titulo: v }); q('.not-titulo').textContent = c().titulo; Painel.titulo(c().titulo); return; }
     if (k === 'altura') { ctx.ajustar({ altura: Math.max(0, Number(v) || 0) }); montar(); return; }
+    if (k === 'rec') { regras().rec = !!v; Semestre.salvar(); Painel.atualizar(); return; }
     const n = Semestre.numero(v);
-    if (n == null || n < 0 || (k === 'max' && n < 1)) return;                       // valor inválido: mantém o que estava
+    if (n == null || n < 0 || (k === 'max' && n < 1) || ((k === 'recPm' || k === 'recPr') && n <= 0)) return;                       // valor inválido: mantém o que estava
     regras()[k] = n; Semestre.salvar();
   };
   q('.not-engrenagem').onclick = () => Painel.abrir({
