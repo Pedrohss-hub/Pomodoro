@@ -1,0 +1,41 @@
+/* Investimentos: carteira de ativos e alocação por classe (js/containers/carteira.js e alocacao.js). Reaproveita .lc-chip e .lc-campo de lancamentos.css. */
+  .iv-vazio { display: grid; gap: .5rem; justify-items: start; padding: .6rem 0; font-size: .9rem; color: var(--soft); }
+  .iv-vazio p, .iv-aviso { margin: 0; font-size: .9rem; color: var(--soft); }
+  .iv-vazio[hidden], .iv-form[hidden], .iv-barra[hidden], .iv-aviso[hidden], .iv-meta[hidden] { display: none; }
+  .iv-form { display: grid; gap: .55rem; padding: .7rem; margin: .6rem 0; border: 1px solid var(--line); border-radius: calc(.6rem * var(--raio)); background: color-mix(in srgb, var(--ink) 3%, transparent); }
+  .iv-form input[type="text"] { width: 100%; min-width: 0; box-sizing: border-box; padding: .4rem .5rem; border: 1px solid var(--line); border-radius: calc(.4rem * var(--raio)); background: var(--card); font: inherit; font-size: .9rem; color: var(--ink); }
+  .iv-barra { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; margin: .7rem 0 .4rem; }
+  .iv-pills { display: flex; flex-wrap: wrap; gap: .3rem; flex: 1 1 12rem; }
+  .iv-pill { padding: .25rem .7rem; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--soft); font: inherit; font-size: .8rem; font-weight: 600; cursor: pointer; }
+  .iv-pill.ativa { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+  .iv-zer { display: flex; align-items: center; gap: .3rem; font-size: .8rem; color: var(--soft); }
+  .iv-ult { font-size: .75rem; color: var(--soft); }
+  .iv-msg { min-height: 0; margin: .3rem 0; font-size: .85rem; color: var(--soft); }
+  .iv-msg:empty { display: none; }
+  .iv-rolagem { overflow-x: auto; }
+  .iv-tabela { width: 100%; border-collapse: collapse; font-size: .88rem; font-variant-numeric: tabular-nums; }
+  .iv-tabela th, .iv-tabela td { padding: .5rem .55rem; border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent); text-align: left; white-space: nowrap; }
+  .iv-tabela thead th { position: sticky; top: 0; background: var(--ink); color: var(--bg); font-size: .76rem; font-weight: 700; letter-spacing: .03em; }
+  .iv-tabela thead th:first-child { border-radius: 8px 0 0 0; } .iv-tabela thead th:last-child { border-radius: 0 8px 0 0; }
+  .iv-tabela .num { text-align: right; }
+  .iv-tabela td.ativo, .iv-tabela th.ativo { display: table-cell; font-weight: 600; }
+  .iv-tabela .ativo strong { display: block; } .iv-tabela .ativo small { display: block; font-size: .7rem; font-weight: 400; color: var(--soft); }
+  .iv-tabela tr.zerado td, .iv-tabela tr.zerado th { opacity: .45; }
+  .iv-tabela tbody tr:nth-child(even) { background: color-mix(in srgb, var(--ink) 3%, transparent); }
+  .iv-tabela tfoot th, .iv-tabela tfoot td { font-weight: 700; border-top: 2px solid var(--ink); border-bottom: 0; }
+  .iv-tabela .sobe { color: color-mix(in srgb, var(--ok, #1d7a55) 85%, var(--ink)); font-weight: 600; }
+  .iv-tabela .desce { color: color-mix(in srgb, var(--erro) 80%, var(--ink)); font-weight: 600; }
+  .iv-tabela .nada { text-align: center; color: var(--soft); padding: 1rem; }
+  .iv-tabela td.acoes { text-align: right; } .iv-tabela td.acoes .mini { margin-left: .2rem; }
+  .iv-tabela .perigo { background: color-mix(in srgb, var(--erro) 15%, var(--card)); border-color: var(--erro); color: var(--erro); font-weight: 700; }
+  .iv-tabela input.iv-ideal[type="text"] { width: 6.5rem; }
+  .iv-tabela td.acoes .mini { padding: .15rem .45rem; min-width: 0; height: auto; font-size: .8rem; line-height: 1.4; }
+  .iv-ideal { width: 6.5rem; padding: .25rem .4rem; border: 1px solid var(--line); border-radius: calc(.4rem * var(--raio)); background: var(--card); font: inherit; font-size: .85rem; text-align: right; color: var(--ink); }
+  .iv-meta { display: grid; gap: .6rem; margin-bottom: .9rem; }
+  .iv-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: .5rem; }
+  .iv-progresso { position: relative; height: 1.4rem; border-radius: 999px; background: color-mix(in srgb, var(--ink) 8%, transparent); overflow: hidden; }
+  .iv-progresso i { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--destaque, var(--ink)) 70%, var(--card)); border-radius: 999px; }
+  .iv-progresso span { position: relative; display: block; line-height: 1.4rem; text-align: center; font-size: .8rem; font-weight: 700; color: var(--ink); mix-blend-mode: normal; }
+  .iv-aloc { display: grid; grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr); gap: 1rem; align-items: start; }
+  @media (max-width: 48rem) { .iv-aloc { grid-template-columns: minmax(0, 1fr); } }
+  .iv-aviso[hidden] { display: none; }

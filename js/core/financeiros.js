@@ -8,7 +8,7 @@
    fica "a receber" até marcar como recebido. Previsto = ainda não aconteceu (vale só se a data for futura).
 
    Como usar:
-     Financeiro.criarFonte('Transações')     cria a fonte Automática com estes campos (a aba só nasce pelo botão "Criar aba no Google Sheets")
+     Financeiro.criarFonte('Lançamentos')    cria a fonte Automática com estes campos (a aba só nasce pelo botão "Criar aba no Google Sheets")
      Financeiro.CAMPOS / TIPOS               o modelo
      Financeiro.normalizar(registrosDaFonte) [{ linha, iso, descricao, valor, tipo ('entrada'|'saida'|…|''), categoria, conta, pessoa, destino, compra, parcela, previsto, recebido, obs }]
      Financeiro.somas(lancamentos)           { entradas, saidas, saldo, previstas, aReceber, pessoas: { nome: pendente } }
@@ -44,7 +44,7 @@ const Financeiro = (() => {
   const tipoChave = t => { const n = norm(t); const x = TIPOS.find(k => k[0] === n || norm(k[1]) === n); return x ? x[0] : ''; };
   const rotuloTipo = k => (TIPOS.find(x => x[0] === k) || [])[1] || '';
 
-  function criarFonte(nome = 'Transações') {
+  function criarFonte(nome = 'Lançamentos') {                       // o id 'transacoes' fica (as telas já guardadas o usam); o nome da aba é o que aparece na planilha
     return Fontes.criar({ id: 'transacoes', nome, modo: 'auto', aba: nome, campos: CAMPOS.map(c => Object.assign({}, c)) });
   }
   function paraNumero(v) {

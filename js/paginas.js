@@ -35,13 +35,16 @@ const PAGINAS = [
     ],
     configuracoes: [
       { id: 'moeda', titulo: 'Moeda e valores', montar: corpo => Moeda.montarSecao(corpo) },
-      { id: 'contas', titulo: 'Contas e cartões', montar: corpo => Contas.montarSecao(corpo) }
+      { id: 'contas', titulo: 'Contas e cartões', montar: corpo => Contas.montarSecao(corpo) },
+      { id: 'invest', titulo: 'Investimentos', montar: corpo => Invest.montarSecao(corpo) }
     ],
     containers: [
       { id: 'fin-resumo', tipo: 'resumofin', layout: 'resumo', ordem: 1, titulo: 'Resumo do período' },
       { id: 'fin-graficos', tipo: 'graficosfin', layout: 'resumo', ordem: 2, titulo: 'Gráficos' },
       { id: 'fin-transacoes', tipo: 'lancamentos', layout: 'transacoes', ordem: 1, titulo: 'Lançamentos' },
-      { id: 'fin-cartao', tipo: 'cartao', layout: 'cartao', ordem: 1, titulo: 'Cartão e pessoas' }   // sem fonte escolhida mostra “escolha uma fonte”; as fontes financeiras vêm nas próximas etapas
+      { id: 'fin-cartao', tipo: 'cartao', layout: 'cartao', ordem: 1, titulo: 'Cartão e pessoas' },
+      { id: 'fin-alocacao', tipo: 'alocacao', layout: 'investimentos', ordem: 1, titulo: 'Alocação e meta' },
+      { id: 'fin-carteira', tipo: 'carteira', layout: 'investimentos', ordem: 2, titulo: 'Carteira de ativos' }   // sem fonte escolhida mostra “escolha uma fonte”; as fontes financeiras vêm nas próximas etapas
     ] }
 ];
 /* Páginas: "fixa" aponta para uma página escrita no index.html (módulo fixo: Pomodoro, Grade). Sem "fixa", a página é criada

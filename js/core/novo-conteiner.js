@@ -20,6 +20,8 @@ const NovoConteiner = (() => {
     ['graficos', 'Gráficos', 'Um quadro de gráficos (monte os gráficos no ⚙).', 'Gráficos', {}],
     ['lancamentos', 'Lançamentos (dinheiro)', 'Entradas e saídas: adicionar, editar e ver o período.', 'Lançamentos', {}],
     ['cartao', 'Cartão e pessoas', 'Faturas do cartão de crédito e quem te deve.', 'Cartão e pessoas', {}],
+    ['carteira', 'Carteira de ativos', 'Suas posições (ações, fundos, renda fixa) com o resultado de cada uma.', 'Carteira de ativos', {}],
+    ['alocacao', 'Alocação e meta', 'Patrimônio por classe, ideal, quanto aportar e a meta.', 'Alocação e meta', {}],
     ['resumofin', 'Resumo financeiro', 'Entradas, saídas, saldo e a receber do período, com a variação.', 'Resumo do período', {}],
     ['graficosfin', 'Gráficos financeiros', 'Barras, linhas e rosca em dinheiro: de uma tabela da planilha ou dos lançamentos.', 'Gráficos financeiros', {}]
   ];

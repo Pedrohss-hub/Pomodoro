@@ -14,7 +14,7 @@ const TOKEN = 'COLOQUE-AQUI-UM-TOKEN-LONGO-E-ALEATORIO';
 const ESCRITA_LIBERADA = true; // false = o script só consegue LER
 const ABAS_PERMITIDAS = [];    // [] = todas as abas; ou ['Banco', 'Config'] para limitar
 
-const VERSAO = 'v-generico-3';
+const VERSAO = 'v-generico-4';
 
 // ===================== Utilidades =====================
 
@@ -302,7 +302,29 @@ function lote(p) {
 
 // ===================== Roteador =====================
 
-const ACOES = { info, abas, ler, escrever, limpar, anexar, apagarLinha, garantirAba, criarAba, lote };
+// cotacoes: { provedor: 'brapi', tickers: ['PETR4', ...], chave?: 'token do provedor' } → { ok, precos: { PETR4: 37.85 }, erros: { XXXX3: 'motivo' } }
+// Só consulta o preço atual (leitura). O provedor é fixo no script (brapi.dev); a chave, se houver, vem do site a cada chamada e NÃO é guardada.
+// Na primeira vez o Google pede autorização para o script acessar serviços externos (UrlFetchApp): aceite ao publicar a nova versão.
+function cotacoes(p) {
+  const prov = String(p.provedor || 'brapi');
+  if (prov !== 'brapi') throw new Error('provedor de cotações desconhecido: ' + prov);
+  const lista = (Array.isArray(p.tickers) ? p.tickers : []).map(function (t) { return String(t).trim().toUpperCase(); }).filter(function (t) { return /^[A-Z0-9.\-]{1,12}$/.test(t); });
+  const unicos = lista.filter(function (t, i) { return lista.indexOf(t) === i; }).slice(0, 40);
+  if (!unicos.length) throw new Error('informe os códigos dos ativos ("tickers")');
+  const chave = String(p.chave || '').trim(), precos = {}, erros = {};
+  unicos.forEach(function (t) {
+    try {
+      const url = 'https://brapi.dev/api/quote/' + encodeURIComponent(t) + (chave ? '?token=' + encodeURIComponent(chave) : '');
+      const r = UrlFetchApp.fetch(url, { muteHttpExceptions: true }), cod = r.getResponseCode();
+      const j = JSON.parse(r.getContentText() || '{}'), item = j && j.results && j.results[0];
+      if (cod === 200 && item && typeof item.regularMarketPrice === 'number') precos[t] = item.regularMarketPrice;
+      else erros[t] = cod === 401 || cod === 403 ? 'chave ausente ou sem permissão' : cod === 402 ? 'limite do plano excedido' : cod === 404 ? 'ativo não encontrado' : 'sem cotação (código ' + cod + ')';
+    } catch (e) { erros[t] = 'falha ao consultar'; }
+  });
+  return { ok: true, provedor: prov, precos: precos, erros: erros };
+}
+
+const ACOES = { info, abas, ler, escrever, limpar, anexar, apagarLinha, garantirAba, criarAba, cotacoes, lote };
 const SO_LEITURA = ['info', 'abas', 'ler'];   // as únicas ações aceitas por GET
 
 function executar(p, dentroDeLote) {
