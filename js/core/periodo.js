@@ -6,6 +6,7 @@
    Como usar:
      Periodo.atual()          { tipo: 'mes'|'trimestre'|'ano', inicio: Date, fim: Date (o dia SEGUINTE ao último), de: 'aaaa-mm-dd', ate: 'aaaa-mm-dd' (último dia, incluído), rotulo, chave }
      Periodo.contem(data)     true se a data (Date ou 'aaaa-mm-dd') cai dentro do período
+     Periodo.deslocado(-1)    o período anterior (mesmo formato de atual(); não muda a escolha)
      Periodo.mover(1 | -1)    vai para o período seguinte/anterior (do mesmo tipo)
      Periodo.tipo('mes')      muda o tipo, mantendo o ponto de referência
      Periodo.hoje()           volta para o período de hoje
@@ -28,13 +29,16 @@ const Periodo = (() => {
   const fMes = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }), fMesCurto = new Intl.DateTimeFormat(undefined, { month: 'short' });
   const passo = t => (t === 'ano' ? 12 : t === 'trimestre' ? 3 : 1);
 
-  function atual() {
-    const inicio = new Date(est.ano, est.mes, 1), fim = new Date(est.ano, est.mes + passo(est.tipo), 1);
+  function intervalo(e) {
+    const inicio = new Date(e.ano, e.mes, 1), fim = new Date(e.ano, e.mes + passo(e.tipo), 1);
     const ultimo = new Date(fim.getFullYear(), fim.getMonth(), fim.getDate() - 1);
-    const rotulo = est.tipo === 'mes' ? fMes.format(inicio)
-      : est.tipo === 'trimestre' ? fMesCurto.format(inicio) + '–' + fMesCurto.format(new Date(est.ano, est.mes + 2, 1)) + ' ' + est.ano : String(est.ano);
-    return { tipo: est.tipo, inicio, fim, de: iso(inicio), ate: iso(ultimo), rotulo, chave: est.tipo + ':' + iso(inicio) };
+    const rotulo = e.tipo === 'mes' ? fMes.format(inicio)
+      : e.tipo === 'trimestre' ? fMesCurto.format(inicio) + '–' + fMesCurto.format(new Date(e.ano, e.mes + 2, 1)) + ' ' + e.ano : String(e.ano);
+    return { tipo: e.tipo, inicio, fim, de: iso(inicio), ate: iso(ultimo), rotulo, chave: e.tipo + ':' + iso(inicio) };
   }
+  const atual = () => intervalo(est);
+  // o período n posições à frente (n > 0) ou atrás (n < 0) do atual, do mesmo tipo, SEM mudar a escolha (ex.: Periodo.deslocado(-1) = o período anterior)
+  function deslocado(n) { const d = new Date(est.ano, est.mes + n * passo(est.tipo), 1); return intervalo(norm({ tipo: est.tipo, ano: d.getFullYear(), mes: d.getMonth() })); }
   const contem = data => { const s = typeof data === 'string' ? data.slice(0, 10) : iso(data), p = atual(); return s >= p.de && s <= p.ate; };
   function mover(n) { const d = new Date(est.ano, est.mes + n * passo(est.tipo), 1); est = norm({ tipo: est.tipo, ano: d.getFullYear(), mes: d.getMonth() }); salvar(); }
   function tipo(t) { if (!TIPOS.some(x => x[0] === t) || t === est.tipo) return; est = norm({ tipo: t, ano: est.ano, mes: est.mes }); salvar(); }
@@ -56,5 +60,5 @@ const Periodo = (() => {
     return raiz;
   }
 
-  return { atual, contem, mover, tipo, hoje, barra };
+  return { atual, deslocado, contem, mover, tipo, hoje, barra };
 })();

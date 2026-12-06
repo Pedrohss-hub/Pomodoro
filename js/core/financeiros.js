@@ -15,6 +15,11 @@
      Financeiro.previstoAgora(l)             true se é previsto e a data ainda não chegou
      Financeiro.paraNumero('1.234,50')       12345.0 → número (aceita vírgula ou ponto); NaN se não der
      Financeiro.hojeIso()                    'aaaa-mm-dd' de hoje (horário local)
+     Financeiro.lerTabela({ exibidos, valores }, { cabecalho: true })   { rotulos, series: [{ nome, valores }] } de uma TABELA PRONTA da planilha (1ª coluna = rótulos, demais = números;
+                                             lê "R$ 1.234,56", "-R$ 28,81", "41,4%" (vira 0,414) e "-"; colunas sem nenhum número são ignoradas)
+     Financeiro.PRESETS                      os gráficos prontos feitos dos lançamentos: [{ id, nome, tipo, formato }]
+     Financeiro.agregar(lancamentos, preset, periodo, { previstos, ehCartao })   { rotulos, series, categorias? } para o preset ('gasto-categoria' | 'gasto-mes' | 'entrada-saida' | 'saldo-mes' | 'faturas');
+                                             `periodo` é o de Periodo.atual() (de/ate/inicio/tipo). Só gastos MEUS (sem pessoa); previstos de data futura ficam de fora, menos em 'faturas'.
    Carregue depois de fontes.js, antes dos contêineres. */
 const Financeiro = (() => {
   const TIPOS = [['entrada', 'Entrada'], ['saida', 'Saída'], ['aporte', 'Aporte'], ['transferencia', 'Transferência'], ['emprestimo', 'Empréstimo']];
@@ -83,5 +88,68 @@ const Financeiro = (() => {
     return s;
   }
 
-  return { CAMPOS, TIPOS, criarFonte, normalizar, somas, previstoAgora, paraNumero, hojeIso, tipoChave, rotuloTipo };
+  /* ---------- tabela pronta da planilha (o caso de quem calcula na própria planilha) ---------- */
+  function numeroDe(valor, exibido) {
+    if (typeof valor === 'number' && Number.isFinite(valor)) return valor;
+    const s = String(exibido == null ? '' : exibido).trim();
+    if (!s || /^[-–—\s]+$/.test(s)) return null;
+    const n = paraNumero(s); if (!Number.isFinite(n)) return null;
+    return /%/.test(s) ? n / 100 : n;
+  }
+  function lerTabela(d, opcoes = {}) {
+    const ex = (d && d.exibidos) || [], va = (d && d.valores) || [];
+    const temCab = opcoes.cabecalho !== false, corpo = temCab ? ex.slice(1) : ex, corpoV = temCab ? va.slice(1) : va;
+    const larg = Math.max(0, ...ex.map(r => r.length)), linhas = [];
+    corpo.forEach((r, i) => {
+      const rot = String(r[0] == null ? '' : r[0]).trim(), nums = [];
+      for (let j = 1; j < larg; j++) nums.push(numeroDe((corpoV[i] || [])[j], r[j]));
+      if (!rot && nums.every(v => v == null)) return;
+      linhas.push({ rot, nums });
+    });
+    const series = [];
+    for (let j = 1; j < larg; j++) {
+      const valores = linhas.map(l => l.nums[j - 1]); if (valores.every(v => v == null)) continue;
+      series.push({ nome: temCab && ex[0] && String(ex[0][j] == null ? '' : ex[0][j]).trim() || 'Série ' + (series.length + 1), valores });
+    }
+    return { rotulos: linhas.map(l => l.rot), series };
+  }
+
+  /* ---------- gráficos prontos feitos dos lançamentos (o caso de quem usa a fonte Automática) ---------- */
+  const PRESETS = [
+    { id: 'gasto-categoria', nome: 'Gasto por categoria (no período)', tipo: 'barras', formato: 'moeda' },
+    { id: 'gasto-mes', nome: 'Gasto por mês (no ano)', tipo: 'barras', formato: 'moeda' },
+    { id: 'entrada-saida', nome: 'Entrada × saída por mês (no ano)', tipo: 'agrupadas', formato: 'moeda' },
+    { id: 'saldo-mes', nome: 'Saldo por mês (no ano)', tipo: 'barras', formato: 'moeda' },
+    { id: 'faturas', nome: 'Valor das faturas do cartão', tipo: 'empilhadas', formato: 'moeda' }
+  ];
+  function agregar(lanc, preset, per, op = {}) {
+    const incluirPrev = op.previstos != null ? op.previstos : preset === 'faturas';
+    const ok = l => incluirPrev || !previstoAgora(l), meus = l => !l.pessoa;
+    const ehCartao = op.ehCartao || (typeof Contas !== 'undefined' ? Contas.ehCartao : () => false);
+    const ano = per.inicio.getFullYear(), fMes = new Intl.DateTimeFormat(undefined, { month: 'short' }), fMesAno = new Intl.DateTimeFormat(undefined, { month: 'short', year: '2-digit' });
+    const p2 = n => String(n).padStart(2, '0'), chaveMes = (a, m) => a + '-' + p2(m + 1);
+    const porMes = (filtro, valor) => { const v = new Array(12).fill(0); lanc.forEach(l => { if (l.iso.slice(0, 4) === String(ano) && filtro(l)) v[Number(l.iso.slice(5, 7)) - 1] += valor(l); }); return v; };
+    const meses = Array.from({ length: 12 }, (_, m) => fMes.format(new Date(ano, m, 1)));
+    if (preset === 'gasto-categoria') {
+      const grupos = new Map();
+      lanc.filter(l => l.tipo === 'saida' && meus(l) && ok(l) && l.iso >= per.de && l.iso <= per.ate).forEach(l => { const k = l.categoria || ''; grupos.set(k, (grupos.get(k) || 0) + l.valor); });
+      let lista = [...grupos.entries()].sort((a, b) => b[1] - a[1]);
+      if (lista.length > 12) { const resto = lista.slice(11).reduce((s, x) => s + x[1], 0); lista = lista.slice(0, 11).concat([['__outras', resto]]); }
+      return { rotulos: lista.map(x => x[0] === '' ? 'Sem categoria' : x[0] === '__outras' ? 'Outras' : x[0]), categorias: lista.map(x => x[0] === '' || x[0] === '__outras' ? '' : x[0]), series: [{ nome: 'Gasto', valores: lista.map(x => x[1]) }] };
+    }
+    if (preset === 'gasto-mes') return { rotulos: meses, series: [{ nome: 'Gasto', valores: porMes(l => l.tipo === 'saida' && meus(l) && ok(l), l => l.valor) }] };
+    if (preset === 'entrada-saida') return { rotulos: meses, series: [
+      { nome: 'Entrada', papel: 'entrada', valores: porMes(l => l.tipo === 'entrada' && meus(l) && ok(l), l => l.valor) },
+      { nome: 'Saída', papel: 'saida', valores: porMes(l => l.tipo === 'saida' && meus(l) && ok(l), l => l.valor) }] };
+    if (preset === 'saldo-mes') { const e = porMes(l => l.tipo === 'entrada' && meus(l) && ok(l), l => l.valor), s = porMes(l => l.tipo === 'saida' && meus(l) && ok(l), l => l.valor); return { rotulos: meses, series: [{ nome: 'Saldo', valores: e.map((v, i) => v - s[i]) }] }; }
+    if (preset === 'faturas') {
+      const n = per.tipo === 'ano' ? 12 : 6, ms = [], minha = [], outras = [];
+      for (let i = 0; i < n; i++) { const d = new Date(per.inicio.getFullYear(), per.inicio.getMonth() + i, 1); ms.push(d); minha.push(0); outras.push(0); }
+      lanc.filter(l => l.tipo === 'saida' && ehCartao(l.conta)).forEach(l => { const i = ms.findIndex(d => chaveMes(d.getFullYear(), d.getMonth()) === l.iso.slice(0, 7)); if (i >= 0) (l.pessoa ? outras : minha)[i] += l.valor; });
+      return { rotulos: ms.map(d => fMesAno.format(d)), series: [{ nome: 'Minha parte', papel: 'minha', valores: minha }, { nome: 'Outras pessoas', papel: 'outras', valores: outras }] };
+    }
+    return { rotulos: [], series: [] };
+  }
+
+  return { lerTabela, PRESETS, agregar, CAMPOS, TIPOS, criarFonte, normalizar, somas, previstoAgora, paraNumero, hojeIso, tipoChave, rotuloTipo };
 })();

@@ -38,7 +38,8 @@ const PAGINAS = [
       { id: 'contas', titulo: 'Contas e cartões', montar: corpo => Contas.montarSecao(corpo) }
     ],
     containers: [
-      { id: 'fin-resumo', tipo: 'numeros', layout: 'resumo', ordem: 1, titulo: 'Resumo do período' },
+      { id: 'fin-resumo', tipo: 'resumofin', layout: 'resumo', ordem: 1, titulo: 'Resumo do período' },
+      { id: 'fin-graficos', tipo: 'graficosfin', layout: 'resumo', ordem: 2, titulo: 'Gráficos' },
       { id: 'fin-transacoes', tipo: 'lancamentos', layout: 'transacoes', ordem: 1, titulo: 'Lançamentos' },
       { id: 'fin-cartao', tipo: 'cartao', layout: 'cartao', ordem: 1, titulo: 'Cartão e pessoas' }   // sem fonte escolhida mostra “escolha uma fonte”; as fontes financeiras vêm nas próximas etapas
     ] }

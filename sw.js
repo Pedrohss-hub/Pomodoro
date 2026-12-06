@@ -1,6 +1,6 @@
 /* Service worker do Painel de Estudos
    Para forçar a atualização do app em todos os aparelhos, mude o número da VERSAO. */
-const VERSAO = '66';
+const VERSAO = '68';
 const CACHE = 'painel-estudos-' + VERSAO;
 
 const ARQUIVOS = [
@@ -14,7 +14,7 @@ const ARQUIVOS = [
   './css/planilha.css?v=15',
   './css/graficos.css?v=9',
   './css/layout.css?v=15',
-  './css/financeiro.css?v=1',
+  './css/financeiro.css?v=2',
   './css/agenda.css?v=10',
   './css/calendario.css?v=4',
   './css/aparencia.css?v=5',
@@ -37,20 +37,21 @@ const ARQUIVOS = [
   './js/containers/graficos.js?v=22',
   './js/core/armazem.js?v=1',
   './js/core/fontes.js?v=6',
-  './js/core/financeiro.js?v=1',
+  './js/core/financeiro.js?v=2',
   './js/core/visoes.js?v=4',
   './js/core/containers.js?v=7',
   './js/core/configuracoes.js?v=2',
   './js/core/categorias.js?v=4',
   './js/core/roteador.js?v=15',
-  './js/core/periodo.js?v=1',
+  './js/core/periodo.js?v=2',
   './js/core/moeda.js?v=1',
   './js/core/contas.js?v=1',
+  './js/core/desenho.js?v=1',
   './js/core/controles.js?v=1',
   './js/core/fontes-ui.js?v=5',
   './js/core/visoes-ui.js?v=3',
   './js/core/painel-layout.js?v=10',
-  './js/core/novo-conteiner.js?v=2',
+  './js/core/novo-conteiner.js?v=4',
   './js/core/editor-grade.js?v=6',
   './js/core/editor-layout.js?v=16',
   './js/core/semestre.js?v=4',
@@ -59,10 +60,12 @@ const ARQUIVOS = [
   './js/containers/calendario.js?v=10',
   './js/containers/horario.js?v=3',
   './js/containers/notas.js?v=5',
-  './js/containers/numeros.js?v=2',
+  './js/containers/numeros.js?v=3',
   './js/containers/lancamentos.js?v=1',
   './js/containers/cartao.js?v=1',
-  './js/paginas.js?v=19',
+  './js/containers/graficosfin.js?v=1',
+  './js/containers/resumofin.js?v=1',
+  './js/paginas.js?v=21',
   './js/sincronia.js?v=1',
   './js/aparencia.js?v=2'
 ];
