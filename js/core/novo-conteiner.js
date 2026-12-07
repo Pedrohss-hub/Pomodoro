@@ -22,6 +22,8 @@ const NovoConteiner = (() => {
     ['cartao', 'Cartão e pessoas', 'Faturas do cartão de crédito e quem te deve.', 'Cartão e pessoas', {}],
     ['carteira', 'Carteira de ativos', 'Suas posições (ações, fundos, renda fixa) com o resultado de cada uma.', 'Carteira de ativos', {}],
     ['alocacao', 'Alocação e meta', 'Patrimônio por classe, ideal, quanto aportar e a meta.', 'Alocação e meta', {}],
+    ['evolucao', 'Evolução da carteira', 'Patrimônio ao longo do tempo: fechamentos ou reconstruído das operações.', 'Evolução da carteira', {}],
+    ['anual', 'Resumo anual', 'Receita, gasto, aporte, patrimônio e rendimentos por ano.', 'Desempenho anual', {}],
     ['resumofin', 'Resumo financeiro', 'Entradas, saídas, saldo e a receber do período, com a variação.', 'Resumo do período', {}],
     ['graficosfin', 'Gráficos financeiros', 'Barras, linhas e rosca em dinheiro: de uma tabela da planilha ou dos lançamentos.', 'Gráficos financeiros', {}]
   ];

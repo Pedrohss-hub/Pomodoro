@@ -14,7 +14,7 @@ const TOKEN = 'COLOQUE-AQUI-UM-TOKEN-LONGO-E-ALEATORIO';
 const ESCRITA_LIBERADA = true; // false = o script só consegue LER
 const ABAS_PERMITIDAS = [];    // [] = todas as abas; ou ['Banco', 'Config'] para limitar
 
-const VERSAO = 'v-generico-4';
+const VERSAO = 'v-generico-5';
 
 // ===================== Utilidades =====================
 
@@ -317,14 +317,61 @@ function cotacoes(p) {
       const url = 'https://brapi.dev/api/quote/' + encodeURIComponent(t) + (chave ? '?token=' + encodeURIComponent(chave) : '');
       const r = UrlFetchApp.fetch(url, { muteHttpExceptions: true }), cod = r.getResponseCode();
       const j = JSON.parse(r.getContentText() || '{}'), item = j && j.results && j.results[0];
-      if (cod === 200 && item && typeof item.regularMarketPrice === 'number') precos[t] = item.regularMarketPrice;
+      const preco = item ? (typeof item.regularMarketPrice === 'number' ? item.regularMarketPrice : item.data && typeof item.data.regularMarketPrice === 'number' ? item.data.regularMarketPrice : null) : null;   // formato antigo OU o novo (v2)
+      if (cod === 200 && preco !== null) precos[t] = preco;
       else erros[t] = cod === 401 || cod === 403 ? 'chave ausente ou sem permissão' : cod === 402 ? 'limite do plano excedido' : cod === 404 ? 'ativo não encontrado' : 'sem cotação (código ' + cod + ')';
     } catch (e) { erros[t] = 'falha ao consultar'; }
   });
   return { ok: true, provedor: prov, precos: precos, erros: erros };
 }
 
-const ACOES = { info, abas, ler, escrever, limpar, anexar, apagarLinha, garantirAba, criarAba, cotacoes, lote };
+// brapiSerie: do JSON do brapi (formato antigo results[0].historicalDataPrice OU o novo results[0].data.historicalDataPrice) para [{ d: 'aaaa-mm-dd', c: fechamento }].
+// A data pode vir como segundos desde 1970 ou como texto ISO. Função pura (sem rede): serve para testar.
+function brapiSerie(j) {
+  const item = j && j.results && j.results[0];
+  const lista = item ? (item.historicalDataPrice || (item.data && item.data.historicalDataPrice) || []) : [];
+  const saida = [];
+  lista.forEach(function (p) {
+    const c = typeof p.close === 'number' ? p.close : (typeof p.adjustedClose === 'number' ? p.adjustedClose : null);
+    let d = null;
+    if (typeof p.date === 'number') d = new Date(p.date * (p.date > 1e11 ? 1 : 1000)).toISOString().slice(0, 10);
+    else if (typeof p.date === 'string' && /^\d{4}-\d{2}-\d{2}/.test(p.date)) d = p.date.slice(0, 10);
+    if (d && c !== null) saida.push({ d: d, c: c });
+  });
+  saida.sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; });
+  return saida;
+}
+
+// historico: { tickers: ['PETR4'], de: 'aaaa-mm-dd', ate: 'aaaa-mm-dd', intervalo: '1d'|'1wk'|'1mo', chave? } → { ok, series: { PETR4: [{ d, c }] }, erros: { XXXX3: 'motivo' }, primeira: { PETR4: 'aaaa-mm-dd' } }
+// Só leitura de preços passados. O plano gratuito do brapi alcança só ~3 meses: quando a série começa depois de "de", o site avisa. A chave vem do site a cada chamada e NÃO é guardada.
+function historico(p) {
+  if (String(p.provedor || 'brapi') !== 'brapi') throw new Error('provedor de cotações desconhecido');
+  const lista = (Array.isArray(p.tickers) ? p.tickers : []).map(function (t) { return String(t).trim().toUpperCase(); }).filter(function (t) { return /^[A-Z0-9.\-]{1,12}$/.test(t); });
+  const unicos = lista.filter(function (t, i) { return lista.indexOf(t) === i; }).slice(0, 20);
+  if (!unicos.length) throw new Error('informe os códigos dos ativos ("tickers")');
+  const de = String(p.de || ''), ate = String(p.ate || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(de) || !/^\d{4}-\d{2}-\d{2}$/.test(ate)) throw new Error('informe "de" e "ate" no formato aaaa-mm-dd');
+  const intervalo = ['1d', '5d', '1wk', '1mo'].indexOf(p.intervalo) >= 0 ? p.intervalo : '1wk';
+  const chave = String(p.chave || '').trim(), series = {}, erros = {}, primeira = {};
+  const op = { muteHttpExceptions: true, headers: chave ? { Authorization: 'Bearer ' + chave } : {} };
+  unicos.forEach(function (t) {
+    try {
+      const url = 'https://brapi.dev/api/v2/stocks/historical?symbols=' + encodeURIComponent(t) + '&startDate=' + de + '&endDate=' + ate + '&interval=' + intervalo + '&sortOrder=asc';
+      let r = UrlFetchApp.fetch(url, op), cod = r.getResponseCode(), s = cod === 200 ? brapiSerie(JSON.parse(r.getContentText() || '{}')) : [];
+      if (!s.length && cod !== 401 && cod !== 402 && cod !== 403 && cod !== 429) {                       // formato antigo, por janela (range)
+        const dias = Math.max(1, Math.round((new Date(ate) - new Date(de)) / 86400000)), range = dias <= 31 ? '1mo' : dias <= 95 ? '3mo' : dias <= 190 ? '6mo' : dias <= 370 ? '1y' : dias <= 1830 ? '5y' : 'max';
+        r = UrlFetchApp.fetch('https://brapi.dev/api/quote/' + encodeURIComponent(t) + '?range=' + range + '&interval=' + intervalo + (chave ? '&token=' + encodeURIComponent(chave) : ''), { muteHttpExceptions: true });
+        cod = r.getResponseCode(); s = cod === 200 ? brapiSerie(JSON.parse(r.getContentText() || '{}')) : [];
+      }
+      s = s.filter(function (x) { return x.d >= de && x.d <= ate; });
+      if (s.length) { series[t] = s; primeira[t] = s[0].d; }
+      else erros[t] = cod === 401 || cod === 403 ? 'chave ausente ou sem permissão' : cod === 402 || cod === 429 ? 'limite do plano excedido' : cod === 404 ? 'ativo não encontrado' : 'sem dados nesse período (o plano pode não alcançar)';
+    } catch (e) { erros[t] = 'falha ao consultar'; }
+  });
+  return { ok: true, series: series, erros: erros, primeira: primeira };
+}
+
+const ACOES = { info, abas, ler, escrever, limpar, anexar, apagarLinha, garantirAba, criarAba, cotacoes, historico, lote };
 const SO_LEITURA = ['info', 'abas', 'ler'];   // as únicas ações aceitas por GET
 
 function executar(p, dentroDeLote) {

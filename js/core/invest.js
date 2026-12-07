@@ -9,7 +9,24 @@
    em Configurações) com juros compostos pelos dias corridos: valor × ((1 + taxa)^(dias/365) − 1). É só uma comparação, nada é gravado na planilha.
    Configuração (Armazém, chave "invest"): { taxa: % a.a., meta: valor-alvo do patrimônio }. A chave do provedor de cotações fica SÓ neste aparelho (localStorage 'inv-chave').
 
+   EVOLUÇÃO (Etapa 6): mais duas fontes Automáticas.
+     "Operações" (id 'operacoes'): data, ativo, tipo (Compra | Venda), quantidade, preço. É o seu histórico de negociações: com ele e os preços do passado
+                 dá para RECONSTRUIR quanto a carteira valia em datas antigas (só dos ativos que têm operações).
+     "Histórico" (id 'historico'): data, ativo, classe, quantidade, preço, valor. Uma linha por ativo por FECHAMENTO (o botão "Registrar fechamento" do bloco
+                 Evolução grava o valor de hoje). É o que mostra a evolução real e alimenta o resumo anual.
+   Os preços do passado vêm do Apps Script (ação 'historico', v-generico-5 ou mais novo; plano gratuito do brapi: só ~3 meses). O que o plano não alcança fica
+   como LACUNA (nunca se inventa número).
    Como usar:
+     Invest.CAMPOS_OPERACOES / CAMPOS_HISTORICO     o modelo das duas fontes novas
+     Invest.operacoes(registros)                    [{ iso, ativo, tipo: 'compra'|'venda', quantidade, preco }]
+     Invest.quantidadeEm(ops, ativo, iso)           quantidade que você tinha do ativo naquele dia (compras − vendas até lá)
+     Invest.precoEm(serie, iso)                     último fechamento de [{ d, c }] até a data (ou null se a série ainda não começava)
+     Invest.fimsDeMes(deIso, ateIso)                os últimos dias de cada mês entre as datas (e a data final)
+     Invest.reconstruir(ops, series, classes, datas)  { datas, ativos: [{ ativo, classe, valores }], total, incompleto: [bool] }  (valores null = sem preço = lacuna)
+     Invest.fechamentos(registrosHistorico)         [{ iso, total, porClasse: { classe: valor }, itens }] em ordem de data
+     Invest.anual(lancamentos, fechamentos, { classeDe, variaveis })   linhas por ano: { ano, receita, gasto, aporte, patrimonio, variacao, rendFixa, rendVariavel }
+     Invest.classes(registrosPosicoes)              { ativo: classe }
+     Invest.criarFontes()                           cria também 'operacoes' e 'historico' (as que ainda não existirem)
      Invest.CAMPOS_POSICOES / CAMPOS_METAS          o modelo das duas fontes
      Invest.criarFontes()                           cria as duas fontes (se ainda não existirem) e devolve { posicoes, metas }
      Invest.config()  Invest.definirConfig({ taxa, meta })      Invest.chave()  Invest.definirChave('…')
@@ -32,6 +49,21 @@ const Invest = (() => {
   const CAMPOS_METAS = [
     { chave: 'classe', cabecalho: 'Classe', tipo: 'categoria', obrigatorio: true },
     { chave: 'ideal', cabecalho: 'Ideal', tipo: 'numero' }
+  ];
+  const CAMPOS_OPERACOES = [
+    { chave: 'data', cabecalho: 'Data', tipo: 'data', obrigatorio: true },
+    { chave: 'ativo', cabecalho: 'Ativo', tipo: 'texto', obrigatorio: true },
+    { chave: 'tipo', cabecalho: 'Tipo', tipo: 'categoria' },
+    { chave: 'quantidade', cabecalho: 'Quantidade', tipo: 'numero', obrigatorio: true },
+    { chave: 'preco', cabecalho: 'Preço', tipo: 'numero' }
+  ];
+  const CAMPOS_HISTORICO = [
+    { chave: 'data', cabecalho: 'Data', tipo: 'data', obrigatorio: true },
+    { chave: 'ativo', cabecalho: 'Ativo', tipo: 'texto', obrigatorio: true },
+    { chave: 'classe', cabecalho: 'Classe', tipo: 'categoria' },
+    { chave: 'quantidade', cabecalho: 'Quantidade', tipo: 'numero' },
+    { chave: 'preco', cabecalho: 'Preço', tipo: 'numero' },
+    { chave: 'valor', cabecalho: 'Valor', tipo: 'numero', obrigatorio: true }
   ];
   const norm = s => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   const num = v => { const n = typeof v === 'number' ? v : (v == null || v === '' ? NaN : Number(v)); return Number.isFinite(n) ? n : null; };
@@ -81,8 +113,71 @@ const Invest = (() => {
     return { classes, patrimonio, meta, faltaMeta: meta != null ? Math.max(0, meta - patrimonio) : null, pctMeta: meta != null ? Math.min(1, patrimonio / meta) : null };
   }
 
+  /* ---------- evolução: operações, preços do passado, fechamentos ---------- */
+  const p2 = n => String(n).padStart(2, '0');
+  const isoDe = d => d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
+  function operacoes(registros) {
+    return (registros || []).map(r => {
+      const iso = r.data && r.data.iso ? r.data.iso : '', ativo = String(r.ativo == null ? '' : r.ativo).trim(), q = num(r.quantidade), t = norm(r.tipo);
+      if (!iso || !ativo || q == null) return null;
+      return { iso, ativo, tipo: /^v/.test(t) ? 'venda' : 'compra', quantidade: Math.abs(q), preco: num(r.preco) };
+    }).filter(Boolean).sort((a, b) => a.iso < b.iso ? -1 : a.iso > b.iso ? 1 : 0);
+  }
+  const quantidadeEm = (ops, ativo, iso) => ops.filter(o => norm(o.ativo) === norm(ativo) && o.iso <= iso).reduce((s, o) => s + (o.tipo === 'venda' ? -o.quantidade : o.quantidade), 0);
+  function precoEm(serie, iso) {
+    let r = null; for (const p of serie || []) { if (p.d <= iso) r = p.c; else break; } return r;
+  }
+  function fimsDeMes(deIso, ateIso) {
+    if (!deIso || !ateIso || deIso > ateIso) return [];
+    const [a, m] = deIso.split('-').map(Number), out = []; let d = new Date(a, m - 1, 0);                    // último dia do mês anterior ao de início
+    for (let i = 0; i < 600; i++) { d = new Date(d.getFullYear(), d.getMonth() + 2, 0); const iso = isoDe(d); if (iso >= ateIso) break; out.push(iso); }
+    out.push(ateIso); return out;
+  }
+  function reconstruir(ops, series, classes, datas) {
+    const ativos = [...new Set(ops.map(o => o.ativo))];
+    const linhas = ativos.map(ativo => ({ ativo, classe: (classes && classes[ativo]) || '', valores: datas.map(iso => {
+      const q = quantidadeEm(ops, ativo, iso); if (!(q > 0)) return 0;
+      const p = precoEm((series || {})[ativo.toUpperCase()] || (series || {})[ativo], iso); return p == null ? null : q * p; }) }));
+    const total = datas.map((_, i) => linhas.reduce((s, l) => s + (l.valores[i] || 0), 0));
+    const incompleto = datas.map((_, i) => linhas.some(l => l.valores[i] === null));
+    return { datas, ativos: linhas, total, incompleto };
+  }
+  function fechamentos(registros) {
+    const m = new Map();
+    (registros || []).forEach(r => {
+      const iso = r.data && r.data.iso ? r.data.iso : '', valor = num(r.valor); if (!iso || valor == null) return;
+      if (!m.has(iso)) m.set(iso, { iso, total: 0, porClasse: {}, itens: [] });
+      const f = m.get(iso), classe = String(r.classe == null ? '' : r.classe).trim() || 'Sem classe';
+      f.total += valor; f.porClasse[classe] = (f.porClasse[classe] || 0) + valor; f.itens.push({ ativo: String(r.ativo || '').trim(), classe, valor });
+    });
+    return [...m.values()].sort((a, b) => a.iso < b.iso ? -1 : 1);
+  }
+  const classes = registros => { const o = {}; (registros || []).forEach(r => { const a = String(r.ativo == null ? '' : r.ativo).trim(); if (a) o[a] = String(r.classe == null ? '' : r.classe).trim(); }); return o; };
+  function anual(lanc, fechs, op = {}) {
+    const variaveis = new Set((op.variaveis || []).map(norm)), ehVar = c => variaveis.has(norm(c));
+    const classeDe = op.classeDe || (() => '');
+    const anos = new Set(); (lanc || []).forEach(l => anos.add(Number(l.iso.slice(0, 4)))); (fechs || []).forEach(f => anos.add(Number(f.iso.slice(0, 4))));
+    const ultimoAte = iso => { let r = null; (fechs || []).forEach(f => { if (f.iso <= iso) r = f; }); return r; };
+    const hoje = (typeof Financeiro !== 'undefined' ? Financeiro.hojeIso() : isoDe(new Date()));
+    return [...anos].filter(a => a > 1900).sort((a, b) => a - b).map(ano => {
+      const doAno = (lanc || []).filter(l => l.iso.startsWith(String(ano)) && !(l.previsto && l.iso > hoje));
+      const soma = f => doAno.filter(f).reduce((s, l) => s + l.valor, 0);
+      const fimAno = ultimoAte(ano + '-12-31'), fimAnt = ultimoAte((ano - 1) + '-12-31');
+      const pat = fimAno && fimAno.iso.startsWith(String(ano)) ? fimAno.total : null, patAnt = fimAnt && fimAnt.iso.startsWith(String(ano - 1)) ? fimAnt.total : null;
+      const aportes = doAno.filter(l => l.tipo === 'aporte');
+      let rendFixa = null, rendVar = null;
+      if (pat != null && patAnt != null) {                      // rendimento = quanto a classe cresceu além do que você aportou nela
+        const cres = (grupo) => Object.keys(Object.assign({}, fimAno.porClasse, fimAnt.porClasse)).filter(c => grupo(c)).reduce((s, c) => s + (fimAno.porClasse[c] || 0) - (fimAnt.porClasse[c] || 0), 0);
+        const ap = grupo => aportes.filter(l => grupo(classeDe(l.destino))).reduce((s, l) => s + l.valor, 0);
+        rendFixa = cres(c => !ehVar(c)) - ap(c => !ehVar(c)); rendVar = cres(ehVar) - ap(ehVar);
+      }
+      return { ano, receita: soma(l => l.tipo === 'entrada' && !l.pessoa), gasto: soma(l => l.tipo === 'saida' && !l.pessoa), aporte: aportes.reduce((s, l) => s + l.valor, 0), patrimonio: pat,
+        variacao: pat != null && patAnt ? (pat - patAnt) / patAnt : null, rendFixa, rendVariavel: rendVar };
+    });
+  }
+
   /* ---------- configuração e fontes ---------- */
-  const limpar = v => ({ taxa: num(v && v.taxa) != null && num(v.taxa) >= 0 ? num(v.taxa) : 0, meta: num(v && v.meta) != null && num(v.meta) > 0 ? num(v.meta) : 0 });
+  const limpar = v => ({ taxa: num(v && v.taxa) != null && num(v.taxa) >= 0 ? num(v.taxa) : 0, meta: num(v && v.meta) != null && num(v.meta) > 0 ? num(v.meta) : 0, variaveis: Array.isArray(v && v.variaveis) ? v.variaveis.map(x => String(x).trim()).filter(Boolean).slice(0, 20) : [] });
   let cfg = limpar(typeof Armazem !== 'undefined' ? Armazem.obter('invest', null) : null);
   if (typeof Armazem !== 'undefined') Armazem.usar('invest', () => { cfg = limpar(Armazem.obter('invest', null)); Util.avisar('invest-mudou'); });
   const config = () => Object.assign({}, cfg);
@@ -91,6 +186,8 @@ const Invest = (() => {
   const definirChave = v => { try { localStorage.setItem('inv-chave', String(v || '').trim()); } catch (e) { /* sem localStorage */ } };
   function criarFontes() {
     const f = { posicoes: Fontes.obter('posicoes') || Fontes.criar({ id: 'posicoes', nome: 'Posições', modo: 'auto', aba: 'Posições', campos: CAMPOS_POSICOES.map(c => Object.assign({}, c)) }),
+      operacoes: Fontes.obter('operacoes') || Fontes.criar({ id: 'operacoes', nome: 'Operações', modo: 'auto', aba: 'Operações', campos: CAMPOS_OPERACOES.map(c => Object.assign({}, c)) }),
+      historico: Fontes.obter('historico') || Fontes.criar({ id: 'historico', nome: 'Histórico', modo: 'auto', aba: 'Histórico', campos: CAMPOS_HISTORICO.map(c => Object.assign({}, c)) }),
       metas: Fontes.obter('metas') || Fontes.criar({ id: 'metas', nome: 'Metas', modo: 'auto', aba: 'Metas', campos: CAMPOS_METAS.map(c => Object.assign({}, c)) }) };
     return f;
   }
@@ -99,9 +196,10 @@ const Invest = (() => {
     const linha = (rot, valor, ph, aoMudar, dica) => { const l = h('label', 'fin-campo'), i = h('input'); i.type = 'text'; i.inputMode = 'decimal'; i.value = valor || ''; i.placeholder = ph; i.setAttribute('aria-label', rot); i.onchange = () => aoMudar(i.value); l.append(h('span', null, rot), i); if (dica) l.append(h('small', null, dica)); return l; };
     corpo.append(
       linha('Taxa de referência da renda fixa (% ao ano)', c.taxa ? String(c.taxa).replace('.', ',') : '', 'Ex.: 10,5', v => definirConfig({ taxa: paraNumero(v) }), 'Usada na coluna “Fixa”: quanto o mesmo dinheiro renderia na renda fixa.'),
+      linha('Classes de renda variável (separadas por vírgula)', c.variaveis.join(', '), 'Ex.: Ações, Fundos imobiliários', v => definirConfig({ variaveis: String(v).split(',') }), 'Usado no resumo anual: o que cresce nessas classes é “rendimento variável”; o resto, “fixa”.'),
       linha('Meta de patrimônio', c.meta ? String(c.meta).replace('.', ',') : '', 'Ex.: 10000', v => definirConfig({ meta: paraNumero(v) }), 'Aparece como “Falta” e como barra de progresso.'));
     const k = h('label', 'fin-campo'), i = h('input'); i.type = 'password'; i.autocomplete = 'off'; i.value = chave(); i.placeholder = 'Opcional'; i.setAttribute('aria-label', 'Chave do provedor de cotações'); i.onchange = () => definirChave(i.value);
     k.append(h('span', null, 'Chave do provedor de cotações (só neste aparelho)'), i, h('small', null, 'Sem chave, funcionam só alguns ativos de teste do provedor. A chave nunca vai para a planilha.')); corpo.append(k);
   }
-  return { CAMPOS_POSICOES, CAMPOS_METAS, criarFontes, config, definirConfig, chave, definirChave, carteira, alocacao, rendimentoFixa, paraNumero, montarSecao };
+  return { CAMPOS_POSICOES, CAMPOS_METAS, CAMPOS_OPERACOES, CAMPOS_HISTORICO, operacoes, quantidadeEm, precoEm, fimsDeMes, reconstruir, fechamentos, classes, anual, criarFontes, config, definirConfig, chave, definirChave, carteira, alocacao, rendimentoFixa, paraNumero, montarSecao };
 })();
