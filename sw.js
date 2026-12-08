@@ -1,6 +1,6 @@
 /* Service worker do Painel de Estudos
    Para forçar a atualização do app em todos os aparelhos, mude o número da VERSAO. */
-const VERSAO = '71';
+const VERSAO = '72';
 const CACHE = 'painel-estudos-' + VERSAO;
 
 const ARQUIVOS = [
