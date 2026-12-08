@@ -481,5 +481,19 @@ const Fontes = (() => {
     return andamento[id];
   }
 
+  /* Ao voltar para o site (trocar de aba do navegador, reabrir o app no celular), relê da planilha as fontes já lidas
+     cujo cache tem mais de 30 s: o que foi mudado direto na planilha aparece sozinho, sem esperar os 10 min do cache. */
+  const REVALIDAR_MS = 30000;
+  function revalidar() {
+    if (document.hidden) return;
+    Object.keys(estados).forEach(id => {
+      const f = dados.itens.find(x => x.id === id); if (!f || andamento[id]) return;
+      const c = lerCache(f); if (c && Date.now() - c.em < REVALIDAR_MS) return;
+      ler(id, { forcar: true }).catch(() => { /* sem conexão: fica o que já está na tela */ });
+    });
+  }
+  document.addEventListener('visibilitychange', revalidar);
+  window.addEventListener('focus', revalidar);
+
   return { lista, obter, criar, ajustar, duplicar, apagar, ler, lerDefinicao, descobrir, usos, chaveDe, planoDeAba, abasExistentes, temAba, criarAba, gravar, atualizar, excluirRegistro, registrosEmCache, estado, invalidar, comoAgenda, sugerir, paraData, adotarExistentes, TIPOS, MODOS };
 })();
