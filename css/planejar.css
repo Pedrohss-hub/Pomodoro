@@ -1,0 +1,26 @@
+/* Planejadores (js/containers/planejar.js): gasto previsto, lista de compras, dividir o salário e à vista × parcelado.
+   Reaproveita iv-tabela, iv-pill, lc-chip, lc-campo e lc-linha (invest.css e lancamentos.css). */
+  .pj-corpo { display: grid; gap: .8rem; }
+  .pj-tabela input[type="text"], .pj-tabela input[type="date"], .pj-tabela select, .pj-form input[type="text"], .pj-form select, .pj-corpo > .lc-linha input[type="text"], .pj-corpo > .lc-linha input[type="date"], .pj-res input {
+    width: 100%; min-width: 0; box-sizing: border-box; padding: .3rem .4rem; border: 1px solid var(--line); border-radius: calc(.4rem * var(--raio)); background: var(--card); font: inherit; font-size: .86rem; color: var(--ink); }
+  .pj-tabela input.pj-n[type="text"] { width: 4.6rem; text-align: right; }
+  .pj-tabela input.pj-dia[type="text"] { width: 2.6rem; padding-left: .2rem; padding-right: .2rem; }
+  .pj-tabela td { vertical-align: middle; }
+  .pj-tabela tr.pj-dias th, .pj-tabela tr.pj-dias td { font-size: .78rem; color: var(--soft); border-bottom: 0; background: transparent; }
+  .pj-sub { font-size: .8rem; font-weight: 600; color: var(--soft); }
+  .pj-sub2 { margin: .4rem 0 0; font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--soft); }
+  .pj-folgas { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+  .pj-folgas input[type="date"] { padding: .25rem .4rem; border: 1px solid var(--line); border-radius: calc(.4rem * var(--raio)); background: var(--card); font: inherit; font-size: .82rem; color: var(--ink); }
+  .pj-ficha { display: inline-flex; align-items: center; gap: .2rem; padding: .1rem .2rem .1rem .6rem; border: 1px solid var(--line); border-radius: 999px; font-size: .8rem; font-variant-numeric: tabular-nums; }
+  .pj-aviso { min-height: 0; margin: 0; font-size: .85rem; color: var(--soft); }
+  .pj-aviso:empty { display: none; }
+  .pj-link { display: block; font-size: .72rem; font-weight: 400; color: var(--soft); }
+  .pj-prio { padding: .05rem .5rem; border: 1px solid currentColor; border-radius: 999px; font-size: .72rem; font-weight: 700; white-space: nowrap; }
+  .pj-prio.alta { color: color-mix(in srgb, var(--erro) 80%, var(--ink)); } .pj-prio.media { color: color-mix(in srgb, var(--aviso, #B35A00) 85%, var(--ink)); } .pj-prio.baixa { color: var(--soft); }
+  .pj-form { display: grid; gap: .55rem; padding: .7rem; border: 1px solid var(--line); border-radius: calc(.6rem * var(--raio)); background: color-mix(in srgb, var(--ink) 3%, transparent); }
+  .pj-rosca { display: flex; justify-content: center; }
+  .pj-res { display: grid; gap: .7rem; }
+  .pj-veredito { padding: .7rem .9rem; border-radius: calc(.6rem * var(--raio)); border: 1px solid var(--line); font-size: .95rem; font-weight: 700; }
+  .pj-veredito.vista { border-color: color-mix(in srgb, var(--ok, #1d7a55) 60%, var(--line)); background: color-mix(in srgb, var(--ok, #1d7a55) 8%, transparent); }
+  .pj-veredito.parcelado { border-color: color-mix(in srgb, var(--destaque, var(--ink)) 50%, var(--line)); background: color-mix(in srgb, var(--destaque, var(--ink)) 7%, transparent); }
+  .pj-tabela select { min-width: 7.5rem; }

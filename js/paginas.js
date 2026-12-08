@@ -46,7 +46,11 @@ const PAGINAS = [
       { id: 'fin-alocacao', tipo: 'alocacao', layout: 'investimentos', ordem: 1, titulo: 'Alocação e meta' },
       { id: 'fin-carteira', tipo: 'carteira', layout: 'investimentos', ordem: 2, titulo: 'Carteira de ativos' },
       { id: 'fin-evolucao', tipo: 'evolucao', layout: 'investimentos', ordem: 3, titulo: 'Evolução da carteira' },
-      { id: 'fin-anual', tipo: 'anual', layout: 'anual', ordem: 1, titulo: 'Desempenho anual' }   // sem fonte escolhida mostra “escolha uma fonte”; as fontes financeiras vêm nas próximas etapas
+      { id: 'fin-anual', tipo: 'anual', layout: 'anual', ordem: 1, titulo: 'Desempenho anual' },
+      { id: 'fin-previsao', tipo: 'previsao', layout: 'planejar', ordem: 1, titulo: 'Gasto previsto' },
+      { id: 'fin-salario', tipo: 'salario', layout: 'planejar', ordem: 2, titulo: 'Dividir o salário' },
+      { id: 'fin-compras', tipo: 'compras', layout: 'planejar', ordem: 3, titulo: 'Lista de compras' },
+      { id: 'fin-simulador', tipo: 'simulador', layout: 'planejar', ordem: 4, titulo: 'À vista × parcelado' }   // sem fonte escolhida mostra “escolha uma fonte”; as fontes financeiras vêm nas próximas etapas
     ] }
 ];
 /* Páginas: "fixa" aponta para uma página escrita no index.html (módulo fixo: Pomodoro, Grade). Sem "fixa", a página é criada

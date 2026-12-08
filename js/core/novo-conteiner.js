@@ -24,6 +24,10 @@ const NovoConteiner = (() => {
     ['alocacao', 'Alocação e meta', 'Patrimônio por classe, ideal, quanto aportar e a meta.', 'Alocação e meta', {}],
     ['evolucao', 'Evolução da carteira', 'Patrimônio ao longo do tempo: fechamentos ou reconstruído das operações.', 'Evolução da carteira', {}],
     ['anual', 'Resumo anual', 'Receita, gasto, aporte, patrimônio e rendimentos por ano.', 'Desempenho anual', {}],
+    ['previsao', 'Gasto previsto (recorrente)', 'Quanto vai gastar de transporte (ou outro uso recorrente) até uma data, e quanto recarregar.', 'Gasto previsto', {}],
+    ['compras', 'Lista de compras', 'O que pretende comprar, com preço, prioridade e total.', 'Lista de compras', {}],
+    ['salario', 'Dividir o salário', 'Para onde vai cada parte do salário, com a sobra.', 'Dividir o salário', {}],
+    ['simulador', 'À vista × parcelado', 'Juros embutidos e o que sai mais barato.', 'À vista × parcelado', {}],
     ['resumofin', 'Resumo financeiro', 'Entradas, saídas, saldo e a receber do período, com a variação.', 'Resumo do período', {}],
     ['graficosfin', 'Gráficos financeiros', 'Barras, linhas e rosca em dinheiro: de uma tabela da planilha ou dos lançamentos.', 'Gráficos financeiros', {}]
   ];
