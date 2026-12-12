@@ -79,7 +79,7 @@
   .ca-hero-mes { margin: 0; font-size: 1rem; font-weight: 700; }
   .ca-pill { font-size: .75rem; font-weight: 700; padding: .1rem .6rem; border: 1.5px solid var(--est); border-radius: 999px; color: var(--est); }
   .ca-hero-total { margin: .2rem 0 0; font-size: clamp(1.7rem, 7vw, 2.3rem); font-weight: 800; line-height: 1.1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-  .ca-hero-datas { margin: .25rem 0 0; font-size: .82rem; color: var(--soft); }
+  .ca-hero-datas { min-height: 1.3em; margin: .25rem 0 0; font-size: .82rem; color: var(--soft); }
   .ca-barra { display: flex; height: .65rem; margin-top: .7rem; border-radius: 999px; background: color-mix(in srgb, var(--ink) 6%, transparent); overflow: hidden; }
   .ca-barra i { display: block; height: 100%; }
   .ca-barra .minha { background: var(--destaque, var(--ink)); } .ca-barra .outras { background: color-mix(in srgb, var(--aviso, #B35A00) 70%, var(--card)); }
@@ -92,7 +92,7 @@
   .ca-seg { display: inline-flex; margin: .8rem 0 .3rem; border: 1.5px solid var(--line); border-radius: 999px; overflow: hidden; }
   .ca-seg button { padding: .3rem .85rem; border: 0; background: transparent; color: var(--soft); font-size: .82rem; cursor: pointer; }
   .ca-seg button[aria-pressed="true"] { background: var(--destaque, var(--ink)); color: var(--sobre, #fff); }
-  .ca-lista { display: grid; max-height: 22rem; overflow-y: auto; margin-top: .4rem; border-top: 1px solid var(--line); }
+  .ca-lista { display: grid; align-content: start; height: clamp(13rem, 42vh, 22rem); overflow-y: auto; margin-top: .4rem; border-top: 1px solid var(--line); }
   .ca-item { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr) auto; align-items: center; gap: .6rem; padding: .45rem .1rem; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); font-size: .88rem; }
   .ca-item .valor { font-weight: 700; font-variant-numeric: tabular-nums; }
   .ca-item.outra { color: var(--soft); } .ca-item.outra .valor { font-weight: 400; }
@@ -113,8 +113,10 @@
   .ca-pn { grid-area: n; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ca-pt { grid-area: t; font-weight: 800; font-variant-numeric: tabular-nums; }
   .ca-ps { grid-area: s; font-size: .74rem; color: var(--soft); }
-  .ca-painel { margin-top: .6rem; padding: .7rem .85rem; border: 1.5px solid var(--destaque, var(--ink)); border-radius: calc(.8rem * var(--raio)); }
-  .ca-painel-topo { display: flex; align-items: center; flex-wrap: wrap; gap: .3rem .7rem; }
+  .ca-painel { display: flex; flex-direction: column; height: clamp(14rem, 45vh, 24rem); margin-top: .6rem; padding: .7rem .85rem; border: 1.5px solid var(--destaque, var(--ink)); border-radius: calc(.8rem * var(--raio)); }
+  .ca-painel-corpo { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+  .ca-painel > .ca-dica { margin: auto; text-align: center; }
+  .ca-painel-topo { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: .3rem .7rem; }
   .ca-painel-nome { font-size: 1rem; }
   .ca-painel-tot { margin-right: auto; color: var(--soft); font-size: .88rem; } .ca-painel-tot .valor { color: var(--ink); font-weight: 800; }
   .ca-grupo-cab { display: flex; align-items: center; flex-wrap: wrap; gap: .3rem .5rem; margin: .8rem 0 .2rem; font-size: .88rem; font-weight: 700; }

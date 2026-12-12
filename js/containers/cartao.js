@@ -129,19 +129,16 @@ Containers.registrar('cartao', ctx => {
       const dias = Math.round((inf.venc - dataDeIso(hoje)) / 86400000);
       datas.push((dias < 0 ? 'venceu ' : 'vence ') + fData.format(inf.venc) + (dias >= 0 && dias <= 31 ? (dias === 0 ? ' (hoje)' : ' (em ' + dias + (dias === 1 ? ' dia)' : ' dias)')) : ''));
     }
-    if (datas.length) hero.append(mk('p', 'ca-hero-datas', datas.join(' · ')));
-    if (tot) {
-      const barra = mk('div', 'ca-barra'), b1 = h('i', 'minha'), b2 = h('i', 'outras'); b1.style.width = (d.minha / tot * 100) + '%'; b2.style.width = (d.outras / tot * 100) + '%'; barra.append(b1, b2);
+    hero.append(mk('p', 'ca-hero-datas', datas.join(' · ')));
+    {
+      const barra = mk('div', 'ca-barra'), b1 = h('i', 'minha'), b2 = h('i', 'outras'); b1.style.width = (tot ? d.minha / tot * 100 : 0) + '%'; b2.style.width = (tot ? d.outras / tot * 100 : 0) + '%'; barra.append(b1, b2);
       hero.append(barra, mk('div', 'ca-leg', mk('span', 'minha', 'Minha parte ', Moeda.valor(d.minha)), mk('span', 'outras', 'De outras pessoas ', Moeda.valor(d.outras))));
     }
     fat.append(hero);
 
-    if (!d.itens.length) return fat.append(h('p', 'ca-nada', 'Nenhum lançamento nesta fatura.'));
-    if (d.minha && d.outras) {
-      const seg = mk('div', 'ca-seg'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Mostrar');
-      [['tudo', 'Tudo'], ['meus', 'Minhas'], ['outros', 'De outras pessoas']].forEach(([k, r]) => { const b = h('button', null, r); b.type = 'button'; b.setAttribute('aria-pressed', String(vista === k)); b.onclick = () => { vista = k; render(); }; seg.append(b); });
-      fat.append(seg);
-    } else vista = 'tudo';
+    const seg = mk('div', 'ca-seg'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Mostrar');
+    [['tudo', 'Tudo'], ['meus', 'Minhas'], ['outros', 'De outras pessoas']].forEach(([k, r]) => { const b = h('button', null, r); b.type = 'button'; b.setAttribute('aria-pressed', String(vista === k)); b.onclick = () => { vista = k; render(); }; seg.append(b); });
+    fat.append(seg);
     const itens = d.itens.filter(l => vista === 'tudo' || (vista === 'meus' ? !l.pessoa : !!l.pessoa)).sort((a, b) => (a.compra || a.iso) < (b.compra || b.iso) ? -1 : 1);
     const ul = mk('div', 'ca-lista');
     itens.forEach(l => {
@@ -152,6 +149,7 @@ Containers.registrar('cartao', ctx => {
       const li = mk('div', 'ca-item' + (l.pessoa ? ' outra' : ''), mk('span', 'ca-data', fData.format(dataDeIso(l.compra || l.iso))), mk('span', 'ca-desc', mk('span', 'ca-d', l.descricao || '(sem descrição)'), sub), Moeda.valor(l.valor));
       ul.append(li);
     });
+    if (!itens.length) ul.append(h('p', 'ca-nada', d.itens.length ? 'Nada neste filtro.' : 'Nenhum lançamento nesta fatura.'));
     fat.append(ul);
   }
 
@@ -171,12 +169,13 @@ Containers.registrar('cartao', ctx => {
       b.type = 'button'; b.setAttribute('aria-pressed', String(pessoaSel === nome)); b.onclick = () => { pessoaSel = pessoaSel === nome ? null : nome; render(); }; grade.append(b);
     });
     pes.append(grade);
-    if (!pessoaSel) return pes.append(h('p', 'ca-dica', 'Toque no nome para ver o que a pessoa deve.'));
-
-    const itens = grupos.get(pessoaSel), painel = mk('div', 'ca-painel');
+    const painel = mk('div', 'ca-painel');
+    if (!pessoaSel) { painel.append(h('p', 'ca-dica', 'Toque no nome para ver o que a pessoa deve.')); return pes.append(painel); }
+    const itens = grupos.get(pessoaSel);
     const topo = mk('div', 'ca-painel-topo', mk('strong', 'ca-painel-nome', pessoaSel), mk('span', 'ca-painel-tot', 'deve ', Moeda.valor(soma(itens))));
     if (grava) { const todos = h('button', 'mini', 'Recebi tudo'); todos.type = 'button'; todos.disabled = ocupado; todos.onclick = () => receber(itens); topo.append(todos); }
     painel.append(topo);
+    const corpo = mk('div', 'ca-painel-corpo'); painel.append(corpo);
     const porMes = new Map(); itens.forEach(l => { const k = l.iso.slice(0, 7); if (!porMes.has(k)) porMes.set(k, []); porMes.get(k).push(l); });
     [...porMes.keys()].sort().forEach(k => {
       const g = porMes.get(k).sort((a, b) => a.iso < b.iso ? -1 : 1), cab = mk('div', 'ca-grupo-cab', mk('span', null, rotLongo(k)));
@@ -190,7 +189,7 @@ Containers.registrar('cartao', ctx => {
         if (grava) { const b = h('button', 'mini', 'Recebi'); b.type = 'button'; b.disabled = ocupado; b.onclick = () => receber([l]); bt.append(b); }
         tr.append(mk('td', 'dt', fData.format(dataDeIso(l.compra || l.iso))), mk('td', 'd', (l.descricao || '(sem descrição)') + (l.parcela ? ' · ' + l.parcela : '')), mk('td', 'v', Moeda.valor(l.valor)), bt); tb.append(tr);
       });
-      tab.append(tb); painel.append(cab, tab);
+      tab.append(tb); corpo.append(cab, tab);
     });
     pes.append(painel);
   }
