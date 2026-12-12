@@ -1,18 +1,31 @@
-/* Contêiner "Cartão e pessoas": as FATURAS do cartão de crédito (uma por mês de vencimento, inclusive as futuras) e o que as outras pessoas me devem.
+/* Contêiner "Cartão e pessoas": as FATURAS do cartão de crédito e o que as outras pessoas me devem.
    Só mostra o que já foi lançado em "Lançamentos" (mesma fonte): lançamentos na conta que é Cartão de crédito (js/core/contas.js), agrupados pela data
-   (= vencimento da fatura). Cada fatura separa "minha parte" do que é de outras pessoas. "A receber": por pessoa, o total ainda não recebido, com os
-   itens e o botão "Marcar recebido" (grava Recebido = sim na linha; precisa de fonte Automática).
-   Configuração: { titulo, fonte, cartao: 'nome do cartão' | '' (todos) }. Meses mostrados: a partir do começo do período da página (6 meses; 12 se o período for o ano).
+   (= vencimento da fatura).
+   Tela: (1) uma faixa de meses (cada mês = uma fatura, com total e estado: Fechada, Aberta, Futura, Passada); (2) a fatura escolhida em destaque
+   (total, quando fecha e vence, minha parte × de outras pessoas) e os itens dela, com filtro Tudo / Minhas / De outras pessoas;
+   (3) "A receber": um cartão por pessoa (ordem fixa) e, ao tocar, uma tabela simples com o que ela deve, agrupado por fatura, com "Recebi"
+   (grava Recebido = sim na linha; precisa de fonte Automática).
+   O estado da fatura vem dos dias de fechamento e vencimento cadastrados em Contas; sem os dias, vale o mês (atual = Aberta).
+   Configuração: { titulo, fonte, cartao: 'nome do cartão' | '' (todos) }. Esta tela NÃO depende da barra de período da página: o mês é escolhido na faixa.
    Criado pela tela com "+ Contêiner". Estilo: css/lancamentos.css (classes ca-*). Carregue depois de lancamentos.js. */
 Containers.registrar('cartao', ctx => {
   const h = Util.h, PADRAO = { titulo: 'Cartão e pessoas', fonte: '', cartao: '' };
   const c = () => Object.assign({}, PADRAO, ctx.def());
   const fonteId = () => c().fonte || '';
-  let msg = '', ocupado = false, aberta = null;
+  let msg = '', ocupado = false, mesSel = null, vista = 'tudo', pessoaSel = null, rolagem = 0, centrar = true;
+  const ESTADOS = { fechada: 'Fechada', aberta: 'Aberta', futura: 'Futura', passada: 'Passada' };
   const p2 = n => String(n).padStart(2, '0');
-  const fMes = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }), fData = new Intl.DateTimeFormat(undefined, { day: '2-digit', month: '2-digit' });
+  const fMes = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }), fCurto = new Intl.DateTimeFormat(undefined, { month: 'short' }), fData = new Intl.DateTimeFormat(undefined, { day: '2-digit', month: '2-digit' });
   const dataDeIso = iso => { const [a, m, d] = iso.split('-').map(Number); return new Date(a, m - 1, d); };
+  const paraIso = d => d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
+  const noMes = (a, mes, d) => { const b = new Date(a, mes, 1); return new Date(b.getFullYear(), b.getMonth(), Math.min(d, new Date(b.getFullYear(), b.getMonth() + 1, 0).getDate())); };
+  const addMes = (chave, n) => { const [a, m] = chave.split('-').map(Number), d = new Date(a, m - 1 + n, 1); return d.getFullYear() + '-' + p2(d.getMonth() + 1); };
+  const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+  const rotLongo = chave => cap(fMes.format(dataDeIso(chave + '-01')));
+  const rotCurto = (chave, anoAtual) => { const a = Number(chave.slice(0, 4)); return cap(fCurto.format(dataDeIso(chave + '-01')).replace('.', '')) + (a !== anoAtual ? ' ' + String(a).slice(2) : ''); };
   const norm = s => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const mk = (tag, cls, ...filhos) => { const e = h(tag, cls); e.append(...filhos); return e; };
+  const matiz = nome => { let s = 0; for (const ch of String(nome)) s = (s * 31 + ch.charCodeAt(0)) % 360; return s; };
 
   const raiz = h('section', 'box ca-box');
   raiz.innerHTML = `
@@ -20,16 +33,31 @@ Containers.registrar('cartao', ctx => {
       <div class="acoes-topo"><button type="button" class="mini ca-engrenagem" title="Configurar o cartão" aria-label="Configurar o cartão">⚙</button></div>
     </div>
     <p class="ca-aviso" hidden></p>
-    <h3 class="ca-sub">Faturas</h3><div class="ca-faturas"></div>
-    <h3 class="ca-sub">A receber</h3><div class="ca-pessoas"></div>
+    <div class="ca-faturas"></div>
+    <div class="ca-pessoas"></div>
     <p class="ca-msg" aria-live="polite"></p>`;
   const q = s => raiz.querySelector(s);
   const aviso = t => { const a = q('.ca-aviso'); a.hidden = !t; a.textContent = t || ''; };
 
+  // o ciclo de UMA fatura de UM cartão (chave = mês do vencimento): datas e estado. null se o cartão não tem os dias cadastrados
+  function ciclo(k, chave, hoje) {
+    if (!k.vencimento || !k.fechamento) return null;
+    const [a, m] = chave.split('-').map(Number), mf = k.vencimento > k.fechamento ? m - 1 : m - 2;
+    const venc = noMes(a, m - 1, k.vencimento), fecha = noMes(a, mf, k.fechamento), antes = noMes(a, mf - 1, k.fechamento);
+    const estado = hoje > paraIso(venc) ? 'passada' : hoje > paraIso(fecha) ? 'fechada' : hoje > paraIso(antes) ? 'aberta' : 'futura';
+    return { venc, fecha, estado };
+  }
+  function estadoMes(chave, cartoes, hoje) {
+    const cs = cartoes.map(k => ciclo(k, chave, hoje)).filter(Boolean), mesAtual = hoje.slice(0, 7);
+    if (!cs.length) return { estado: chave < mesAtual ? 'passada' : chave === mesAtual ? 'aberta' : 'futura', fecha: null, venc: null };
+    const estado = ['fechada', 'aberta', 'futura'].find(e => cs.some(x => x.estado === e)) || 'passada';
+    const igual = cs.every(x => paraIso(x.venc) === paraIso(cs[0].venc) && paraIso(x.fecha) === paraIso(cs[0].fecha));   // cartões com datas diferentes: não mostra datas
+    return { estado, fecha: igual ? cs[0].fecha : null, venc: igual ? cs[0].venc : null };
+  }
+
   function render() {
     q('.ca-titulo').textContent = c().titulo; q('.ca-msg').textContent = msg;
     const fat = q('.ca-faturas'), pes = q('.ca-pessoas'); fat.replaceChildren(); pes.replaceChildren(); aviso('');
-    fat.classList.remove('fixa'); pes.classList.remove('fixa');
     const id = fonteId();
     if (!id) {
       aviso('Escolha no ⚙ a fonte dos lançamentos (a mesma da aba Transações).');
@@ -39,54 +67,126 @@ Containers.registrar('cartao', ctx => {
     }
     const f = Fontes.obter(id); if (!f) return aviso('A fonte escolhida não existe mais. Escolha outra no ⚙.');
     const reg = Fontes.registrosEmCache(id); if (!reg) return aviso(msg ? '' : 'Carregando…');
-    const lanc = Financeiro.normalizar(reg.registros);
-    pes.classList.add('fixa');                                     // abrir uma pessoa não muda o tamanho do quadro
+    const lanc = Financeiro.normalizar(reg.registros), hoje = Financeiro.hojeIso(), mesAtual = hoje.slice(0, 7), anoAtual = Number(hoje.slice(0, 4));
+    const grava = f.modo === 'auto';
 
-    // faturas por mês de vencimento, só das contas que são cartão
     const cartoes = Contas.lista().filter(k => k.tipo === 'cartao');
     if (!cartoes.length) fat.append(h('p', 'ca-nada', 'Nenhum cartão de crédito cadastrado. Em Configurações → Esta página → “Contas e cartões”, adicione o cartão com os dias de fechamento e vencimento.'));
-    else {
-      fat.classList.add('fixa');                                   // mês ou ano: mesmo tamanho
-      const filtro = c().cartao && Contas.achar(c().cartao) ? Contas.achar(c().cartao).nome : '';
-      const doCartao = lanc.filter(l => l.tipo === 'saida' && Contas.ehCartao(l.conta) && (!filtro || norm(l.conta) === norm(filtro)));
-      const ini = Periodo.atual().inicio, n = Periodo.atual().tipo === 'ano' ? 12 : 6, meses = [];
-      for (let i = 0; i < n; i++) { const d = new Date(ini.getFullYear(), ini.getMonth() + i, 1); meses.push({ chave: d.getFullYear() + '-' + p2(d.getMonth() + 1), rotulo: fMes.format(d), minha: 0, outras: 0, itens: 0 }); }
-      doCartao.forEach(l => { const m = meses.find(x => x.chave === l.iso.slice(0, 7)); if (!m) return; if (l.pessoa) m.outras += l.valor; else m.minha += l.valor; m.itens++; });
-      const maior = Math.max(1, ...meses.map(m => m.minha + m.outras));
-      meses.forEach(m => {
-        const linha = h('div', 'ca-fatura'), barra = h('div', 'ca-barra'), tot = m.minha + m.outras;
-        const b1 = h('i', 'minha'), b2 = h('i', 'outras'); b1.style.width = (m.minha / maior * 100) + '%'; b2.style.width = (m.outras / maior * 100) + '%'; barra.append(b1, b2);
-        const det = h('span', 'ca-det');
-        if (!m.itens) det.append('sem lançamentos');
-        else { det.append('minha parte ', Moeda.valor(m.minha)); if (m.outras) det.append(' · de outras pessoas ', Moeda.valor(m.outras)); }
-        linha.append(h('span', 'ca-mes', m.rotulo), Moeda.valor(tot), barra, det); fat.append(linha);
-      });
-      if (cartoes.length > 1) fat.prepend(filtroCartao(cartoes, filtro));
-    }
+    else faturas(fat, lanc, cartoes, hoje, mesAtual, anoAtual);
+    pessoas(pes, lanc, grava, hoje, mesAtual);
 
-    // a receber, por pessoa
+    const tira = q('.ca-tira');
+    if (tira) {
+      if (centrar && tira.clientWidth) { const ch = tira.querySelector('[aria-pressed="true"]'); if (ch) { tira.scrollLeft = ch.offsetLeft - (tira.clientWidth - ch.offsetWidth) / 2; rolagem = tira.scrollLeft; centrar = false; } }
+      else tira.scrollLeft = rolagem;
+      tira.onscroll = () => { rolagem = tira.scrollLeft; };
+    }
+  }
+
+  // ---------- faturas: faixa de meses + fatura escolhida + itens ----------
+  function faturas(fat, lanc, cartoes, hoje, mesAtual, anoAtual) {
+    const filtro = c().cartao && Contas.achar(c().cartao) ? Contas.achar(c().cartao).nome : '';
+    const considerados = filtro ? cartoes.filter(k => norm(k.nome) === norm(filtro)) : cartoes;
+    const doCartao = lanc.filter(l => l.tipo === 'saida' && Contas.ehCartao(l.conta) && (!filtro || norm(l.conta) === norm(filtro)));
+    const porMes = new Map();
+    doCartao.forEach(l => { const k = l.iso.slice(0, 7); if (!porMes.has(k)) porMes.set(k, { minha: 0, outras: 0, itens: [] }); const m = porMes.get(k); if (l.pessoa) m.outras += l.valor; else m.minha += l.valor; m.itens.push(l); });
+
+    // meses mostrados: do primeiro lançamento (ou 2 meses atrás) até o último (ou 3 meses à frente), no máximo 36
+    const chaves = [...porMes.keys()].sort();
+    let ini = chaves.length && chaves[0] < addMes(mesAtual, -2) ? chaves[0] : addMes(mesAtual, -2);
+    const fim = chaves.length && chaves[chaves.length - 1] > addMes(mesAtual, 3) ? chaves[chaves.length - 1] : addMes(mesAtual, 3);
+    const meses = []; for (let k = ini; k <= fim && meses.length < 120; k = addMes(k, 1)) meses.push(k);
+    const lista = meses.slice(-36), info = new Map(lista.map(k => [k, estadoMes(k, considerados, hoje)]));
+    if (!mesSel || !info.has(mesSel)) { mesSel = lista.find(k => info.get(k).estado === 'fechada') || lista.find(k => info.get(k).estado === 'aberta') || (info.has(mesAtual) ? mesAtual : lista[0]); centrar = true; }
+
+    const cab = mk('div', 'ca-cab', mk('h3', 'ca-sub', 'Faturas'));
+    if (cartoes.length > 1) cab.append(filtroCartao(cartoes, filtro));
+    fat.append(cab);
+
+    const tira = mk('div', 'ca-tira'); tira.setAttribute('role', 'group'); tira.setAttribute('aria-label', 'Fatura do mês');
+    lista.forEach(k => {
+      const d = porMes.get(k), tot = d ? d.minha + d.outras : 0, b = mk('button', 'ca-chip-mes ' + info.get(k).estado); b.type = 'button'; b.setAttribute('aria-pressed', String(k === mesSel));
+      b.append(mk('span', 'm', rotCurto(k, anoAtual)), mk('span', 't', tot ? Moeda.valor(tot) : '—'), mk('span', 'e', ESTADOS[info.get(k).estado]));
+      b.onclick = () => { mesSel = k; centrar = false; render(); }; tira.append(b);
+    });
+    fat.append(tira);
+
+    const d = porMes.get(mesSel) || { minha: 0, outras: 0, itens: [] }, inf = info.get(mesSel), tot = d.minha + d.outras;
+    const hero = mk('div', 'ca-hero ' + inf.estado);
+    hero.append(mk('div', 'ca-hero-topo', mk('h3', 'ca-hero-mes', rotLongo(mesSel)), mk('span', 'ca-pill', ESTADOS[inf.estado])));
+    hero.append(mk('p', 'ca-hero-total', Moeda.valor(tot)));
+    const datas = [];
+    if (inf.fecha) datas.push((paraIso(inf.fecha) < hoje ? 'Fechou ' : 'Fecha ') + fData.format(inf.fecha));
+    if (inf.venc) {
+      const dias = Math.round((inf.venc - dataDeIso(hoje)) / 86400000);
+      datas.push((dias < 0 ? 'venceu ' : 'vence ') + fData.format(inf.venc) + (dias >= 0 && dias <= 31 ? (dias === 0 ? ' (hoje)' : ' (em ' + dias + (dias === 1 ? ' dia)' : ' dias)')) : ''));
+    }
+    if (datas.length) hero.append(mk('p', 'ca-hero-datas', datas.join(' · ')));
+    if (tot) {
+      const barra = mk('div', 'ca-barra'), b1 = h('i', 'minha'), b2 = h('i', 'outras'); b1.style.width = (d.minha / tot * 100) + '%'; b2.style.width = (d.outras / tot * 100) + '%'; barra.append(b1, b2);
+      hero.append(barra, mk('div', 'ca-leg', mk('span', 'minha', 'Minha parte ', Moeda.valor(d.minha)), mk('span', 'outras', 'De outras pessoas ', Moeda.valor(d.outras))));
+    }
+    fat.append(hero);
+
+    if (!d.itens.length) return fat.append(h('p', 'ca-nada', 'Nenhum lançamento nesta fatura.'));
+    if (d.minha && d.outras) {
+      const seg = mk('div', 'ca-seg'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Mostrar');
+      [['tudo', 'Tudo'], ['meus', 'Minhas'], ['outros', 'De outras pessoas']].forEach(([k, r]) => { const b = h('button', null, r); b.type = 'button'; b.setAttribute('aria-pressed', String(vista === k)); b.onclick = () => { vista = k; render(); }; seg.append(b); });
+      fat.append(seg);
+    } else vista = 'tudo';
+    const itens = d.itens.filter(l => vista === 'tudo' || (vista === 'meus' ? !l.pessoa : !!l.pessoa)).sort((a, b) => (a.compra || a.iso) < (b.compra || b.iso) ? -1 : 1);
+    const ul = mk('div', 'ca-lista');
+    itens.forEach(l => {
+      const sub = mk('span', 'ca-sub2');
+      if (l.pessoa) sub.append(mk('span', 'ca-chip', l.pessoa));
+      if (l.parcela) sub.append('parcela ' + l.parcela);
+      if (l.previsto && l.iso > hoje) sub.append(mk('span', 'ca-tag', 'previsto'));
+      const li = mk('div', 'ca-item' + (l.pessoa ? ' outra' : ''), mk('span', 'ca-data', fData.format(dataDeIso(l.compra || l.iso))), mk('span', 'ca-desc', mk('span', 'ca-d', l.descricao || '(sem descrição)'), sub), Moeda.valor(l.valor));
+      ul.append(li);
+    });
+    fat.append(ul);
+  }
+
+  // ---------- a receber: um cartão por pessoa + tabela simples da pessoa escolhida ----------
+  function pessoas(pes, lanc, grava, hoje, mesAtual) {
     const grupos = new Map();
     lanc.forEach(l => { if (l.pessoa && !l.recebido && (l.tipo === 'saida' || l.tipo === 'emprestimo')) { if (!grupos.has(l.pessoa)) grupos.set(l.pessoa, []); grupos.get(l.pessoa).push(l); } });
-    if (!grupos.size) pes.append(h('p', 'ca-nada', 'Ninguém te deve nada agora.'));
-    const grava = f.modo === 'auto';
-    [...grupos.entries()].sort((a, b) => a[0].localeCompare(b[0])).forEach(([nome, itens]) => {
-      const total = itens.reduce((s, l) => s + l.valor, 0), bloco = h('div', 'ca-pessoa'), topo = h('div', 'ca-pessoa-topo');
-      const ver = h('button', 'ca-ver', nome); ver.type = 'button'; ver.setAttribute('aria-expanded', String(aberta === nome)); ver.onclick = () => { aberta = aberta === nome ? null : nome; render(); };
-      topo.append(ver, Moeda.valor(total));
-      if (grava) { const todos = h('button', 'mini', 'Recebi tudo'); todos.type = 'button'; todos.disabled = ocupado; todos.onclick = () => receber(itens); topo.append(todos); }
-      bloco.append(topo);
-      if (aberta === nome) {
-        const ul = h('div', 'ca-itens');
-        itens.sort((a, b) => a.iso < b.iso ? -1 : 1).forEach(l => {
-          const li = h('div', 'ca-item'); li.append(h('span', 'ca-data', fData.format(dataDeIso(l.iso))), h('span', 'ca-d', (l.descricao || '(sem descrição)') + (l.parcela ? ' · ' + l.parcela : '')), Moeda.valor(l.valor));
-          if (grava) { const b = h('button', 'mini', 'Recebi'); b.type = 'button'; b.disabled = ocupado; b.onclick = () => receber([l]); li.append(b); }
-          ul.append(li);
-        });
-        bloco.append(ul);
-      }
-      pes.append(bloco);
+    const soma = a => a.reduce((s, l) => s + l.valor, 0), geral = soma([...grupos.values()].flat());
+    pes.append(mk('div', 'ca-cab', mk('h3', 'ca-sub', 'A receber'), grupos.size ? mk('span', 'ca-sub-tot', Moeda.valor(geral)) : ''));
+    if (!grupos.size) return pes.append(h('p', 'ca-nada', 'Ninguém te deve nada agora.'));
+    if (pessoaSel && !grupos.has(pessoaSel)) pessoaSel = null;
+    const nomes = [...grupos.keys()].sort((a, b) => a.localeCompare(b)), grade = mk('div', 'ca-pgrid');
+    nomes.forEach(nome => {
+      const itens = grupos.get(nome), naFatura = soma(itens.filter(l => l.iso.slice(0, 7) === mesSel && Contas.ehCartao(l.conta)));
+      const av = mk('span', 'ca-av', nome.trim().charAt(0).toUpperCase()); av.style.setProperty('--hue', matiz(nome));
+      const b = mk('button', 'ca-pcard', av, mk('span', 'ca-pn', nome), mk('span', 'ca-pt', Moeda.valor(soma(itens))), mk('span', 'ca-ps', ...(naFatura ? ['nesta fatura ', Moeda.valor(naFatura)] : [itens.length + (itens.length === 1 ? ' item' : ' itens')])));
+      b.type = 'button'; b.setAttribute('aria-pressed', String(pessoaSel === nome)); b.onclick = () => { pessoaSel = pessoaSel === nome ? null : nome; render(); }; grade.append(b);
     });
+    pes.append(grade);
+    if (!pessoaSel) return pes.append(h('p', 'ca-dica', 'Toque no nome para ver o que a pessoa deve.'));
+
+    const itens = grupos.get(pessoaSel), painel = mk('div', 'ca-painel');
+    const topo = mk('div', 'ca-painel-topo', mk('strong', 'ca-painel-nome', pessoaSel), mk('span', 'ca-painel-tot', 'deve ', Moeda.valor(soma(itens))));
+    if (grava) { const todos = h('button', 'mini', 'Recebi tudo'); todos.type = 'button'; todos.disabled = ocupado; todos.onclick = () => receber(itens); topo.append(todos); }
+    painel.append(topo);
+    const porMes = new Map(); itens.forEach(l => { const k = l.iso.slice(0, 7); if (!porMes.has(k)) porMes.set(k, []); porMes.get(k).push(l); });
+    [...porMes.keys()].sort().forEach(k => {
+      const g = porMes.get(k).sort((a, b) => a.iso < b.iso ? -1 : 1), cab = mk('div', 'ca-grupo-cab', mk('span', null, rotLongo(k)));
+      if (k === mesSel) cab.append(mk('span', 'ca-tag esta', 'fatura escolhida'));
+      if (g[g.length - 1].iso < hoje) cab.append(mk('span', 'ca-tag venceu', 'já venceu'));
+      cab.append(mk('span', 'ca-grupo-tot', Moeda.valor(soma(g))));
+      if (grava && g.length > 1) { const bm = h('button', 'mini', 'Recebi o mês'); bm.type = 'button'; bm.disabled = ocupado; bm.onclick = () => receber(g); cab.append(bm); }
+      const tab = h('table', 'ca-tab'), tb = h('tbody');
+      g.forEach(l => {
+        const tr = h('tr'), bt = h('td', 'b');
+        if (grava) { const b = h('button', 'mini', 'Recebi'); b.type = 'button'; b.disabled = ocupado; b.onclick = () => receber([l]); bt.append(b); }
+        tr.append(mk('td', 'dt', fData.format(dataDeIso(l.compra || l.iso))), mk('td', 'd', (l.descricao || '(sem descrição)') + (l.parcela ? ' · ' + l.parcela : '')), mk('td', 'v', Moeda.valor(l.valor)), bt); tb.append(tr);
+      });
+      tab.append(tb); painel.append(cab, tab);
+    });
+    pes.append(painel);
   }
+
   function filtroCartao(cartoes, atual) {
     const sel = h('select', 'ca-filtro'); sel.setAttribute('aria-label', 'Cartão'); sel.append(new Option('Todos os cartões', ''));
     cartoes.forEach(k => sel.append(new Option(k.nome, k.nome))); sel.value = atual; sel.onchange = () => { ctx.ajustar({ cartao: sel.value }); render(); }; return sel;
@@ -110,7 +210,7 @@ Containers.registrar('cartao', ctx => {
   ];
   q('.ca-engrenagem').onclick = () => Painel.abrir({ id: 'cfg:' + ctx.id, titulo: c().titulo, subtitulo: 'Cartão e pessoas · as mudanças valem na hora', alvo: raiz, campos: CAMPOS, valores: c, aoMudar: mudar });
 
-  document.addEventListener('periodo-mudou', () => { if (raiz.isConnected) render(); });
+  document.addEventListener('periodo-mudou', () => { /* a faixa de meses não depende da barra de período */ });
   document.addEventListener('fonte-atualizada', ev => { if (raiz.isConnected && fonteId() && ev.detail && ev.detail.id === fonteId()) render(); });
   ['contas-mudou', 'moeda-mudou', 'valores-ocultos'].forEach(n => document.addEventListener(n, () => { if (raiz.isConnected) render(); }));
   document.addEventListener('fontes-mudou', () => { if (!raiz.isConnected) return; render(); if (fonteId() && !Fontes.registrosEmCache(fonteId())) carregar(); });
@@ -118,6 +218,6 @@ Containers.registrar('cartao', ctx => {
   return {
     raiz,
     iniciar() { render(); if (fonteId() && ctx.visivel()) carregar(); },
-    aparecer() { if (fonteId()) carregar(); else render(); }
+    aparecer() { centrar = true; if (fonteId()) carregar(); else render(); }
   };
 });
