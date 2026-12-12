@@ -131,6 +131,9 @@
   .config.com-abas > details.sh > summary::after { display: none; }
   .config.com-abas > details.sh > .cx-corpo { padding: 0; }
   .config.com-abas > [hidden] { display: none; }
-  .config.com-abas { min-height: 22rem; align-content: start; }
+  #dlg-config[open] { display: flex; flex-direction: column; height: min(42rem, 88vh); overflow: hidden; }
+  #dlg-config .dlg-corpo { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .config.com-abas { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; align-content: start; grid-auto-rows: max-content; padding-right: .25rem; }
+  .config.com-abas .cfg-abas { position: sticky; top: 0; z-index: 2; background: var(--card); padding-bottom: .25rem; }
   .config.com-abas .cat-resumo { margin-top: .4rem; }
   .config.com-abas .cat-chips { margin-bottom: .2rem; }

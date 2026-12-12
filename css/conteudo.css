@@ -16,7 +16,7 @@
   .cn-nova-nome { flex: 1 1 12rem; min-width: 0; box-sizing: border-box; padding: .45rem .6rem; border: 1.5px solid var(--line); border-radius: calc(.5rem * var(--raio)); background: var(--card); color: inherit; font: inherit; }
 
   /* cartão da disciplina */
-  .cn-lista { display: grid; gap: .5rem; align-content: start; }
+  .cn-lista { display: grid; gap: .5rem; align-content: start; grid-auto-rows: max-content; overflow-y: auto; padding-right: .15rem; }
   .cn-card { --cor: var(--soft); min-width: 0; border: 1px solid var(--line); border-radius: calc(.8rem * var(--raio)); background: var(--card); overflow: hidden; }
   .cn-card:not(.fechado) { border-color: color-mix(in srgb, var(--soft) 45%, var(--line)); }
   .cn-cab { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; column-gap: .6rem; width: 100%; box-sizing: border-box; padding: .7rem .85rem; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }

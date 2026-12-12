@@ -8,10 +8,11 @@
      - GERAR PELA EMENTA: copie o pedido pronto, cole no Claude junto com a ementa, cole a resposta de volta e confira a prévia antes de adicionar.
        Aceita qualquer lista com recuo, "-", "1.", "1.1" ou "#" (ver js/core/topicos.js)
    Os dados ficam em Semestre (js/core/semestre.js), em disciplina.topicos: vão para o Sheets junto com o resto, quando a sincronização estiver ligada.
-   Configuração (js/paginas.js ou ⚙ do quadro): { titulo }. Estilos em css/conteudo.css (prefixo "cn-"). Regras da lista em js/core/topicos.js. */
+   O quadro tem altura máxima e a lista rola por dentro (⚙, em rem; 0 = sem limite).
+   Configuração (js/paginas.js ou ⚙ do quadro): { titulo, altura }. Estilos em css/conteudo.css (prefixo "cn-"). Regras da lista em js/core/topicos.js. */
 Containers.registrar('conteudo', ctx => {
   const h = Util.h;
-  const PADRAO = { titulo: 'Conteúdo das disciplinas' };
+  const PADRAO = { titulo: 'Conteúdo das disciplinas', altura: 36 };
   const c = () => Object.assign({}, PADRAO, ctx.def());
   let sel = null;                                                  // semestre mostrado (padrão: um planejado, senão o atual)
   const abertos = new Set();                                       // disciplinas abertas (só nesta tela)
@@ -147,7 +148,8 @@ Containers.registrar('conteudo', ctx => {
     if (discs().reduce((n, d) => n + Topicos.limpar(d.topicos, mantem), 0)) { silencio = true; try { Semestre.salvar(); } finally { silencio = false; } }
     q('.cn-titulo').textContent = c().titulo;
     desenharAbas();
-    const ds = discs(), lst = q('.cn-lista');
+    const ds = discs(), lst = q('.cn-lista'), alt = Number(c().altura);
+    lst.style.maxHeight = alt > 0 ? alt + 'rem' : '';
     q('.cn-vazio').hidden = ds.length > 0;
     lst.replaceChildren(...ds.map(cartao));
     q('.cn-nova-linha').hidden = !adicionando;
@@ -291,7 +293,8 @@ Containers.registrar('conteudo', ctx => {
   };
 
   /* ---------- ⚙ ---------- */
-  const CAMPOS = [{ chave: 'titulo', rotulo: 'Título', tipo: 'texto' }];
+  const CAMPOS = [{ chave: 'titulo', rotulo: 'Título', tipo: 'texto' },
+    { chave: 'altura', rotulo: 'Altura máxima da lista (rem)', tipo: 'numero', min: 0, max: 200, dica: '0 = sem limite. Passando disso, a lista rola por dentro. 1 rem ≈ 16 px.' }];
   q('.cn-engrenagem').onclick = () => Painel.abrir({
     id: 'cfg:' + ctx.id, titulo: c().titulo, subtitulo: 'Conteúdo · as mudanças valem na hora', alvo: raiz, campos: CAMPOS, valores: () => Object.assign({}, c()),
     aoMudar: (k, v) => { ctx.ajustar({ [k]: v }); desenhar(); Painel.titulo(c().titulo); }

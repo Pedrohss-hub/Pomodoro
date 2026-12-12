@@ -41,7 +41,7 @@ const Configuracoes = (() => {
   function montarBarra() {
     const raiz = lugar(); if (!raiz || barra) return;
     barra = h('div', 'pn-abas cfg-abas'); barra.setAttribute('role', 'tablist');
-    ABAS.forEach(([k, rot]) => { const b = h('button', 'pn-aba', rot); b.type = 'button'; b.dataset.aba = k; b.setAttribute('role', 'tab'); b.onclick = () => { abaAtual = k; atualizar(); }; barra.append(b); });
+    ABAS.forEach(([k, rot]) => { const b = h('button', 'pn-aba', rot); b.type = 'button'; b.dataset.aba = k; b.setAttribute('role', 'tab'); b.onclick = () => { abaAtual = k; atualizar(); raiz.scrollTop = 0; }; barra.append(b); });
     raiz.classList.add('com-abas'); raiz.prepend(barra);
     [...raiz.children].forEach(e => { if (e !== barra && !e.dataset.aba && e.tagName !== 'DATALIST') e.dataset.aba = 'geral'; });   // o que não disser a aba fica em Geral
     atualizar();

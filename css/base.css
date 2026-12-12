@@ -111,6 +111,7 @@
   #lista { max-height: 26rem; overflow: auto; }
   .modos button:disabled { opacity: .5; cursor: default; }
   dialog { width: min(34rem, 92vw); border: none; border-radius: calc(1rem * var(--raio)); padding: 0; background: var(--card); color: var(--ink); }
+  dialog { margin: 6vh auto auto; max-height: 88vh; }   /* presa no alto: se o conteúdo muda, só a borda de baixo se move */
   dialog::backdrop { background: rgba(35, 32, 58, .5); }
   .dlg-corpo { padding: 1.25rem; }
   .dlg-topo { display: flex; justify-content: space-between; align-items: center; }
