@@ -102,7 +102,9 @@
   .pl-col.passado .pl-card.atrasada { opacity: 1; }
 
   /* contador de optativas */
-  .pl-reqs-box { margin: 0 0 1rem; }
+  .pl-reqs-box { margin: 0 0 1rem; position: relative; }
+  .pl-reqs-box::details-content { overflow: visible; }
+  .pl-reqs-box > .cx-corpo { position: absolute; top: 100%; left: 0; right: 0; z-index: 20; max-height: 60vh; overflow-y: auto; background: var(--card); border: 1.5px solid var(--line); border-radius: calc(.8rem * var(--raio)); box-shadow: 0 14px 40px rgba(35, 32, 58, .2); }
   .pl-reqs { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: calc(.6rem * var(--esp)); margin-top: .75rem; }
   .pl-req { background: var(--card); border: 1.5px solid var(--line); border-radius: calc(.8rem * var(--raio)); padding: .6rem .8rem; }
   .pl-req.largo { grid-column: span 2; }

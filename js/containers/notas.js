@@ -17,12 +17,12 @@
      ou Personalizada: a REC vira o item "Prova de recuperação" nas médias calculadas) e a nota final máxima após a REC (opcional). Os limites e os
      pesos padrão ficam nas regras do semestre (⚙). Durante o semestre, "Precisa de X" mostra duas metas: passar direto e pelo menos ir à REC.
    Com a disciplina fechada, o cabeçalho já mostra "Precisa de X nas que faltam" (a nota que falta tirar para chegar à média mínima).
-   O quadro tem altura máxima (⚙, em rem; 0 = sem limite) e rola por dentro; as disciplinas começam fechadas (só o nome, a situação e a média).
+   A lista tem altura FIXA (⚙, em rem; 0 = cresce com o conteúdo) e rola por dentro; as disciplinas começam fechadas (só o nome, a situação e a média).
    Regras do semestre (⚙): média mínima, presença mínima em % e nota máxima. Ficam junto das disciplinas, em Semestre.
    Configuração (js/paginas.js ou ⚙ do quadro): { titulo, altura }. Estilos em css/semestre.css. */
 Containers.registrar('notas', ctx => {
   const h = Util.h;
-  const PADRAO = { titulo: 'Notas e média', altura: 28 };
+  const PADRAO = { titulo: 'Notas e média', altura: 32 };
   const c = () => Object.assign({}, PADRAO, ctx.def());
   const fmt = Semestre.formatar;
   const abertos = new Set();                                       // disciplinas abertas (só nesta tela; começam fechadas)
@@ -349,7 +349,7 @@ Containers.registrar('notas', ctx => {
     const S = Semestre.dados();
     q('.not-titulo').textContent = c().titulo;
     const alt = Number(c().altura);
-    q('.not-lista').style.maxHeight = alt > 0 ? alt + 'rem' : '';
+    q('.not-lista').style.height = alt > 0 ? alt + 'rem' : '';
     q('.not-vazio').hidden = Semestre.doSemestre(Semestre.vigente()).length > 0;
     q('.not-lista').replaceChildren(...Semestre.doSemestre(Semestre.vigente()).map(cartao));
   }
@@ -365,7 +365,7 @@ Containers.registrar('notas', ctx => {
   const regras = () => Semestre.dados().regras;
   const CAMPOS = [
     { chave: 'titulo', rotulo: 'Título', tipo: 'texto' },
-    { chave: 'altura', rotulo: 'Altura máxima do quadro (rem)', tipo: 'numero', min: 0, max: 200, dica: '0 = sem limite. Passando disso, o quadro rola por dentro. 1 rem ≈ 16 px.' },
+    { chave: 'altura', rotulo: 'Altura da lista (rem)', tipo: 'numero', min: 0, max: 200, dica: 'O quadro fica sempre deste tamanho e a lista rola por dentro. 0 = cresce com o conteúdo. 1 rem ≈ 16 px.' },
     { chave: 'media', rotulo: 'Média mínima para passar', tipo: 'texto', dica: 'Pode usar vírgula (ex.: 5 ou 6,5).' },
     { chave: 'presenca', rotulo: 'Presença mínima (%)', tipo: 'numero', min: 0, max: 100 },
     { chave: 'max', rotulo: 'Nota máxima', tipo: 'numero', min: 1, max: 1000 },

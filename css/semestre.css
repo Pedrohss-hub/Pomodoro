@@ -5,6 +5,7 @@
   .hor-aviso { margin: .5rem 0 0; color: var(--erro); font-size: .82rem; font-weight: 600; }
 
   /* tabela da semana */
+  .hor-corpo { overflow-y: auto; }
   .hor-rolagem { overflow-x: auto; }
   .hor-tabela { display: grid; grid-template-columns: 2.6rem repeat(var(--hor-cols, 5), minmax(3.6rem, 1fr)); gap: 0 .25rem; min-width: 0; }
   .hor-dia-cab { padding: .2rem 0 .35rem; text-align: center; font-size: .75rem; font-weight: 700; color: var(--soft); }
@@ -41,7 +42,7 @@
   .hd-linha input[type="text"] { grid-column: 1 / 4; }
 
   /* notas: visual leve, sem bordas pesadas; destaque só por peso de fonte e cinza */
-  .not-lista { display: grid; gap: .5rem; overflow-y: auto; align-content: start; padding-right: .15rem; }
+  .not-lista { display: grid; gap: .5rem; overflow-y: auto; align-content: start; grid-auto-rows: max-content; padding-right: .15rem; }
   .not-card { --cor: var(--soft); min-width: 0; border: 1px solid var(--line); border-radius: calc(.8rem * var(--raio)); background: var(--card); overflow: hidden; }
   .not-card:not(.fechado) { border-color: color-mix(in srgb, var(--soft) 45%, var(--line)); }
   .not-cab { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; column-gap: .6rem; row-gap: .1rem; width: 100%; box-sizing: border-box; padding: .7rem .85rem; border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }

@@ -29,6 +29,7 @@ Containers.registrar('cartao', ctx => {
   function render() {
     q('.ca-titulo').textContent = c().titulo; q('.ca-msg').textContent = msg;
     const fat = q('.ca-faturas'), pes = q('.ca-pessoas'); fat.replaceChildren(); pes.replaceChildren(); aviso('');
+    fat.classList.remove('fixa'); pes.classList.remove('fixa');
     const id = fonteId();
     if (!id) {
       aviso('Escolha no ⚙ a fonte dos lançamentos (a mesma da aba Transações).');
@@ -39,11 +40,13 @@ Containers.registrar('cartao', ctx => {
     const f = Fontes.obter(id); if (!f) return aviso('A fonte escolhida não existe mais. Escolha outra no ⚙.');
     const reg = Fontes.registrosEmCache(id); if (!reg) return aviso(msg ? '' : 'Carregando…');
     const lanc = Financeiro.normalizar(reg.registros);
+    pes.classList.add('fixa');                                     // abrir uma pessoa não muda o tamanho do quadro
 
     // faturas por mês de vencimento, só das contas que são cartão
     const cartoes = Contas.lista().filter(k => k.tipo === 'cartao');
     if (!cartoes.length) fat.append(h('p', 'ca-nada', 'Nenhum cartão de crédito cadastrado. Em Configurações → Esta página → “Contas e cartões”, adicione o cartão com os dias de fechamento e vencimento.'));
     else {
+      fat.classList.add('fixa');                                   // mês ou ano: mesmo tamanho
       const filtro = c().cartao && Contas.achar(c().cartao) ? Contas.achar(c().cartao).nome : '';
       const doCartao = lanc.filter(l => l.tipo === 'saida' && Contas.ehCartao(l.conta) && (!filtro || norm(l.conta) === norm(filtro)));
       const ini = Periodo.atual().inicio, n = Periodo.atual().tipo === 'ano' ? 12 : 6, meses = [];

@@ -125,7 +125,7 @@ Containers.registrar('lancamentos', ctx => {
   function render() {
     q('.lc-titulo').textContent = c().titulo;
     const vazio = q('.lc-vazio'), lista = q('.lc-lista'), id = fonteId(), f = id ? Fontes.obter(id) : null;
-    lista.replaceChildren(); vazio.replaceChildren(); vazio.hidden = true; form.hidden = true; filtros.hidden = true; q('.lc-totais').replaceChildren();
+    lista.replaceChildren(); lista.classList.remove('fixa'); vazio.replaceChildren(); vazio.hidden = true; form.hidden = true; filtros.hidden = true; q('.lc-totais').replaceChildren();
     q('.lc-msg').textContent = msg;
     if (!id || !f) {
       vazio.hidden = false;
@@ -141,7 +141,7 @@ Containers.registrar('lancamentos', ctx => {
     if (f.modo === 'auto') form.hidden = false;
     else vazio.hidden = false, vazio.append(h('p', null, 'Esta fonte é “Minha aba”: o site só mostra os lançamentos (para lançar pelo site, use uma fonte Automática).'));
     if (faltando.some(k => k === 'data' || k === 'valor')) { vazio.hidden = false; vazio.append(h('p', null, 'Faltam colunas na aba: ' + faltando.join(', ') + '. Confira os campos no ⚙ → Fonte de dados.')); }
-    filtros.hidden = false;
+    filtros.hidden = false; lista.classList.add('fixa');
     const doP = doPeriodo(lanc); totais(doP);
     const vis = doP.filter(passaFiltro).sort((a, b) => a.iso < b.iso ? 1 : a.iso > b.iso ? -1 : (b.linha || 0) - (a.linha || 0));
     if (!vis.length) lista.append(h('p', 'lc-nada', doP.length ? 'Nenhum lançamento com esses filtros.' : 'Nenhum lançamento em ' + Periodo.atual().rotulo + '.'));

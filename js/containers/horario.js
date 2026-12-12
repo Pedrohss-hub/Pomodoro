@@ -13,7 +13,7 @@
    Dias da semana pelo navegador (Intl): nenhum nome fixo no código. Estilos em css/semestre.css. */
 Containers.registrar('horario', ctx => {
   const h = Util.h;
-  const PADRAO = { titulo: 'Horário das disciplinas', inicio: null, compactar: true };
+  const PADRAO = { titulo: 'Horário das disciplinas', inicio: null, compactar: true, altura: 30 };
   const c = () => Object.assign({}, PADRAO, ctx.def());
   const NOME_DIA = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
   const nomeDia = dia => NOME_DIA.format(new Date(2024, 0, 7 + dia));            // 7/jan/2024 foi um domingo
@@ -36,11 +36,13 @@ Containers.registrar('horario', ctx => {
         <button type="button" class="mini hor-nova">+ Disciplina</button>
         <button type="button" class="mini hor-engrenagem" title="Configurar" aria-label="Configurar">⚙</button></div></div>
     <div class="hor-abas" role="tablist" aria-label="Semestres"></div>
+    <div class="hor-corpo">
     <div class="hor-abas-acoes"></div>
     <p class="dica hor-vazio" hidden>Nenhuma disciplina neste semestre. Clique em “+ Disciplina” e coloque os dias e horários das aulas.</p>
     <div class="hor-rolagem"><div class="hor-tabela" role="table" aria-label="Horário da semana"></div></div>
     <p class="hor-aviso" role="status" hidden></p>
-    <div class="hor-lista" aria-label="Disciplinas do semestre"></div>`;
+    <div class="hor-lista" aria-label="Disciplinas do semestre"></div>
+    </div>`;
   const q = s => raiz.querySelector(s);
 
   /* ---------- tabela ---------- */
@@ -99,6 +101,8 @@ Containers.registrar('horario', ctx => {
 
   function desenhar() {
     q('.hor-titulo').textContent = c().titulo;
+    const alt = Number(c().altura);
+    q('.hor-corpo').style.height = alt > 0 ? alt + 'rem' : '';
     const S = { disciplinas: discs() }, tabela = q('.hor-tabela'), aviso = q('.hor-aviso');
     desenharAbas();
     const usados = new Set();
@@ -250,11 +254,12 @@ Containers.registrar('horario', ctx => {
   /* ---------- ⚙ ---------- */
   const CAMPOS = [
     { chave: 'titulo', rotulo: 'Título', tipo: 'texto' },
+    { chave: 'altura', rotulo: 'Altura do quadro (rem)', tipo: 'numero', min: 0, max: 200, dica: 'O quadro fica sempre deste tamanho e rola por dentro. 0 = cresce com o conteúdo.' },
     { chave: 'compactar', rotulo: 'Esconder horas seguidas sem aula', tipo: 'caixa', dica: 'Manhã e noite sem nada no meio? O vazio vira uma faixa estreita.' },
     { chave: 'inicio', rotulo: 'A semana começa no(a)', tipo: 'selecao', numero: true,
       opcoes: [[0, maiuscula(nomeDia(0))], [1, maiuscula(nomeDia(1))], [6, maiuscula(nomeDia(6))]], dica: 'Segunda a sexta aparecem sempre; sábado e domingo só se tiverem aula.' }
   ];
-  const mudar = (k, v) => { ctx.ajustar({ [k]: v }); desenhar(); Painel.titulo(c().titulo); };
+  const mudar = (k, v) => { ctx.ajustar({ [k]: k === 'altura' ? Math.max(0, Number(v) || 0) : v }); desenhar(); Painel.titulo(c().titulo); };
   q('.hor-engrenagem').onclick = () => Painel.abrir({
     id: 'cfg:' + ctx.id, titulo: c().titulo, subtitulo: 'Horário · as mudanças valem na hora', alvo: raiz,
     campos: CAMPOS, valores: () => Object.assign({}, c(), { inicio: primeiroDia() }), aoMudar: mudar

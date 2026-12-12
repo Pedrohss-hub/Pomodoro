@@ -8,7 +8,7 @@
      - GERAR PELA EMENTA: copie o pedido pronto, cole no Claude junto com a ementa, cole a resposta de volta e confira a prévia antes de adicionar.
        Aceita qualquer lista com recuo, "-", "1.", "1.1" ou "#" (ver js/core/topicos.js)
    Os dados ficam em Semestre (js/core/semestre.js), em disciplina.topicos: vão para o Sheets junto com o resto, quando a sincronização estiver ligada.
-   O quadro tem altura máxima e a lista rola por dentro (⚙, em rem; 0 = sem limite).
+   A lista tem altura FIXA e rola por dentro, para o quadro não mudar de tamanho (⚙, em rem; 0 = cresce com o conteúdo).
    Configuração (js/paginas.js ou ⚙ do quadro): { titulo, altura }. Estilos em css/conteudo.css (prefixo "cn-"). Regras da lista em js/core/topicos.js. */
 Containers.registrar('conteudo', ctx => {
   const h = Util.h;
@@ -149,7 +149,7 @@ Containers.registrar('conteudo', ctx => {
     q('.cn-titulo').textContent = c().titulo;
     desenharAbas();
     const ds = discs(), lst = q('.cn-lista'), alt = Number(c().altura);
-    lst.style.maxHeight = alt > 0 ? alt + 'rem' : '';
+    lst.style.height = alt > 0 ? alt + 'rem' : '';
     q('.cn-vazio').hidden = ds.length > 0;
     lst.replaceChildren(...ds.map(cartao));
     q('.cn-nova-linha').hidden = !adicionando;
@@ -294,7 +294,7 @@ Containers.registrar('conteudo', ctx => {
 
   /* ---------- ⚙ ---------- */
   const CAMPOS = [{ chave: 'titulo', rotulo: 'Título', tipo: 'texto' },
-    { chave: 'altura', rotulo: 'Altura máxima da lista (rem)', tipo: 'numero', min: 0, max: 200, dica: '0 = sem limite. Passando disso, a lista rola por dentro. 1 rem ≈ 16 px.' }];
+    { chave: 'altura', rotulo: 'Altura da lista (rem)', tipo: 'numero', min: 0, max: 200, dica: 'O quadro fica sempre deste tamanho e a lista rola por dentro. 0 = cresce com o conteúdo. 1 rem ≈ 16 px.' }];
   q('.cn-engrenagem').onclick = () => Painel.abrir({
     id: 'cfg:' + ctx.id, titulo: c().titulo, subtitulo: 'Conteúdo · as mudanças valem na hora', alvo: raiz, campos: CAMPOS, valores: () => Object.assign({}, c()),
     aoMudar: (k, v) => { ctx.ajustar({ [k]: v }); desenhar(); Painel.titulo(c().titulo); }

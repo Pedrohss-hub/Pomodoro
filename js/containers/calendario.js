@@ -122,8 +122,8 @@ Containers.registrar('calendario', ctx => {
       q('.cal-mes').textContent = PERIODO.format(primeiroDia) + ' – ' + PERIODO.format(fim) + ano;
     } else {
       q('.cal-mes').textContent = maiuscula(MESES.format(new Date(vis[0], vis[1], 1)));
-      const primeiro = new Date(vis[0], vis[1], 1), desloc = (primeiro.getDay() - ini + 7) % 7, dias = new Date(vis[0], vis[1] + 1, 0).getDate();
-      primeiroDia = new Date(vis[0], vis[1], 1 - desloc); semanas = Math.ceil((desloc + dias) / 7);
+      const primeiro = new Date(vis[0], vis[1], 1), desloc = (primeiro.getDay() - ini + 7) % 7;
+      primeiroDia = new Date(vis[0], vis[1], 1 - desloc); semanas = 6;                                   // sempre 6 linhas: o quadro não muda de tamanho de um mês para outro
     }
     const ant = q('.cal-ant'), prox = q('.cal-prox'), rotAnt = sem ? 'Semana anterior' : 'Mês anterior', rotProx = sem ? 'Próxima semana' : 'Próximo mês';
     [[ant, rotAnt], [prox, rotProx]].forEach(([b, t]) => { b.title = t; b.setAttribute('aria-label', t); }); q('.cal-hoje').title = sem ? 'Voltar para a semana de hoje' : 'Voltar para o mês de hoje';
