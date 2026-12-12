@@ -55,7 +55,15 @@ Containers.registrar('cartao', ctx => {
     return { estado, fecha: igual ? cs[0].fecha : null, venc: igual ? cs[0].venc : null };
   }
 
+  // redesenhar troca o conteúdo e a tela "pula": guarda e devolve a rolagem da página, dos painéis que a contêm e da lista de itens
   function render() {
+    const salvos = []; for (let e = raiz.parentElement; e; e = e.parentElement) if (e.scrollTop) salvos.push([e, e.scrollTop]);
+    const wy = window.scrollY, wx = window.scrollX, lista = q('.ca-lista'), ly = lista ? lista.scrollTop : 0;
+    desenhar();
+    const volta = () => { salvos.forEach(([e, t]) => { e.scrollTop = t; }); if (window.scrollY !== wy) window.scrollTo(wx, wy); const l = q('.ca-lista'); if (l) l.scrollTop = ly; };
+    volta(); requestAnimationFrame(volta);
+  }
+  function desenhar() {
     q('.ca-titulo').textContent = c().titulo; q('.ca-msg').textContent = msg;
     const fat = q('.ca-faturas'), pes = q('.ca-pessoas'); fat.replaceChildren(); pes.replaceChildren(); aviso('');
     const id = fonteId();
