@@ -12,6 +12,7 @@
            medias:     [ { id, nome, op, entradas, se, senao } ],   // médias calculadas (opcional; ver "a conta da média" abaixo)
            final: '',                                       // id da média que vale como final ('' = a última)
            requisitos: [ { id, nome, feito } ],            // coisas que precisam ser cumpridas (entregar trabalho, etc.), sem nota
+           topicos:    [ { id, nome, feito, subs: [...] } ],  // conteúdo da disciplina em níveis livres; só o 1º nível tem "feito" (ver js/core/topicos.js e containers/conteudo.js)
            aulas, faltas,                                   // aulas previstas no semestre e faltas até agora (0 = não controlar)
            rec: { tem, modelo, pm, pr, teto, nota } } ] }   // recuperação (ver abaixo); tudo opcional
 
@@ -35,7 +36,7 @@
      Semestre.recConfig(d)                 { tem, modelo, pm, pr, teto, nota } já com os padrões do semestre aplicados
      Semestre.minutos('08:30') / hora(510) conversões
      Semestre.formatar(6.5)                número no idioma do navegador
-   Carregue depois de armazem.js e util.js, antes dos arquivos de js/containers/. */
+   Carregue depois de armazem.js, util.js e topicos.js, antes dos arquivos de js/containers/. */
 const Semestre = (() => {
   const CHAVE = 'semestre';
   const PALETA = [210, 150, 25, 285, 345, 175, 50, 250];            // matizes (HSL) das cores automáticas
@@ -49,10 +50,11 @@ const Semestre = (() => {
     if (!Array.isArray(o.semestres) || !o.semestres.length) o.semestres = [{ id: 'atual', nome: 'Semestre atual' }];
     if (!o.semestres.some(x => x.id === o.vigente)) o.vigente = o.semestres[0].id;
     o.disciplinas = (Array.isArray(o.disciplinas) ? o.disciplinas : []).map(d => Object.assign({
-      id: novoId(), nome: '', codigo: '', cor: '', horarios: [], avaliacoes: [], medias: [], final: '', requisitos: [], aulas: 0, faltas: 0
+      id: novoId(), nome: '', codigo: '', cor: '', horarios: [], avaliacoes: [], medias: [], final: '', requisitos: [], topicos: [], aulas: 0, faltas: 0
     }, d));
     o.disciplinas.forEach(d => {
       if (!o.semestres.some(x => x.id === d.sem)) d.sem = o.vigente;                                    // sem semestre = o atual
+      d.topicos = Topicos.normalizar(d.topicos);                                                        // lista de tópicos limpa (disciplinas antigas ficam com [])
       d.rec = Object.assign({ tem: '', modelo: 'padrao', pm: '', pr: '', teto: '', nota: '' }, d.rec && typeof d.rec === 'object' ? d.rec : null);
     });
     return o;

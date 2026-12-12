@@ -19,6 +19,7 @@ const PAGINAS = [
     containers: [
       { id: 'horario', tipo: 'horario', layout: 'principal', ordem: 1, col: 1, lin: 1, titulo: 'Horário das disciplinas' },
       { id: 'notas', tipo: 'notas', layout: 'principal', ordem: 2, col: 2, lin: 1, titulo: 'Notas e média' },
+      { id: 'conteudo', tipo: 'conteudo', layout: 'principal', ordem: 4, ocupa: 2, titulo: 'Conteúdo das disciplinas' },   // tópicos e subtópicos de cada disciplina (também dos semestres planejados); sem col/lin: entra no 1º espaço livre
       { id: 'grade-fixo', tipo: 'fixo', layout: 'principal', ordem: 3, col: 1, lin: 2, ocupa: 2, titulo: 'Planejador de grade', alvo: '#pg-grade', envolver: true, exceto: '.pl-dados',
         painel: { botaoEm: '.pl-ctrl', secoes: [ { alvo: '#pg-grade .pl-dados' } ] } }   // ⚙ do planejador: Dados e backup
     ] },
