@@ -3,6 +3,7 @@
    (js/core/financeiro.js): só gastos MEUS contam como saída; aporte, transferência e empréstimo não são gasto; o que é de outra pessoa fica "a receber".
    Para outros números (horas, contagens, médias) use o "Resumo com números" (numeros.js), que aceita qualquer fonte.
    Configuração: { titulo, fonte }. Sem fonte: "escolha uma fonte" (e um botão para usar a fonte "transacoes", se ela existir). Os valores levam .valor (ocultar valores).
+   "Em carteira" = soma dos saldos de todos os meses (entradas − saídas minhas) até hoje; vem em destaque no topo e não segue o ◀ mês ▶, só o limite dele.
    Criado pela tela com "+ Contêiner". Estilo: css/lancamentos.css (lc-chip) e css/financeiro.css (rf-*). Carregue depois de lancamentos.js. */
 Containers.registrar('resumofin', ctx => {
   const h = Util.h, PADRAO = { titulo: 'Resumo do período', fonte: '' };
@@ -44,6 +45,10 @@ Containers.registrar('resumofin', ctx => {
       const e = h('div', 'lc-chip ' + (cls || '')); e.append(h('span', 'lc-chip-rot', rot), Moeda.valor(v));
       const t = extra || variacao(v, va); if (t) e.append(h('span', 'lc-chip-extra rf-var', t)); chips.append(e);
     };
+    // o saldo da carteira: soma dos saldos de todos os meses até hoje (ou até o fim do mês escolhido, se ele já passou)
+    const hoje = Financeiro.hojeIso(), cart = Financeiro.carteira(lanc, per.ate < hoje ? per.ate : hoje), fd = new Intl.DateTimeFormat(undefined, { day: '2-digit', month: '2-digit', year: 'numeric' });
+    const [ca, cm, cd] = cart.ate.split('-').map(Number);
+    chip('Em carteira', cart.total, null, 'carteira ' + (cart.total < 0 ? 'negativo' : 'entrada'), 'soma dos saldos de ' + cart.meses + (cart.meses === 1 ? ' mês' : ' meses') + ' · até ' + fd.format(new Date(ca, cm - 1, cd)));
     chip('Entradas', s.entradas, a.entradas, 'entrada'); chip('Saídas', s.saidas, a.saidas, 'saida', s.previstas ? 'previsto: ' + Moeda.formatar(s.previstas) + ' · ' + variacao(s.saidas, a.saidas) : '');
     chip('Saldo', s.saldo, a.saldo, s.saldo < 0 ? 'negativo' : 'entrada', ''); chip('A receber', s.aReceber, null, 'receber', '');
     aviso('');

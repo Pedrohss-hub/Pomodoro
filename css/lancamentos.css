@@ -70,7 +70,7 @@
   .ca-chip-mes .e { display: flex; align-items: center; gap: .3rem; font-size: .72rem; color: var(--soft); }
   .ca-chip-mes .e::before { content: ""; width: .5rem; height: .5rem; border-radius: 50%; background: var(--est); }
   .ca-chip-mes.futura .e::before { background: transparent; border: 1.5px solid var(--est); }
-  .ca-chip-mes.passada { opacity: .75; }
+  .ca-chip-mes.passada { opacity: .5; filter: grayscale(1); background: color-mix(in srgb, var(--ink) 4%, transparent); }
   .ca-chip-mes[aria-pressed="true"] { opacity: 1; border-color: var(--destaque, var(--ink)); background: color-mix(in srgb, var(--destaque, var(--ink)) 10%, var(--card)); }
 
   /* a fatura escolhida */

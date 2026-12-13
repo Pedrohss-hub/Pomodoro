@@ -88,6 +88,14 @@ const Financeiro = (() => {
     return s;
   }
 
+  // "Em carteira": a soma dos saldos de todos os meses (entradas − saídas minhas, sem previstos futuros), até a data dada (padrão: hoje).
+  // Aporte, transferência, empréstimo e o que é de outras pessoas não entram, como em somas().
+  function carteira(lancamentos, ateIso) {
+    const ate = ateIso || hojeIso(), dentro = lancamentos.filter(l => l.iso <= ate), s = somas(dentro), meses = new Set();
+    dentro.forEach(l => { if (!l.pessoa && (l.tipo === 'entrada' || l.tipo === 'saida') && !previstoAgora(l)) meses.add(l.iso.slice(0, 7)); });
+    return { total: s.saldo, meses: meses.size, ate };
+  }
+
   /* ---------- tabela pronta da planilha (o caso de quem calcula na própria planilha) ---------- */
   function numeroDe(valor, exibido) {
     if (typeof valor === 'number' && Number.isFinite(valor)) return valor;
@@ -151,5 +159,5 @@ const Financeiro = (() => {
     return { rotulos: [], series: [] };
   }
 
-  return { lerTabela, PRESETS, agregar, CAMPOS, TIPOS, criarFonte, normalizar, somas, previstoAgora, paraNumero, hojeIso, tipoChave, rotuloTipo };
+  return { lerTabela, PRESETS, agregar, CAMPOS, TIPOS, criarFonte, normalizar, somas, carteira, previstoAgora, paraNumero, hojeIso, tipoChave, rotuloTipo };
 })();
