@@ -136,3 +136,22 @@
   .co-dias { display: flex; gap: .6rem; flex-basis: 100%; }
   .co-dia { display: flex; align-items: center; gap: .3rem; font-size: .8rem; color: var(--soft); }
   .co-dia input[type="text"] { width: 2.6rem; text-align: center; }
+  /* formulário: campo obrigatório (*), erro de preenchimento, Valor com a moeda e envio em andamento */
+  .lc-campo.obrig > span:first-child::before { content: "* "; }
+  .lc-campo.erro { padding-left: .5rem; border-left: .25rem solid var(--erro, #B3283D); }
+  .lc-campo.erro > span:first-child { color: var(--erro, #B3283D); font-weight: 700; }
+  .lc-campo.erro input, .lc-campo.erro .lc-din { border: 2px solid var(--erro, #B3283D); }
+  .lc-erro-msg { font-size: .78rem; font-weight: 700; color: var(--erro, #B3283D); }
+  .lc-erro-msg::before { content: "⚠ "; }
+  .lc-din { display: flex; align-items: stretch; min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: calc(.4rem * var(--raio)); background: var(--card); }
+  .lc-din:focus-within { border-color: var(--destaque, var(--ink)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--destaque, var(--ink)) 25%, transparent); }
+  .lc-form .lc-din input[type="text"] { flex: 1 1 auto; width: 100%; min-width: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; text-align: right; }
+  .lc-form .lc-din input[type="text"]:focus-visible { outline: none; }
+  .lc-campo.erro .lc-din input[type="text"] { border: 0; }
+  .lc-pre { display: grid; place-items: center; padding: 0 .55rem; background: color-mix(in srgb, var(--ink) 7%, var(--card)); color: var(--soft); font-size: .8rem; font-weight: 700; white-space: nowrap; }
+  .lc-pre[hidden] { display: none; }
+  .lc-item.pendente { opacity: .65; }
+  .lc-gira, .lc-salvar.enviando::before { display: inline-block; width: .95rem; height: .95rem; border: 2px solid color-mix(in srgb, currentColor 25%, transparent); border-top-color: currentColor; border-radius: 50%; animation: lc-gira .8s linear infinite; }
+  .lc-salvar.enviando { display: inline-flex; align-items: center; gap: .45rem; }
+  @keyframes lc-gira { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .lc-gira, .lc-salvar.enviando::before { animation: none; } }

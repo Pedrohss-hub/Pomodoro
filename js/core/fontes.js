@@ -315,7 +315,14 @@ const Fontes = (() => {
   }
 
   // acha, pelo cabeçalho da aba, a letra da coluna de cada campo (assim vale mesmo se você mudar as colunas de lugar no Sheets)
+  // o mapa colunas da aba é lembrado por 5 min (uma ida à planilha a menos a cada gravação); qualquer erro de gravação esquece
+  const COLUNAS_MS = 300000, colCache = {};
   async function colunasParaGravar(f) {
+    const lembrado = colCache[f.id], sig = JSON.stringify([f.aba, f.intervalo, f.linhaCabecalho, f.campos]);
+    if (lembrado && lembrado.sig === sig && Date.now() - lembrado.em < COLUNAS_MS) return lembrado.valor;
+    const valor = await lerColunas(f); colCache[f.id] = { sig, em: Date.now(), valor }; return valor;
+  }
+  async function lerColunas(f) {
     const q = parteIntervalo(f.intervalo || 'A1:' + COLUNA_FINAL);
     const r = await Sheets.ler(f.aba, Util.colunaLetra(q.c0) + q.l0 + ':' + Util.colunaLetra(q.c1 || q.c0 + 25) + (q.l0 + VER_CAB - 1), { retorno: ['exibidos'], limite: 20 });
     if (!r.ok) throw new Error(r.erro || 'não consegui ler o cabeçalho da aba “' + f.aba + '”');
@@ -341,7 +348,13 @@ const Fontes = (() => {
   }
   // grava um registro novo na primeira linha livre da aba da fonte (só fontes Automáticas; "Minha aba" nunca é gravada pelo site)
   // valores: { chave: valor }  (data: Date, 'aaaa-mm-dd' ou { t: [a, m, d] }; hora e duração: minutos; número: número)
-  async function gravar(id, valores = {}) {
+  // opcoes.manterCache: a lista já lida continua na tela (só fica velha, para reler em seguida) em vez de sumir até a releitura terminar
+  function envelhecer(id, opcoes) {
+    if (!(opcoes && opcoes.manterCache)) return tirarCache(id);
+    const f = dados.itens.find(x => x.id === id), c = f && lerCache(f);
+    if (c) LS.set(PREFIXO_CACHE + id, Object.assign({}, c, { em: 0 })); else tirarCache(id);
+  }
+  async function gravar(id, valores = {}, opcoes = {}) {
     const f = dados.itens.find(x => x.id === id); if (!f) throw new Error('fonte não encontrada: ' + id);
     if (f.modo !== 'auto') throw new Error('a fonte “' + f.nome + '” é “Minha aba”: o site só grava em fontes Automáticas');
     if (!f.aba || !f.campos.length) throw new Error('a fonte “' + f.nome + '” ainda não tem aba e campos');
@@ -353,13 +366,13 @@ const Fontes = (() => {
     const { colunas, linhaCabecalho } = await colunasParaGravar(f), porLetra = {};
     f.campos.forEach(c => { if (c.chave in celulas && celulas[c.chave] !== '') porLetra[colunas[c.chave]] = celulas[c.chave]; });
     const d = await Sheets.anexar(f.aba, porLetra, { linhaInicial: linhaCabecalho + 1, colunaChave: colunas[chave.chave] });
-    if (!d || !d.ok) throw erroDoScript(d);
-    tirarCache(id); emitir('fonte-atualizada', { id });                              // quem mostra esta fonte relê da planilha
+    if (!d || !d.ok) { delete colCache[id]; throw erroDoScript(d); }
+    envelhecer(id, opcoes); emitir('fonte-atualizada', { id });                      // quem mostra esta fonte relê da planilha
     return { linha: d.linha };
   }
 
   // muda campos de um registro que já existe (só fontes Automáticas; "Minha aba" nunca é gravada pelo site). Só as colunas dos campos pedidos são tocadas.
-  async function atualizar(id, linha, valores = {}) {
+  async function atualizar(id, linha, valores = {}, opcoes = {}) {
     const f = dados.itens.find(x => x.id === id); if (!f) throw new Error('fonte não encontrada: ' + id);
     if (f.modo !== 'auto') throw new Error('a fonte “' + f.nome + '” é “Minha aba”: o site só grava em fontes Automáticas');
     if (!Number.isInteger(linha) || linha < 1) throw new Error('não sei qual é a linha deste registro; atualize a lista e tente de novo');
@@ -369,13 +382,13 @@ const Fontes = (() => {
     const { colunas } = await colunasParaGravar(f);
     for (const k of chaves) {
       const d = await Sheets.escrever(f.aba, colunas[k] + linha, [[celulas[k]]]);
-      if (!d || !d.ok) throw erroDoScript(d);
+      if (!d || !d.ok) { delete colCache[id]; throw erroDoScript(d); }
     }
-    tirarCache(id); emitir('fonte-atualizada', { id });
+    envelhecer(id, opcoes); emitir('fonte-atualizada', { id });
     return { linha };
   }
   // apaga a linha de um registro SÓ se as colunas conferidas ainda mostrarem o que você viu (conferir: { chave: 'texto exibido' })
-  async function excluirRegistro(id, linha, conferir = {}) {
+  async function excluirRegistro(id, linha, conferir = {}, opcoes = {}) {
     const f = dados.itens.find(x => x.id === id); if (!f) throw new Error('fonte não encontrada: ' + id);
     if (f.modo !== 'auto') throw new Error('a fonte “' + f.nome + '” é “Minha aba”: o site só apaga registros de fontes Automáticas');
     if (!Number.isInteger(linha) || linha < 1) throw new Error('não sei qual é a linha deste registro; atualize a lista e tente de novo');
@@ -384,8 +397,8 @@ const Fontes = (() => {
     Object.keys(conferir).forEach(k => { if (colunas[k]) conf[colunas[k]] = String(conferir[k]); });
     if (!Object.keys(conf).length) throw new Error('sem como conferir a linha antes de apagar; nada foi apagado');
     const d = await Sheets.apagarLinha(f.aba, linha, { conferir: conf, como: 'excluir' });
-    if (!d || !d.ok) throw erroDoScript(d);
-    tirarCache(id); emitir('fonte-atualizada', { id });
+    if (!d || !d.ok) { delete colCache[id]; throw erroDoScript(d); }
+    envelhecer(id, opcoes); emitir('fonte-atualizada', { id });
     return { linha };
   }
 
