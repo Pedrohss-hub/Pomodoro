@@ -52,6 +52,7 @@ const Fontes = (() => {
     if (!/^[a-z][a-z0-9_]{0,29}$/i.test(chave) || chave === 'linha') return null;
     const o = { chave, cabecalho: String((c && c.cabecalho) || '').trim().slice(0, 60), tipo: TIPOS.includes(c && c.tipo) ? c.tipo : 'texto' };
     if (c && c.obrigatorio) o.obrigatorio = true;
+    if (c && c.opcional) o.opcional = true;                       // a coluna pode não existir na aba
     return o;
   }
   function limparFonte(f) {
@@ -329,9 +330,17 @@ const Fontes = (() => {
     const ex = r.exibidos || [], ic = acharCabecalho(ex, f.campos, f.linhaCabecalho);
     if (ic < 0 || !ex[ic]) throw new Error('não achei o cabeçalho da aba “' + f.aba + '”. Use “Criar aba no Google Sheets” ou confira os nomes dos campos.');
     const hn = ex[ic].map(norm), colunas = {}, faltando = [];
-    f.campos.forEach(c => { const i = hn.findIndex(x => x && x === norm(c.cabecalho || c.chave)); if (i < 0) faltando.push(c.cabecalho || c.chave); else colunas[c.chave] = Util.colunaLetra(q.c0 + i); });
+    f.campos.forEach(c => { const i = hn.findIndex(x => x && x === norm(c.cabecalho || c.chave)); if (i >= 0) colunas[c.chave] = Util.colunaLetra(q.c0 + i); else if (!c.opcional) faltando.push(c.cabecalho || c.chave); });
     if (faltando.length) throw new Error('não achei na aba as colunas: ' + faltando.join(', '));
     return { colunas, linhaCabecalho: q.l0 + ic };
+  }
+  // como colunasParaGravar, mas exige a coluna opcional quando há valor para ela (relê o cabeçalho antes de reclamar)
+  async function colunasPara(f, celulas) {
+    const falta = r => f.campos.filter(c => c.opcional && !vazio(celulas[c.chave]) && !r.colunas[c.chave]).map(c => c.cabecalho || c.chave);
+    let r = await colunasParaGravar(f);
+    if (falta(r).length) { delete colCache[f.id]; r = await colunasParaGravar(f); }
+    if (falta(r).length) throw new Error('crie na aba “' + f.aba + '” a coluna: ' + falta(r).join(', '));
+    return r;
   }
   // valor do campo -> o que vai para a célula (datas e durações no formato que a própria leitura entende)
   function paraCelula(c, v) {
@@ -363,7 +372,7 @@ const Fontes = (() => {
     if (faltam.length) throw new Error('preencha: ' + faltam.join(', '));
     const celulas = {}; f.campos.forEach(c => { if (c.chave in valores) celulas[c.chave] = paraCelula(c, valores[c.chave]); });
     Util.exigirInternet();
-    const { colunas, linhaCabecalho } = await colunasParaGravar(f), porLetra = {};
+    const { colunas, linhaCabecalho } = await colunasPara(f, celulas), porLetra = {};
     f.campos.forEach(c => { if (c.chave in celulas && celulas[c.chave] !== '') porLetra[colunas[c.chave]] = celulas[c.chave]; });
     const d = await Sheets.anexar(f.aba, porLetra, { linhaInicial: linhaCabecalho + 1, colunaChave: colunas[chave.chave] });
     if (!d || !d.ok) { delete colCache[id]; throw erroDoScript(d); }
@@ -379,8 +388,9 @@ const Fontes = (() => {
     const chaves = Object.keys(valores).filter(k => f.campos.some(c => c.chave === k)); if (!chaves.length) return { linha };
     const celulas = {}; chaves.forEach(k => { celulas[k] = paraCelula(f.campos.find(c => c.chave === k), valores[k]); });
     Util.exigirInternet();
-    const { colunas } = await colunasParaGravar(f);
+    const { colunas } = await colunasPara(f, celulas);
     for (const k of chaves) {
+      if (!colunas[k]) continue;                                                    // opcional sem coluna e sem valor: nada a limpar
       const d = await Sheets.escrever(f.aba, colunas[k] + linha, [[celulas[k]]]);
       if (!d || !d.ok) { delete colCache[id]; throw erroDoScript(d); }
     }

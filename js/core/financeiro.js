@@ -36,7 +36,8 @@ const Financeiro = (() => {
     { chave: 'parcela', cabecalho: 'Parcela', tipo: 'texto' },
     { chave: 'previsto', cabecalho: 'Previsto', tipo: 'simnao' },
     { chave: 'recebido', cabecalho: 'Recebido', tipo: 'simnao' },
-    { chave: 'obs', cabecalho: 'Observação', tipo: 'texto' }
+    { chave: 'obs', cabecalho: 'Observação', tipo: 'texto' },
+    { chave: 'guardado', cabecalho: 'Guardado em', tipo: 'data', opcional: true }      // quando separei o dinheiro: o gasto conta nesta data
   ];
   const norm = s => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   const p2 = n => String(n).padStart(2, '0');
@@ -47,6 +48,14 @@ const Financeiro = (() => {
   function criarFonte(nome = 'Lançamentos') {                       // o id 'transacoes' fica (as telas já guardadas o usam); o nome da aba é o que aparece na planilha
     return Fontes.criar({ id: 'transacoes', nome, modo: 'auto', aba: nome, campos: CAMPOS.map(c => Object.assign({}, c)) });
   }
+  // fonte criada antes da coluna "Guardado em": acrescenta o campo (a coluna na aba é você quem cria)
+  function garantirCampos(id) {
+    const f = Fontes.obter(id); if (!f || f.modo !== 'auto') return;
+    const tem = k => f.campos.some(c => c.chave === k);
+    if (tem('data') && tem('valor') && tem('tipo') && !tem('guardado')) Fontes.ajustar(id, { campos: f.campos.concat(Object.assign({}, CAMPOS.find(c => c.chave === 'guardado'))) });
+  }
+  // para contar GASTO: a saída minha com "Guardado em" vale nessa data. A fatura do cartão continua usando a data original.
+  const porGasto = lanc => lanc.map(l => l.guardado && l.tipo === 'saida' && !l.pessoa ? Object.assign({}, l, { iso: l.guardado, previsto: l.guardado > hojeIso() }) : l);
   function paraNumero(v) {
     let s = String(v == null ? '' : v).replace(/[^\d.,-]/g, '');
     if (s.includes(',') && s.includes('.')) s = s.replace(/\./g, '').replace(',', '.');          // 1.234,50
@@ -69,7 +78,8 @@ const Financeiro = (() => {
       compra: r.compra && r.compra.iso ? r.compra.iso : '',
       parcela: String(r.parcela == null ? '' : r.parcela).trim(),
       previsto: simnao(r.previsto), recebido: simnao(r.recebido),
-      obs: String(r.obs == null ? '' : r.obs).trim()
+      obs: String(r.obs == null ? '' : r.obs).trim(),
+      guardado: r.guardado && r.guardado.iso ? r.guardado.iso : ''
     })).filter(l => l.iso && Number.isFinite(l.valor));
   }
   const previstoAgora = l => l.previsto && l.iso > hojeIso();
@@ -92,7 +102,7 @@ const Financeiro = (() => {
   // dada (padrão: hoje). Retirada de investimento (aporte negativo) volta para a carteira. Sem previstos futuros; transferência, empréstimo e o que é de
   // outras pessoas não entram, como em somas().
   function carteira(lancamentos, ateIso) {
-    const ate = ateIso || hojeIso(), dentro = lancamentos.filter(l => l.iso <= ate), s = somas(dentro), meses = new Set();
+    const ate = ateIso || hojeIso(), dentro = porGasto(lancamentos).filter(l => l.iso <= ate), s = somas(dentro), meses = new Set();
     let investido = 0;
     dentro.forEach(l => {
       if (l.pessoa || previstoAgora(l)) return;
@@ -137,6 +147,7 @@ const Financeiro = (() => {
     { id: 'faturas', nome: 'Valor das faturas do cartão', tipo: 'empilhadas', formato: 'moeda' }
   ];
   function agregar(lanc, preset, per, op = {}) {
+    if (preset !== 'faturas') lanc = porGasto(lanc);
     const incluirPrev = op.previstos != null ? op.previstos : preset === 'faturas';
     const ok = l => incluirPrev || !previstoAgora(l), meus = l => !l.pessoa;
     const ehCartao = op.ehCartao || (typeof Contas !== 'undefined' ? Contas.ehCartao : () => false);
@@ -165,5 +176,5 @@ const Financeiro = (() => {
     return { rotulos: [], series: [] };
   }
 
-  return { lerTabela, PRESETS, agregar, CAMPOS, TIPOS, criarFonte, normalizar, somas, carteira, previstoAgora, paraNumero, hojeIso, tipoChave, rotuloTipo };
+  return { lerTabela, PRESETS, agregar, CAMPOS, TIPOS, criarFonte, normalizar, somas, carteira, porGasto, garantirCampos, previstoAgora, paraNumero, hojeIso, tipoChave, rotuloTipo };
 })();

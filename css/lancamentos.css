@@ -155,3 +155,9 @@
   .lc-salvar.enviando { display: inline-flex; align-items: center; gap: .45rem; }
   @keyframes lc-gira { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .lc-gira, .lc-salvar.enviando::before { animation: none; } }
+  /* espaço para a barra de rolagem não cobrir valores (inclusive as barras que aparecem por cima) */
+  .lc-lista.fixa, .ca-lista, .ca-painel-corpo { padding-right: .9rem; scrollbar-gutter: stable; scrollbar-width: thin; }
+  .ca-tira { padding-bottom: .9rem; }
+  .ca-guardar { margin-left: .2rem; padding: .05rem .5rem; font-size: .74rem; }
+  .ca-guardar-painel { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; padding: .5rem .1rem; font-size: .82rem; }
+  .ca-guardar-painel input[type="number"] { width: 4rem; }

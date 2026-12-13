@@ -12,7 +12,7 @@ Containers.registrar('cartao', ctx => {
   const h = Util.h, PADRAO = { titulo: 'Cartão e pessoas', fonte: '', cartao: '' };
   const c = () => Object.assign({}, PADRAO, ctx.def());
   const fonteId = () => c().fonte || '';
-  let msg = '', ocupado = false, mesSel = null, vista = 'tudo', pessoaSel = null, rolagem = 0, centrar = true;
+  let msg = '', ocupado = false, mesSel = null, vista = 'tudo', pessoaSel = null, rolagem = 0, centrar = true, guardando = null;
   const ESTADOS = { fechada: 'Fechada', aberta: 'Aberta', futura: 'Futura', passada: 'Passada' };
   const p2 = n => String(n).padStart(2, '0');
   const fMes = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }), fCurto = new Intl.DateTimeFormat(undefined, { month: 'short' }), fData = new Intl.DateTimeFormat(undefined, { day: '2-digit', month: '2-digit' });
@@ -139,6 +139,7 @@ Containers.registrar('cartao', ctx => {
     const seg = mk('div', 'ca-seg'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Mostrar');
     [['tudo', 'Tudo'], ['meus', 'Minhas'], ['outros', 'De outras pessoas']].forEach(([k, r]) => { const b = h('button', null, r); b.type = 'button'; b.setAttribute('aria-pressed', String(vista === k)); b.onclick = () => { vista = k; render(); }; seg.append(b); });
     fat.append(seg);
+    const grava = (Fontes.obter(fonteId()) || {}).modo === 'auto';
     const itens = d.itens.filter(l => vista === 'tudo' || (vista === 'meus' ? !l.pessoa : !!l.pessoa)).sort((a, b) => (a.compra || a.iso) < (b.compra || b.iso) ? -1 : 1);
     const ul = mk('div', 'ca-lista');
     itens.forEach(l => {
@@ -148,9 +149,37 @@ Containers.registrar('cartao', ctx => {
       if (l.previsto && l.iso > hoje) sub.append(mk('span', 'ca-tag', 'previsto'));
       const li = mk('div', 'ca-item' + (l.pessoa ? ' outra' : ''), mk('span', 'ca-data', fData.format(dataDeIso(l.compra || l.iso))), mk('span', 'ca-desc', mk('span', 'ca-d', l.descricao || '(sem descrição)'), sub), Moeda.valor(l.valor));
       ul.append(li);
+      if (!l.pessoa) guardarDe(l, sub, ul, doCartao, hoje, grava);
     });
     if (!itens.length) ul.append(h('p', 'ca-nada', d.itens.length ? 'Nada neste filtro.' : 'Nenhum lançamento nesta fatura.'));
     fat.append(ul);
+  }
+
+  // ---------- "Guardei": separei o dinheiro antes da fatura, então o gasto conta nessa data ----------
+  function guardarDe(l, sub, ul, doCartao, hoje, grava) {
+    const botao = (txt, fn) => { const b = h('button', 'mini ca-guardar', txt); b.type = 'button'; b.disabled = ocupado; b.onclick = fn; return b; };
+    if (l.guardado) sub.append(mk('span', 'ca-tag', 'guardado em ' + fData.format(dataDeIso(l.guardado))));
+    if (!grava) return;
+    if (l.guardado) return sub.append(botao('Desfazer', () => guardar([l], '')));
+    sub.append(botao('Guardei', () => { guardando = guardando === l.linha ? null : l.linha; render(); }));
+    if (guardando !== l.linha) return;
+    // esta parcela e as seguintes da mesma compra, ainda não guardadas
+    const total = x => (x.parcela.split('/')[1] || '');
+    const fila = !total(l) ? [l] : doCartao.filter(x => !x.pessoa && !x.guardado && x.iso >= l.iso && total(x) === total(l) && x.compra === l.compra && norm(x.descricao) === norm(l.descricao) && norm(x.conta) === norm(l.conta)).sort((a, b) => a.iso < b.iso ? -1 : 1);
+    const n = h('input'); n.type = 'number'; n.min = 1; n.max = fila.length; n.value = fila.length;
+    const d = h('input'); d.type = 'date'; d.value = hoje; d.max = hoje;
+    const painel = mk('div', 'ca-guardar-painel');
+    if (fila.length > 1) painel.append(mk('label', null, 'Parcelas ', n));
+    painel.append(mk('label', null, 'Guardado em ', d), botao('Confirmar', () => { if (d.value) guardar(fila.slice(0, Math.max(1, Math.min(fila.length, Math.floor(Number(n.value)) || 1))), d.value); }));
+    ul.append(painel);
+  }
+  async function guardar(itens, data) {
+    if (ocupado) return; ocupado = true; msg = 'Gravando…'; render();
+    let erro = '';
+    try { for (const l of itens) await Fontes.atualizar(fonteId(), l.linha, { guardado: data }); guardando = null; }
+    catch (err) { erro = /internet|conexão/i.test(err.message) ? 'Sem conexão: tente de novo.' : err.message; }
+    try { await Fontes.ler(fonteId(), { forcar: true }); } catch (e) { /* a próxima leitura tenta de novo */ }
+    ocupado = false; msg = erro; render();
   }
 
   // ---------- a receber: um cartão por pessoa + tabela simples da pessoa escolhida ----------
@@ -206,6 +235,7 @@ Containers.registrar('cartao', ctx => {
   }
   async function carregar(forcar) {
     const id = fonteId(); if (!id) return render();
+    Financeiro.garantirCampos(id);
     try { await Fontes.ler(id, { forcar: !!forcar }); msg = ''; } catch (err) { msg = 'Não consegui ler a fonte: ' + err.message; }
     render();
   }

@@ -39,3 +39,4 @@
   .iv-aloc { display: grid; grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr); gap: 1rem; align-items: start; }
   @media (max-width: 48rem) { .iv-aloc { grid-template-columns: minmax(0, 1fr); } }
   .iv-aviso[hidden] { display: none; }
+  .iv-rolagem { padding-bottom: .9rem; } /* a barra horizontal não cobre a última linha */

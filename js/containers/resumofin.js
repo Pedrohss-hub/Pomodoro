@@ -38,7 +38,7 @@ Containers.registrar('resumofin', ctx => {
     }
     if (!Fontes.obter(id)) return aviso('A fonte escolhida não existe mais. Escolha outra no ⚙.');
     const reg = Fontes.registrosEmCache(id); if (!reg) return aviso(carregando ? 'Carregando…' : msg || 'Ainda sem dados.');
-    const lanc = Financeiro.normalizar(reg.registros), per = Periodo.atual(), ant = Periodo.deslocado(-1);
+    const lanc = Financeiro.porGasto(Financeiro.normalizar(reg.registros)), per = Periodo.atual(), ant = Periodo.deslocado(-1);
     const dentro = p => lanc.filter(l => l.iso >= p.de && l.iso <= p.ate);
     const s = Financeiro.somas(dentro(per)), a = Financeiro.somas(dentro(ant));
     const chip = (rot, v, va, cls, extra) => {
@@ -56,7 +56,7 @@ Containers.registrar('resumofin', ctx => {
   }
   async function carregar(forcar) {
     const id = fonteId(); if (!id) return render();
-    carregando = true; msg = ''; render();
+    Financeiro.garantirCampos(id); carregando = true; msg = ''; render();
     try { await Fontes.ler(id, { forcar: !!forcar }); } catch (err) { msg = 'Não consegui ler a fonte: ' + err.message; }
     carregando = false; render();
   }

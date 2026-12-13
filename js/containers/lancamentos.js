@@ -57,6 +57,7 @@ Containers.registrar('lancamentos', ctx => {
   const fDestino = mk('input', null, { type: 'text', placeholder: 'Ex.: um fundo', maxLength: 40, autocomplete: 'off', 'aria-label': 'Destino' }); fDestino.setAttribute('list', 'lc-des-' + sufixo);
   const fParc = mk('input', null, { type: 'text', inputMode: 'numeric', maxLength: 2, value: '1', 'aria-label': 'Número de parcelas' });
   const fPrev = mk('input', null, { type: 'checkbox', 'aria-label': 'Previsto' });
+  const fGuard = mk('input', null, { type: 'date', 'aria-label': 'Guardado em' });
   const dlCat = h('datalist'), dlPes = h('datalist'), dlDes = h('datalist'); dlCat.id = 'lc-cat-' + sufixo; dlPes.id = 'lc-pes-' + sufixo; dlDes.id = 'lc-des-' + sufixo;
   const btnSalvar = h('button', 'lc-salvar', 'Adicionar'), btnCancelar = h('button', 'mini', 'Cancelar edição'); btnSalvar.type = btnCancelar.type = 'button'; btnCancelar.hidden = true;
   const wDestino = rotulado('Destino', fDestino), wParc = rotulado('Parcelas', fParc, 'lc-parc'), wPrev = h('label', 'lc-prev'); wPrev.append(fPrev, h('span', null, 'Ainda vai acontecer (previsto)'));
@@ -69,7 +70,8 @@ Containers.registrar('lancamentos', ctx => {
   const limparErros = () => { tirarErro(wValor, fValor); tirarErro(wData, fData_); };
   const erroEm = (w, el, texto) => { w.classList.add('erro'); el.setAttribute('aria-invalid', 'true'); const m = h('small', 'lc-erro-msg', texto); m.setAttribute('role', 'alert'); w.append(m); };
   fValor.addEventListener('input', () => tirarErro(wValor, fValor)); fData_.addEventListener('input', () => tirarErro(wData, fData_));
-  const linhaC = h('div', 'lc-linha'); linhaC.append(rotulado('Pessoa', fPessoa), wDestino, wPrev);
+  const wGuard = rotulado('Guardado em (opcional)', fGuard);
+  const linhaC = h('div', 'lc-linha'); linhaC.append(rotulado('Pessoa', fPessoa), wDestino, wGuard, wPrev);
   const acoes = h('div', 'lc-acoes'); acoes.append(btnSalvar, btnCancelar);
   form.append(linhaA, linhaB, linhaC, acoes, dlCat, dlPes, dlDes);
 
@@ -89,9 +91,10 @@ Containers.registrar('lancamentos', ctx => {
   fFTipo.append(new Option('Todos os tipos', '')); Financeiro.TIPOS.forEach(([k, r]) => fFTipo.append(new Option(r, k)));
   function ajustarVisiveis() {
     wDestino.hidden = !(fTipo.value === 'aporte' || fTipo.value === 'transferencia');
+    wGuard.hidden = !(fTipo.value === 'saida' && !fPessoa.value.trim());
     wParc.hidden = !(Contas.ehCartao(fConta.value) && !editando && (fTipo.value === 'saida'));
   }
-  fTipo.onchange = fConta.onchange = ajustarVisiveis;
+  fTipo.onchange = fConta.onchange = fPessoa.oninput = ajustarVisiveis;
   const sugestoes = lanc => {
     const un = f => [...new Set(lanc.map(f).filter(Boolean))].slice(0, 60);
     let cats = []; try { cats = (Categorias.financeiro.itens() || []).map(i => i.nome); } catch (e) { /* sem categorias financeiras */ }
@@ -102,6 +105,8 @@ Containers.registrar('lancamentos', ctx => {
   /* ---------- dados ---------- */
   const lancamentos = () => { const r = Fontes.registrosEmCache(fonteId()); return r ? Financeiro.normalizar(r.registros) : null; };
   const doPeriodo = lanc => lanc.filter(l => Periodo.contem(l.iso));
+  // a lista mostra a linha no mês da data e também no mês em que o dinheiro foi guardado; os totais contam só o segundo
+  const daLista = lanc => lanc.filter(l => Periodo.contem(l.iso) || (l.guardado && !l.pessoa && l.tipo === 'saida' && Periodo.contem(l.guardado)));
   const passaFiltro = l => {
     if (filtro.tipo && l.tipo !== filtro.tipo) return false;
     if (filtro.conta && norm(l.conta) !== norm(filtro.conta)) return false;
@@ -122,7 +127,7 @@ Containers.registrar('lancamentos', ctx => {
     try { ic = Categorias.financeiro.icone(l.categoria); cor = Categorias.financeiro.cor(l.categoria) || ''; } catch (e) { /* sem categorias */ }
     const ponto = h('i', 'lc-ponto'); if (cor) ponto.style.background = cor;
     cat.append(ponto, h('span', null, (ic ? ic + ' ' : '') + (l.categoria || Financeiro.rotuloTipo(l.tipo) || '—')));
-    const detalhes = [l.conta, l.pessoa && 'de ' + l.pessoa, l.destino && '→ ' + l.destino, l.parcela && 'parcela ' + l.parcela, prev && 'previsto', l.recebido && 'recebido', l.pendente === 'enviando' && 'enviando…'].filter(Boolean).join(' · ');
+    const detalhes = [l.conta, l.pessoa && 'de ' + l.pessoa, l.destino && '→ ' + l.destino, l.parcela && 'parcela ' + l.parcela, l.guardado && !l.pessoa && l.tipo === 'saida' && 'guardado em ' + fData.format(dataDeIso(l.guardado)), prev && 'previsto', l.recebido && 'recebido', l.pendente === 'enviando' && 'enviando…'].filter(Boolean).join(' · ');
     const desc = h('span', 'lc-desc'); desc.append(h('span', 'lc-desc-t', l.descricao || '(sem descrição)'), h('small', null, detalhes));
     const sinal = l.pessoa ? '' : l.tipo === 'entrada' ? '+' : l.tipo === 'saida' ? '−' : '';
     const val = h('span', 'lc-val ' + (l.tipo || '')); const v = Moeda.valor(l.valor); if (sinal) v.prepend(sinal + ' '); val.append(v);
@@ -159,7 +164,7 @@ Containers.registrar('lancamentos', ctx => {
     else vazio.hidden = false, vazio.append(h('p', null, 'Esta fonte é “Minha aba”: o site só mostra os lançamentos (para lançar pelo site, use uma fonte Automática).'));
     if (faltando.some(k => k === 'data' || k === 'valor')) { vazio.hidden = false; vazio.append(h('p', null, 'Faltam colunas na aba: ' + faltando.join(', ') + '. Confira os campos no ⚙ → Fonte de dados.')); }
     filtros.hidden = false; lista.classList.add('fixa');
-    const doP = doPeriodo(lanc); totais(doP);
+    const doP = daLista(lanc); totais(doPeriodo(Financeiro.porGasto(lanc)));
     const vis = doP.filter(passaFiltro).sort((a, b) => a.iso < b.iso ? 1 : a.iso > b.iso ? -1 : (b.linha == null ? 1e9 : b.linha) - (a.linha == null ? 1e9 : a.linha));
     if (!vis.length) lista.append(h('p', 'lc-nada', doP.length ? 'Nenhum lançamento com esses filtros.' : 'Nenhum lançamento em ' + Periodo.atual().rotulo + '.'));
     vis.slice(0, MAX_LINHAS).forEach(l => lista.append(linhaDe(l)));
@@ -171,7 +176,7 @@ Containers.registrar('lancamentos', ctx => {
   /* ---------- ler e gravar ---------- */
   async function carregar(forcar, manterMsg) {                      // manterMsg: depois de um erro de gravação, a mensagem do erro não some; devolve se leu
     const id = fonteId(); if (!id) { render(); return false; }
-    const antes = msg; carregando = true; render(); let leu = true;
+    Financeiro.garantirCampos(id); const antes = msg; carregando = true; render(); let leu = true;
     try { await Fontes.ler(id, { forcar: !!forcar }); msg = manterMsg ? antes : ''; } catch (err) { leu = false; msg = manterMsg ? antes : 'Não consegui ler a fonte: ' + err.message; }
     carregando = false; render(); return leu;
   }
@@ -201,15 +206,15 @@ Containers.registrar('lancamentos', ctx => {
     if (!fData_.value) erros.push([wData, fData_, 'Informe a data']);
     limparErros();
     if (erros.length) { erros.forEach(([w, el, t]) => erroEm(w, el, t)); erros[0][1].focus(); throw new Error('Preencha o que está em vermelho para continuar.'); }
-    return { valor, iso: fData_.value, descricao: fDesc.value.trim(), tipo: fTipo.value, categoria: fCat.value.trim(), conta: fConta.value, pessoa: fPessoa.value.trim(), destino: wDestino.hidden ? '' : fDestino.value.trim(), previsto: fPrev.checked, parcelas: fParc.value };
+    return { valor, iso: fData_.value, descricao: fDesc.value.trim(), tipo: fTipo.value, categoria: fCat.value.trim(), conta: fConta.value, pessoa: fPessoa.value.trim(), destino: wDestino.hidden ? '' : fDestino.value.trim(), previsto: fPrev.checked, parcelas: fParc.value, guardado: wGuard.hidden ? '' : fGuard.value };
   };
   // depois de enviar, TODOS os campos voltam ao começo; se der erro, o que foi digitado volta para a tela
   function limparForm() {
-    fValor.value = ''; fDesc.value = ''; fCat.value = ''; fPessoa.value = ''; fDestino.value = ''; fParc.value = '1'; fPrev.checked = false; fTipo.value = 'saida'; fConta.value = '';
+    fGuard.value = ''; fValor.value = ''; fDesc.value = ''; fCat.value = ''; fPessoa.value = ''; fDestino.value = ''; fParc.value = '1'; fPrev.checked = false; fTipo.value = 'saida'; fConta.value = '';
     hoje(); limparErros(); ajustarVisiveis();
   }
   function restaurarForm(f) {
-    fValor.value = fNum.format(f.valor); fDesc.value = f.descricao; fCat.value = f.categoria; fPessoa.value = f.pessoa; fDestino.value = f.destino; fTipo.value = f.tipo; fData_.value = f.iso;
+    fGuard.value = f.guardado; fValor.value = fNum.format(f.valor); fDesc.value = f.descricao; fCat.value = f.categoria; fPessoa.value = f.pessoa; fDestino.value = f.destino; fTipo.value = f.tipo; fData_.value = f.iso;
     fConta.value = Contas.achar(f.conta) ? Contas.achar(f.conta).nome : ''; fPrev.checked = f.previsto; fParc.value = String(f.parcelas || 1); ajustarVisiveis();
   }
   const limpar = o => { const r = {}; Object.entries(o).forEach(([k, v]) => { if (v !== '' && v !== false && v != null) r[k] = v; }); return r; };
@@ -218,10 +223,10 @@ Containers.registrar('lancamentos', ctx => {
     if (ocupado) return;
     let f; try { f = lerForm(); } catch (err) { msg = err.message; return render(); }
     if (editando) {                                                  // a linha mostra a mudança na hora; se der erro, volta a edição com o que foi digitado
-      const l = editando, ent = { campos: { iso: f.iso, descricao: f.descricao, valor: f.valor, tipo: f.tipo, categoria: f.categoria, conta: f.conta, pessoa: f.pessoa, destino: f.destino, previsto: f.previsto }, gravadoEm: 0 };
+      const l = editando, ent = { campos: { iso: f.iso, descricao: f.descricao, valor: f.valor, tipo: f.tipo, categoria: f.categoria, conta: f.conta, pessoa: f.pessoa, destino: f.destino, previsto: f.previsto, guardado: f.guardado }, gravadoEm: 0 };
       edicoes.set(l.linha, ent); cancelar();
       return executar('Salvando…', async () => {
-        await Fontes.atualizar(fonteId(), l.linha, { data: f.iso, descricao: f.descricao, valor: f.valor, tipo: Financeiro.rotuloTipo(f.tipo), categoria: f.categoria, conta: f.conta, pessoa: f.pessoa, destino: f.destino, previsto: f.previsto }, COM);
+        await Fontes.atualizar(fonteId(), l.linha, { data: f.iso, descricao: f.descricao, valor: f.valor, tipo: Financeiro.rotuloTipo(f.tipo), categoria: f.categoria, conta: f.conta, pessoa: f.pessoa, destino: f.destino, previsto: f.previsto, guardado: f.guardado }, COM);
         ent.gravadoEm = Date.now();
       }, () => { edicoes.delete(l.linha); editar(l); restaurarForm(f); });
     }
@@ -230,8 +235,8 @@ Containers.registrar('lancamentos', ctx => {
     const centavos = Math.round(f.valor * 100), parte = Math.floor(centavos / total);
     const itens = datas.map((d, i) => {
       const venc = isoDe(d), valor = (i === total - 1 ? centavos - parte * (total - 1) : parte) / 100, parcela = total > 1 ? (i + 1) + '/' + total : '', previsto = f.previsto || (cartao && venc > Financeiro.hojeIso());
-      const reg = limpar({ data: venc, descricao: f.descricao, valor, tipo: Financeiro.rotuloTipo(f.tipo), categoria: f.categoria, conta: f.conta, pessoa: f.pessoa, destino: f.destino, compra: cartao ? f.iso : '', parcela, previsto });
-      const nova = { linha: null, iso: venc, descricao: f.descricao, valor, tipo: f.tipo, categoria: f.categoria, conta: f.conta, pessoa: f.pessoa, destino: f.destino, compra: cartao ? f.iso : '', parcela, previsto, recebido: false, obs: '', pendente: 'enviando', gravadoEm: 0 };
+      const reg = limpar({ data: venc, descricao: f.descricao, valor, tipo: Financeiro.rotuloTipo(f.tipo), categoria: f.categoria, conta: f.conta, pessoa: f.pessoa, destino: f.destino, compra: cartao ? f.iso : '', parcela, previsto, guardado: f.guardado });
+      const nova = { linha: null, iso: venc, descricao: f.descricao, valor, tipo: f.tipo, categoria: f.categoria, conta: f.conta, pessoa: f.pessoa, destino: f.destino, compra: cartao ? f.iso : '', parcela, previsto, recebido: false, obs: '', guardado: f.guardado, pendente: 'enviando', gravadoEm: 0 };
       return { reg, nova };
     });
     itens.forEach(x => pendentes.push(x.nova));                       // aparece na lista na hora, com "enviando…"
@@ -250,7 +255,7 @@ Containers.registrar('lancamentos', ctx => {
   }
   function editar(l) {
     editando = l; apagando = null;
-    fData_.value = l.iso; fValor.value = fNum.format(l.valor); fDesc.value = l.descricao; fTipo.value = l.tipo || 'saida'; fCat.value = l.categoria;
+    fGuard.value = l.guardado || ''; fData_.value = l.iso; fValor.value = fNum.format(l.valor); fDesc.value = l.descricao; fTipo.value = l.tipo || 'saida'; fCat.value = l.categoria;
     preencherContas(); fConta.value = Contas.achar(l.conta) ? Contas.achar(l.conta).nome : ''; fPessoa.value = l.pessoa; fDestino.value = l.destino; fPrev.checked = l.previsto;
     btnSalvar.textContent = 'Salvar alterações'; btnCancelar.hidden = false; ajustarVisiveis(); msg = ''; render();
     form.hidden = false; try { form.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { /* sem rolagem suave */ } fValor.focus();

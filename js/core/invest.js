@@ -156,6 +156,7 @@ const Invest = (() => {
   function anual(lanc, fechs, op = {}) {
     const variaveis = new Set((op.variaveis || []).map(norm)), ehVar = c => variaveis.has(norm(c));
     const classeDe = op.classeDe || (() => '');
+    lanc = Financeiro.porGasto(lanc || []);
     const anos = new Set(); (lanc || []).forEach(l => anos.add(Number(l.iso.slice(0, 4)))); (fechs || []).forEach(f => anos.add(Number(f.iso.slice(0, 4))));
     const ultimoAte = iso => { let r = null; (fechs || []).forEach(f => { if (f.iso <= iso) r = f; }); return r; };
     const hoje = (typeof Financeiro !== 'undefined' ? Financeiro.hojeIso() : isoDe(new Date()));
