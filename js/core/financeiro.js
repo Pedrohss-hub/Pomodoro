@@ -58,7 +58,7 @@ const Financeiro = (() => {
   const porGasto = lanc => lanc.map(l => l.guardado && l.tipo === 'saida' && !l.pessoa ? Object.assign({}, l, { iso: l.guardado, previsto: l.guardado > hojeIso() }) : l);
   function paraNumero(v) {
     let s = String(v == null ? '' : v).replace(/[^\d.,-]/g, '');
-    if (s.includes(',') && s.includes('.')) s = s.replace(/\./g, '').replace(',', '.');          // 1.234,50
+    if (s.includes(',') && s.includes('.')) s = s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');   // 1.234,50 ou 1,234.50
     else if (s.includes(',')) s = s.replace(',', '.');                                           // 12,5
     return s === '' || s === '-' ? NaN : Number(s);
   }

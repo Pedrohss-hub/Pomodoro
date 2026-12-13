@@ -170,3 +170,6 @@
   .lc-form [hidden] { display: none !important; }
   .lc-fatura { margin: 0; font-size: .82rem; color: var(--soft); }
   .lc-form { align-content: start; }
+  .lc-guard { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; }
+  .lc-guard small { flex: 1 1 100%; min-height: 4.2em; line-height: 1.4; font-size: .78rem; color: var(--soft); }
+  .lc-guard input[type="date"] { height: 2.4rem; box-sizing: border-box; }

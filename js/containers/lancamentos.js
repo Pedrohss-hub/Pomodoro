@@ -75,7 +75,17 @@ Containers.registrar('lancamentos', ctx => {
   const limparErros = () => { tirarErro(wValor, fValor); tirarErro(wData, fData_); };
   const erroEm = (w, el, texto) => { w.classList.add('erro'); el.setAttribute('aria-invalid', 'true'); const m = h('small', 'lc-erro-msg', texto); m.setAttribute('role', 'alert'); w.append(m); };
   fValor.addEventListener('input', () => tirarErro(wValor, fValor)); fData_.addEventListener('input', () => tirarErro(wData, fData_));
-  const wGuard = rotulado('Guardado em (opcional)', fGuard), wPessoa = rotulado('Pessoa', fPessoa);
+  const wGuard = h('div', 'lc-guard'), lGuard = h('label', 'lc-prev'), fGuardSim = mk('input', null, { type: 'checkbox' }), tGuard = h('span'), dGuard = h('small');
+  fGuard.setAttribute('aria-label', 'Guardado em'); lGuard.append(fGuardSim, tGuard); wGuard.append(lGuard, fGuard, dGuard);
+  fGuardSim.onchange = () => { fGuard.value = fGuardSim.checked ? Financeiro.hojeIso() : ''; ajustarVisiveis(); };
+  // o texto diz o que a caixa marca: a compra inteira (lançamento novo) ou só a parcela que está sendo editada
+  const dicaGuard = () => {
+    const v = Financeiro.paraNumero(fValor.value), quanto = v > 0 ? ' (' + Moeda.formatar(v) + ')' : '', parcelada = !editando && Number(fParc.value) > 1;
+    fGuardSim.checked = !!fGuard.value; fGuard.style.visibility = fGuard.value ? '' : 'hidden';
+    tGuard.textContent = editando && editando.parcela ? 'Já guardei o dinheiro desta parcela' : 'Já guardei o valor inteiro' + quanto;
+    dGuard.textContent = parcelada ? 'Vale para todas as parcelas. Guardou só algumas? Deixe desmarcado e use “Guardei” em Cartão e pessoas.' : '';
+  };
+  const wPessoa = rotulado('Pessoa', fPessoa);
   const linhaC = h('div', 'lc-linha'); linhaC.append(wPessoa, wDestino, wGuard, wPrev);
   const acoes = h('div', 'lc-acoes'); acoes.append(btnSalvar, btnCancelar);
   form.append(tipos, linhaA, linhaB, fatura, linhaC, acoes, dlCat, dlPes, dlDes);
@@ -107,21 +117,24 @@ Containers.registrar('lancamentos', ctx => {
     let aviso = '';
     if (cartao && saida && !editando && fData_.value) { const v = Contas.parcelas(fConta.value, dataDeIso(fData_.value), 1)[0]; if (v) aviso = 'Cai na fatura que vence em ' + fData.format(v) + '.'; }
     fatura.textContent = aviso; fatura.hidden = !aviso;
+    dicaGuard();
   }
   // o formulário fica sempre com a altura do MAIOR caso, para os blocos de baixo não mudarem de lugar ao trocar o tipo ou a conta
   let largura = 0;
   function reservarAltura() {
     if (!form.offsetWidth) return;
     let maior = 0; form.style.minHeight = '';
-    Financeiro.TIPOS.forEach(([t]) => [true, false].forEach(cartao => { mostrar(t, cartao, true); if (cartao && t === 'saida' && !editando) { fatura.textContent = 'Cai na fatura que vence em 00/00.'; fatura.hidden = false; } maior = Math.max(maior, form.offsetHeight); }));
-    form.style.minHeight = maior + 'px';
+    const marcado = fGuard.value; fGuard.value = '';                  // mede sempre do mesmo jeito, marcado ou não
+    Financeiro.TIPOS.forEach(([t]) => [true, false].forEach(cartao => { mostrar(t, cartao, true); if (cartao && t === 'saida' && !editando) { fatura.textContent = 'Cai na fatura que vence em 00/00.'; fatura.hidden = false; } if (cartao && t === 'saida' && !editando) dGuard.textContent = 'Vale para todas as parcelas. Guardou só algumas? Deixe desmarcado e use “Guardei” em Cartão e pessoas.'; maior = Math.max(maior, form.offsetHeight); }));
+    fGuard.value = marcado; form.style.minHeight = maior + 'px';
   }
   function ajustarVisiveis() {
     reservarAltura();
     mostrar(fTipo.value, Contas.ehCartao(fConta.value), fData_.value > Financeiro.hojeIso());
   }
   if (window.ResizeObserver) new ResizeObserver(() => { if (form.offsetWidth !== largura) { largura = form.offsetWidth; ajustarVisiveis(); } }).observe(form);
-  fConta.onchange = fPessoa.oninput = fData_.onchange = ajustarVisiveis;
+  fConta.onchange = fPessoa.oninput = fData_.onchange = fGuard.onchange = ajustarVisiveis;
+  fValor.addEventListener('input', dicaGuard); fParc.addEventListener('input', dicaGuard);
   const sugestoes = lanc => {
     const un = f => [...new Set(lanc.map(f).filter(Boolean))].slice(0, 60);
     let cats = []; try { cats = (Categorias.financeiro.itens() || []).map(i => i.nome); } catch (e) { /* sem categorias financeiras */ }
