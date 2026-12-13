@@ -88,12 +88,18 @@ const Financeiro = (() => {
     return s;
   }
 
-  // "Em carteira": a soma dos saldos de todos os meses (entradas − saídas minhas, sem previstos futuros), até a data dada (padrão: hoje).
-  // Aporte, transferência, empréstimo e o que é de outras pessoas não entram, como em somas().
+  // "Em carteira": o dinheiro que sobrou fora dos investimentos = entradas − saídas minhas − o que foi investido (aportes), de todos os meses, até a data
+  // dada (padrão: hoje). Retirada de investimento (aporte negativo) volta para a carteira. Sem previstos futuros; transferência, empréstimo e o que é de
+  // outras pessoas não entram, como em somas().
   function carteira(lancamentos, ateIso) {
     const ate = ateIso || hojeIso(), dentro = lancamentos.filter(l => l.iso <= ate), s = somas(dentro), meses = new Set();
-    dentro.forEach(l => { if (!l.pessoa && (l.tipo === 'entrada' || l.tipo === 'saida') && !previstoAgora(l)) meses.add(l.iso.slice(0, 7)); });
-    return { total: s.saldo, meses: meses.size, ate };
+    let investido = 0;
+    dentro.forEach(l => {
+      if (l.pessoa || previstoAgora(l)) return;
+      if (l.tipo === 'aporte') investido += l.valor;
+      if (l.tipo === 'entrada' || l.tipo === 'saida' || l.tipo === 'aporte') meses.add(l.iso.slice(0, 7));
+    });
+    return { total: s.saldo - investido, entradas: s.entradas, saidas: s.saidas, investido, meses: meses.size, ate };
   }
 
   /* ---------- tabela pronta da planilha (o caso de quem calcula na própria planilha) ---------- */
