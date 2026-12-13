@@ -3,7 +3,7 @@
    Compromissos que se repetem ("rotinas"): a cada N dias/semanas/meses/anos, terminando nunca, depois de N vezes ou em uma data.
    Não ocupam linha na planilha: ficam no Armazém (js/core/armazem.js) e valem em todos os aparelhos. A agenda mostra a próxima data de cada
    rotina (e as seguintes que cabem na faixa amarela); concluir marca só aquela data. Novo item e rotinas são editados no pop-up "Compromisso".
-   Edição rápida: clique no item e ele vira um formulário na própria linha (Enter salva, Esc cancela). A tela muda NA HORA e a gravação
+   Edição: clique no item e abre o pop-up "Compromisso" (o mesmo de "+ Novo"; dá para ligar "Repetir" em um item simples). A tela muda NA HORA e a gravação
    vai em segundo plano, em fila (a linha de status mostra "Salvando…"); só os campos que mudaram são enviados, e a agenda NÃO é relida
    depois de gravar. Se o script recusar, a mudança é desfeita e você é avisado.
    Oferece aos outros containers: 'agenda-itens' (a lista) e 'agenda-config' ({ vermelho, amarelo }, para colorir pelo prazo igual à lista).
@@ -338,7 +338,7 @@ Containers.registrar('agenda', ctx => {
   const qd = s => dlg.querySelector(s);
   const form = qd('.ev-form'), fDesc = qd('.ev-desc'), fData = qd('.ev-data'), fHora = qd('.ev-hora'), fCat = qd('.ev-cat'), fOn = qd('.ev-on');
   const fN = qd('.ev-n'), fUn = qd('.ev-un'), fVezes = qd('.ev-vezes'), fAte = qd('.ev-ate-d'), erroEv = qd('.ev-erro');
-  let editandoRot = null, fimTipo = 'nunca';
+  let editandoRot = null, editandoItem = null, fimTipo = 'nunca';
   const botao = (txt, cls, fn) => { const b = h('button', cls, txt); b.type = 'button'; b.onclick = fn; return b; };
   Object.keys(UNIDADES).forEach(k => fUn.append(new Option(UNIDADES[k][1], k)));
   const PRESETS = [['Todo ano', 1, 'anos'], ['Todo mês', 1, 'meses'], ['Toda semana', 1, 'semanas'], ['De 30 em 30 dias', 30, 'dias']];
@@ -347,6 +347,7 @@ Containers.registrar('agenda', ctx => {
   function atualizarRep() {
     const n = nAtual(); [...fUn.options].forEach(o => { o.textContent = UNIDADES[o.value][n === 1 ? 0 : 1]; });   // "1 mês" / "2 meses"
     qd('.ev-rep-corpo').hidden = !fOn.checked;
+    qd('.ev-data').closest('.ev-c').querySelector('span').textContent = fOn.checked ? 'Primeira data' : 'Data';
     qd('.ev-pre').querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', String(PRESETS[i][1] === n && PRESETS[i][2] === fUn.value)));
     qd('.ev-fim').querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', String(FINS[i][0] === fimTipo)));
     qd('.ev-vz').hidden = fimTipo !== 'vezes'; qd('.ev-ate').hidden = fimTipo !== 'data';
@@ -359,17 +360,16 @@ Containers.registrar('agenda', ctx => {
   const falhaEv = t => { erroEv.textContent = t; erroEv.hidden = !t; };
 
   function abrirEvento(x) {                                         // x = null (novo) ou um item de rotina (editar a série toda)
-    const r = x ? lerRot().find(i => i.id === x.rot) : null;
-    if (x && !r) return;
-    editandoRot = r ? r.id : null; falhaEv('');
-    qd('.ev-tit').textContent = r ? 'Editar compromisso que se repete' : 'Novo compromisso';
-    fDesc.value = r ? r.desc : ''; fHora.value = r ? r.hora : ''; fCat.value = r ? r.cat : '';
-    fData.value = r ? r.inicio : hojeISO();
-    qd('.ev-rep').classList.toggle('fixo', !!r);                    // editando uma rotina: ela continua rotina (sem o interruptor)
+    const r = x && x.rot ? lerRot().find(i => i.id === x.rot) : null;
+    if (x && x.rot && !r) return;
+    editandoRot = r ? r.id : null; editandoItem = x && !x.rot ? x : null; falhaEv('');
+    qd('.ev-tit').textContent = r ? 'Editar compromisso que se repete' : editandoItem ? 'Editar compromisso' : 'Novo compromisso';
+    fDesc.value = x ? x.desc : ''; fHora.value = x ? x.hora : ''; fCat.value = x ? x.cat : '';
+    fData.value = r ? r.inicio : x ? tIso(x.t) : hojeISO();
+    qd('.ev-rep').classList.toggle('fixo', !!r);                    // editando uma rotina: ela continua rotina (sem o interruptor); item simples pode virar rotina
     fOn.checked = !!r; fN.value = r ? r.n : 1; fUn.value = r ? r.un : 'anos';
     fimTipo = r && r.fim ? r.fim.tipo : 'nunca'; fVezes.value = r && r.fim && r.fim.tipo === 'vezes' ? r.fim.v : 10; fAte.value = r && r.fim && r.fim.tipo === 'data' ? r.fim.v : '';
-    qd('.ev-del').hidden = !r; qd('.ev-ok').textContent = r ? 'Salvar' : 'Adicionar';
-    qd('.ev-data').closest('.ev-c').querySelector('span').textContent = r ? 'Primeira data' : 'Data';
+    qd('.ev-del').hidden = !x; qd('.ev-ok').textContent = x ? 'Salvar' : 'Adicionar';
     // categorias sugeridas: as que você criou + as que já estão na agenda (um toque preenche)
     const usadas = todos().map(i => i.cat).filter(Boolean), propria = Categorias.agenda.temPropria();
     const sug = (propria ? Categorias.agenda.sugestoes(usadas) : [...new Set(['Imp', 'Outros', ...usadas])]).slice(0, 8);
@@ -378,6 +378,11 @@ Containers.registrar('agenda', ctx => {
   }
   qd('.ev-cancel').onclick = () => dlg.close();
   qd('.ev-del').onclick = () => {
+    if (editandoItem) {                                              // item simples: limpa a linha na planilha
+      const x = editandoItem; if (!est.itens.includes(x)) { falhaEv('A agenda foi atualizada. Feche e abra o compromisso de novo.'); return; }
+      if (!confirm('Excluir "' + x.desc + '" da agenda? Isso limpa a linha na planilha.')) return;
+      dlg.close(); excluirItem(x); render(); return;
+    }
     const r = lerRot().find(i => i.id === editandoRot); if (!r) { dlg.close(); return; }
     if (!confirm('Excluir "' + r.desc + '" e todas as repetições dele?')) return;
     gravarRot(lerRot().filter(i => i.id !== editandoRot)); dlg.close(); render(); avisarMudou();
@@ -390,8 +395,14 @@ Containers.registrar('agenda', ctx => {
     const base = { desc, hora: fHora.value, cat: fCat.value.trim() };
     if (!fOn.checked && !editandoRot) {                              // item único: vai para a planilha, como sempre
       if (!podeEditar()) { falhaEv('A agenda ainda não carregou da planilha. Use ↻ e tente de novo.'); return; }
-      const [y, m, d] = dm.split('-').map(Number); dlg.close(); criarItem(Object.assign(base, { t: [y, m - 1, d] })); render(); return;
+      const [y, m, d] = dm.split('-').map(Number), t = [y, m - 1, d];
+      if (editandoItem) {
+        if (!est.itens.includes(editandoItem)) { falhaEv('A agenda foi atualizada. Feche e abra o compromisso de novo.'); return; }
+        dlg.close(); editarItem(editandoItem, Object.assign(base, { t })); render(); return;
+      }
+      dlg.close(); criarItem(Object.assign(base, { t })); render(); return;
     }
+    if (editandoItem && (!podeEditar() || !est.itens.includes(editandoItem))) { falhaEv('A agenda ainda não carregou da planilha ou foi atualizada. Use ↻ e tente de novo.'); return; }
     const n = Math.floor(+fN.value), max = fUn.value === 'anos' ? 100 : 365;
     if (!(n >= 1 && n <= max)) { falhaEv('Escreva de quanto em quanto tempo repete (de 1 a ' + max + ').'); fN.focus(); return; }
     const fim = { tipo: fimTipo };
@@ -399,55 +410,17 @@ Containers.registrar('agenda', ctx => {
     if (fimTipo === 'data') { fim.v = fAte.value; if (!/^\d{4}-\d{2}-\d{2}$/.test(fim.v) || fim.v < dm) { falhaEv('Escolha uma data final igual ou depois da primeira data.'); fAte.focus(); return; } }
     const lista = lerRot(), antiga = lista.find(i => i.id === editandoRot);
     const nova = Object.assign({}, base, { id: antiga ? antiga.id : Date.now().toString(36) + Math.random().toString(36).slice(2, 5), inicio: dm, n, un: fUn.value, fim, feitas: antiga ? antiga.feitas || [] : [] });
+    if (editandoItem && editandoItem.feita) nova.feitas = [dm];       // item simples virou rotina: se já estava concluído, essa data continua concluída
     gravarRot(antiga ? lista.map(i => i.id === antiga.id ? nova : i) : lista.concat(nova));
+    if (editandoItem) excluirItem(editandoItem);                      // a linha da planilha sai (a rotina passa a valer no lugar dela)
     dlg.close(); render(); avisarMudou();
   });
 
-  /* ---------- edição na própria linha ---------- */
+  /* ---------- abrir: tudo (novo, item simples e rotina) usa o mesmo pop-up ---------- */
   const hojeISO = () => { const d = new Date(); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); };
-  function criarForm(x) {
-    const f = h('form', 'ag-item ag-edit'); f.autocomplete = 'off'; f.noValidate = true;
-    const campo = (tipo, cls, rotulo, extra) => { const i = h('input', cls); i.type = tipo; i.title = rotulo; i.setAttribute('aria-label', rotulo); return Object.assign(i, extra); };
-    const desc = campo('text', 'ag-f-desc', 'Descrição', { maxLength: 120, placeholder: 'Descrição', value: x ? x.desc : '' });
-    const data = campo('date', 'ag-f-data', 'Data', { value: x ? x.t[0] + '-' + p2(x.t[1] + 1) + '-' + p2(x.t[2]) : hojeISO() });
-    const hora = campo('time', 'ag-f-hora', 'Hora (opcional)', { value: x ? x.hora : '' });
-    const cat = campo('text', 'ag-f-cat', 'Categoria', { maxLength: 40, placeholder: 'Categoria', value: x ? x.cat : '' }); cat.setAttribute('list', 'ag-cats-' + ctx.id);
-    const linha = h('div', 'ag-linha'); linha.append(data, hora, cat);
-    const erro = h('p', 'pl-erro ag-erro'); erro.hidden = true; erro.setAttribute('role', 'alert');
-    const btns = h('div', 'pl-btns');
-    const btn = (cls, txt, tipo) => { const b = h('button', 'pl-btn ' + cls, txt); b.type = tipo || 'button'; return b; };
-    const excluir = btn('perigo ag-excluir', 'Excluir'), cancelar = btn('ag-cancelar', 'Cancelar'), salvar = btn('pri ag-salvar', 'Salvar', 'submit');
-    if (x) btns.append(excluir);
-    btns.append(h('span', 'grow'), cancelar, salvar);
-    f.append(desc, linha, erro, btns);
-    const falha = t => { erro.textContent = t; erro.hidden = false; };
-    cancelar.onclick = () => fechar();
-    excluir.onclick = () => { if (!confirm('Excluir "' + x.desc + '" da agenda? Isso limpa a linha na planilha.')) return; fechar(); excluirItem(x); render(); };
-    f.addEventListener('keydown', ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); fechar(); } });   // Esc cancela (e não fecha o painel)
-    f.addEventListener('submit', ev => {                              // Enter em qualquer campo cai aqui
-      ev.preventDefault();
-      const mm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(data.value);
-      if (!desc.value.trim()) { falha('Escreva a descrição.'); desc.focus(); return; }
-      if (!mm) { falha('Escolha a data.'); data.focus(); return; }
-      const n = { desc: desc.value.trim(), t: [+mm[1], +mm[2] - 1, +mm[3]], hora: hora.value, cat: cat.value.trim() };
-      fechar(); if (x) editarItem(x, n); else criarItem(n);
-      render();
-    });
-    return f;
-  }
-  function fechar() { ed = null; render(); }
   function abrir(x) {                                                 // x = item para editar, ou null para um item novo
-    if (!x || x.rot) { abrirEvento(x); return; }                       // novo item e rotinas: pop-up
-    if (!podeEditar()) return;
-    if (ed) { ed = null; render(); }                                   // outra edição aberta: cancela e refaz a lista
-    const f = criarForm(x); ed = { x, f };
-    const dl = raiz.querySelector('datalist');
-    // sugestões: as categorias que você criou + as que já estão na agenda; sem nenhuma criada, a lista de sempre
-    const usadas = est.itens.map(i => i.cat).filter(Boolean), propria = Categorias.agenda.temPropria();
-    dl.replaceChildren(...(propria ? Categorias.agenda.sugestoes(usadas) : [...new Set(['Imp', 'Outros', ...usadas])]).map(c => new Option('', c)));
-    if (x) { const li = lista.querySelector('[data-uid="' + x.uid + '"]'); if (!li) { ed = null; return; } li.replaceWith(f); }
-    else { const m = lista.querySelector('.ag-msg'); if (m) m.remove(); lista.prepend(f); lista.scrollTop = 0; }
-    f.querySelector('.ag-f-desc').focus(); f.scrollIntoView({ block: 'nearest' });
+    if (x && !x.rot && !podeEditar()) return;                          // item da planilha: precisa da agenda carregada e editável
+    abrirEvento(x);
   }
 
   lista.addEventListener('click', ev => {
