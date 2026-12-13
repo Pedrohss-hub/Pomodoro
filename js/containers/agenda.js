@@ -1,7 +1,8 @@
 /* Tipo de container "agenda": lê uma aba (Status, ID, Descrição, Horas, Categoria, Rest, Data), mostra a lista ordenada por data
    e deixa concluir, editar, adicionar e excluir itens (grava na planilha pelo Sheets).
-   Repetir (só ao criar um item novo): "A cada N dias", "Todo mês" ou "Todo ano" + quantas vezes. O site grava uma linha comum para cada data
-   (sem coluna nova na planilha); acabaram as datas, é só criar o item de novo.
+   Compromissos que se repetem ("rotinas"): a cada N dias/semanas/meses/anos, terminando nunca, depois de N vezes ou em uma data.
+   Não ocupam linha na planilha: ficam no Armazém (js/core/armazem.js) e valem em todos os aparelhos. A agenda mostra a próxima data de cada
+   rotina (e as seguintes que cabem na faixa amarela); concluir marca só aquela data. Novo item e rotinas são editados no pop-up "Compromisso".
    Edição rápida: clique no item e ele vira um formulário na própria linha (Enter salva, Esc cancela). A tela muda NA HORA e a gravação
    vai em segundo plano, em fila (a linha de status mostra "Salvando…"); só os campos que mudaram são enviados, e a agenda NÃO é relida
    depois de gravar. Se o script recusar, a mudança é desfeita e você é avisado.
@@ -24,6 +25,7 @@ Containers.registrar('agenda', ctx => {
   let seq = 0, ed = null, pend = 0, fila = Promise.resolve(), mudancas = 0;   // ed = edição aberta na lista; pend = gravações no ar; mudancas = conta as mudanças feitas na tela
   est.itens.forEach(x => { x.uid = ++seq; });                                // uid: identifica o item na tela (a linha da planilha ainda pode não existir)
   const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+  const CHAVE_ROT = 'agenda-rotinas-' + ctx.id;                   // onde ficam as rotinas (Armazém)
   const h = Util.h;
   const p2 = n => String(n).padStart(2, '0');
 
@@ -40,11 +42,11 @@ Containers.registrar('agenda', ctx => {
     <div class="ag-lista"></div>`;
   const q = s => raiz.querySelector(s);
   // outros containers (ex.: o gráfico semanal) leem os itens da agenda por aqui
-  ctx.publicar('agenda-itens', () => est.itens);
+  ctx.publicar('agenda-itens', () => todos());
   ctx.publicar('agenda-config', () => [{ vermelho: a().vermelho, amarelo: a().amarelo }]);   // os gráficos usam as mesmas faixas de prazo
   const avisarMudou = () => Util.avisar('agenda-atualizada');
   const lista = q('.ag-lista');
-  Categorias.agenda.fornecer('agenda:' + ctx.id, () => est.itens.map(x => x.cat));      // o editor de categorias mostra os nomes que a agenda já usa
+  Categorias.agenda.fornecer('agenda:' + ctx.id, () => todos().map(x => x.cat));      // o editor de categorias mostra os nomes que a agenda já usa
   // etiqueta da categoria; com a opção "Cor das categorias" ligada, leva a cor dela (se tiver)
   const etiqueta = cat => {
     const t = h('span', 'ag-tag', cat), k = a().corCategoria ? Categorias.agenda.cor(cat) : '';
@@ -103,19 +105,20 @@ Containers.registrar('agenda', ctx => {
     if (est.sig !== sig()) return msg(est.carregando ? 'Carregando…' : est.erro ? 'Não consegui carregar: ' + est.erro : 'Ainda sem dados. Use ↻.', !!est.erro && !est.carregando);
     const { vermelho, amarelo, concluidas } = a();
     const hoje = new Date(), h0 = Date.UTC(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
-    const itens = est.itens.filter(x => concluidas || !x.feita);
+    const itens = todos().filter(x => concluidas || !x.feita);
     if (!itens.length) return msg('Nada pendente na agenda.');
     const nivel = d => d < 0 ? 0 : d <= vermelho ? 1 : d <= amarelo ? 2 : 3;
     const rel = d => d === 0 ? 'hoje' : d === 1 ? 'amanhã' : d < 0 ? 'há ' + (-d) + ' d' : 'em ' + d + ' d';
     lista.replaceChildren(...itens.map(x => {
       const dias = Math.round((Date.UTC(...x.t) - h0) / 864e5);
-      const li = h('div', 'ag-item' + (x.feita ? ' feita' : '')); li.dataset.uid = x.uid; li.tabIndex = 0; li.title = 'Clique para editar';
+      const li = h('div', 'ag-item' + (x.feita ? ' feita' : '') + (x.rot ? ' rotina' : '')); li.dataset.uid = x.uid; li.tabIndex = 0; li.title = 'Clique para editar';
       const data = h('div', 'ag-data v' + nivel(dias));
       data.append(h('b', null, p2(x.t[2]) + '/' + p2(x.t[1] + 1) + (x.t[0] !== hoje.getFullYear() ? '/' + String(x.t[0]).slice(2) : '')),
         h('small', null, DIAS[new Date(x.t[0], x.t[1], x.t[2]).getDay()] + ' · ' + rel(dias)));
       const meta = h('div', 'ag-meta');
       if (x.hora) meta.append(h('span', null, x.hora));
       if (x.cat) meta.append(etiqueta(x.cat));
+      if (x.rot) { const rr = lerRot().find(i => i.id === x.rot); if (rr) meta.append(h('span', 'ag-rep-tag', '↻ ' + regra(rr.n, rr.un))); }
       const corpo = h('div'); corpo.append(h('div', 'ag-desc', x.desc), meta);
       const chk = h('button', 'ag-chk', '✓'); chk.type = 'button'; chk.title = x.feita ? 'Concluído (clique para desmarcar)' : 'Marcar como concluído'; chk.setAttribute('aria-label', chk.title); chk.setAttribute('aria-pressed', String(x.feita));
       li.append(data, corpo, chk);
@@ -188,7 +191,7 @@ Containers.registrar('agenda', ctx => {
     return out;
   }
   const podeEditar = () => { if (!est.meta || !est.meta.editavel) { est.erro = 'edição indisponível: releia a agenda (↻) ou confira o intervalo'; rodape(); return false; } return true; };
-  const achar = uid => est.itens.find(x => x.uid === +uid);
+  const achar = uid => todos().find(x => String(x.uid) === String(uid));
   const linhaDe = x => { if (x.linha == null) throw new Error('o item anterior não foi gravado'); return x.linha; };   // item novo recebe a linha quando o script responde
 
   // Põe a gravação na fila (uma de cada vez, na ordem). pedido() é chamado só na hora de enviar; aoOk(resultados) e desfazer() são da tela.
@@ -208,6 +211,11 @@ Containers.registrar('agenda', ctx => {
   }
 
   function alternar(x) {
+    if (x.rot) {                                                    // rotina: marca só esta data, sem mexer na planilha
+      const l = lerRot(), r = l.find(i => i.id === x.rot); if (!r) return;
+      const s = new Set(r.feitas || []); if (s.has(x.iso)) s.delete(x.iso); else s.add(x.iso);
+      r.feitas = [...s].sort().slice(-200); gravarRot(l); render(); avisarMudou(); return;
+    }
     if (!podeEditar()) return;
     const antes = x.feita; x.feita = !antes; salvarCache(); render(); avisarMudou();       // avisa já: o gráfico remarca os dias "Imp"
     enfileirar(() => escritas(linhaDe(x), { st: x.feita }), null, () => { x.feita = antes; });
@@ -244,20 +252,156 @@ Containers.registrar('agenda', ctx => {
     null, () => { est.itens.splice(Math.min(pos, est.itens.length), 0, x); ordenar(est.itens); });
   }
 
-  /* ---------- itens que se repetem: gera as datas (a 1ª é a própria data escolhida) ---------- */
+  /* ---------- rotinas: compromissos que se repetem ----------
+     { id, desc, hora, cat, inicio: 'AAAA-MM-DD', n, un: 'dias'|'semanas'|'meses'|'anos', fim: { tipo: 'nunca'|'vezes'|'data', v }, feitas: ['AAAA-MM-DD'] } */
+  const lerRot = () => { const r = Armazem.obter(CHAVE_ROT, []); return Array.isArray(r) ? r : []; };
+  const gravarRot = lista => Armazem.guardar(CHAVE_ROT, lista);
+  Armazem.usar(CHAVE_ROT, () => { if (!ed) render(); avisarMudou(); });       // chegou de outro aparelho
   const ultimoDia = (ano, mes) => new Date(ano, mes + 1, 0).getDate();
-  function datasRepetidas(t, modo, n, vezes) {
-    const out = [];
-    for (let i = 0; i < vezes; i++) {
-      let d;
-      if (modo === 'dias') d = new Date(t[0], t[1], t[2] + i * n);
-      else if (modo === 'mes') { const m = new Date(t[0], t[1] + i, 1); d = new Date(m.getFullYear(), m.getMonth(), Math.min(t[2], ultimoDia(m.getFullYear(), m.getMonth()))); }   // dia 31 em mês curto cai no último dia
-      else { const y = t[0] + i; d = new Date(y, t[1], Math.min(t[2], ultimoDia(y, t[1]))); }   // 29/02 em ano comum cai em 28/02
-      out.push([d.getFullYear(), d.getMonth(), d.getDate()]);
-    }
+  const tIso = t => t[0] + '-' + p2(t[1] + 1) + '-' + p2(t[2]);
+  const isoMais = (iso, dias) => { const [a, m, d] = iso.split('-').map(Number); return tIso(dataT(new Date(a, m - 1, d + dias))); };
+  const dataT = dt => [dt.getFullYear(), dt.getMonth(), dt.getDate()];
+  const UNIDADES = { dias: ['dia', 'dias'], semanas: ['semana', 'semanas'], meses: ['mês', 'meses'], anos: ['ano', 'anos'] };
+  const regra = (n, un) => n === 1 ? { dias: 'todo dia', semanas: 'toda semana', meses: 'todo mês', anos: 'todo ano' }[un] : 'a cada ' + n + ' ' + UNIDADES[un][1];
+  // a i-ésima data da rotina (i = 0 é o início); dia 31 em mês curto cai no último dia, 29/02 em ano comum cai em 28/02
+  function ocorrencia(r, i) {
+    const [a, m, d] = r.inicio.split('-').map(Number), n = Math.max(1, +r.n || 1);
+    if (r.un === 'dias') return dataT(new Date(a, m - 1, d + i * n));
+    if (r.un === 'semanas') return dataT(new Date(a, m - 1, d + i * n * 7));
+    if (r.un === 'meses') { const b = new Date(a, m - 1 + i * n, 1); return [b.getFullYear(), b.getMonth(), Math.min(d, ultimoDia(b.getFullYear(), b.getMonth()))]; }
+    const y = a + i * n; return [y, m - 1, Math.min(d, ultimoDia(y, m - 1))];
+  }
+  // primeiro índice cuja data é >= alvo (estima e ajusta: não percorre a série inteira)
+  function primeiroIndice(r, alvo) {
+    const [a, m, d] = r.inicio.split('-').map(Number), [y2, m2, d2] = alvo.split('-').map(Number), n = Math.max(1, +r.n || 1);
+    const dd = Math.floor((Date.UTC(y2, m2 - 1, d2) - Date.UTC(a, m - 1, d)) / 864e5);
+    const i0 = r.un === 'dias' ? Math.floor(dd / n) : r.un === 'semanas' ? Math.floor(dd / (7 * n)) : r.un === 'meses' ? Math.floor(((y2 - a) * 12 + (m2 - m)) / n) : Math.floor((y2 - a) / n);
+    let i = Math.max(0, i0 - 1); while (i < i0 + 3 && tIso(ocorrencia(r, i)) < alvo) i++;
+    return i;
+  }
+  const dentroDoFim = (r, i, iso) => !r.fim || r.fim.tipo === 'nunca' || (r.fim.tipo === 'vezes' ? i < r.fim.v : iso <= r.fim.v);
+  // as datas das rotinas que aparecem na lista: as dos últimos 14 dias que ficaram sem concluir, a próxima e as que cabem na faixa amarela
+  function virtuais() {
+    const { amarelo, concluidas } = a(), hj = dataT(new Date()), hojeIso = tIso(hj), alvo = isoMais(hojeIso, -14), limite = isoMais(hojeIso, Math.max(0, Number(amarelo) || 0)), out = [];
+    lerRot().forEach(r => {
+      if (!r || !r.inicio || !UNIDADES[r.un]) return;
+      const feitas = new Set(r.feitas || []); let mostrou = false;
+      for (let i = primeiroIndice(r, alvo), k = 0; k < 80; i++, k++) {
+        const t = ocorrencia(r, i), iso = tIso(t);
+        if (!dentroDoFim(r, i, iso)) break;
+        const feita = feitas.has(iso);
+        if (feita && !concluidas) continue;
+        if (iso > limite && mostrou) break;
+        out.push({ uid: 'r' + r.id + ':' + iso, rot: r.id, iso, desc: r.desc, hora: r.hora || '', cat: r.cat || '', t, feita, linha: null });
+        if (iso >= hojeIso) mostrou = true;
+      }
+    });
     return out;
   }
-  const MAX_VEZES = 60;
+  function todos() { return ordenar(est.itens.concat(virtuais())); }
+
+  // frase que descreve a repetição (aparece no pop-up enquanto você escolhe)
+  function frase(inicio, n, un, fim) {
+    const [a, m, d] = inicio.split('-').map(Number), dow = new Date(a, m - 1, d).getDay();
+    const det = un === 'meses' ? ', no dia ' + d + (d > 28 ? ' (em meses curtos, no último dia)' : '') : un === 'anos' ? ', em ' + p2(d) + '/' + p2(m) : un === 'semanas' ? ', ' + ['no domingo', 'na segunda', 'na terça', 'na quarta', 'na quinta', 'na sexta', 'no sábado'][dow] : '';
+    const f = fim.tipo === 'vezes' ? ', ' + fim.v + ' vezes no total' : fim.tipo === 'data' && fim.v ? ', até ' + fim.v.split('-').reverse().join('/') : ', sem data para terminar';
+    return 'Repete ' + regra(n, un) + det + f + '.';
+  }
+
+  /* ---------- pop-up "Compromisso": novo item (com ou sem repetição) e edição de uma rotina ---------- */
+  const dlg = Util.dialogo('dlg-ag', `
+    <div class="dlg-corpo">
+      <div class="dlg-topo"><h2 class="ev-tit">Novo compromisso</h2><button type="button" class="fechar">Fechar</button></div>
+      <form class="ev-form" autocomplete="off" novalidate>
+        <input type="text" class="ev-desc" maxlength="120" placeholder="O que é? Ex.: Aniversário do pai" aria-label="Descrição">
+        <div class="ev-grade">
+          <label class="ev-c"><span>Data</span><input type="date" class="ev-data"></label>
+          <label class="ev-c"><span>Hora (opcional)</span><input type="time" class="ev-hora"></label>
+        </div>
+        <label class="ev-c"><span>Categoria</span><input type="text" class="ev-cat" maxlength="40" placeholder="Opcional"></label>
+        <div class="ev-chips ev-cats" role="group" aria-label="Categorias sugeridas"></div>
+        <section class="ev-rep">
+          <label class="ev-sw"><input type="checkbox" class="ev-on"><span class="ev-sw-t"><b>Repetir</b><small>Aniversário, conta fixa, remédio…</small></span></label>
+          <div class="ev-rep-corpo" hidden>
+            <div class="ev-chips ev-pre" role="group" aria-label="Atalhos"></div>
+            <div class="ev-cada"><span>A cada</span><input type="number" class="ev-n" min="1" max="365" value="1" aria-label="Quantidade"><select class="ev-un" aria-label="Unidade"></select></div>
+            <div class="ev-fim-t">Termina</div>
+            <div class="ev-seg ev-fim" role="group" aria-label="Quando termina"></div>
+            <div class="ev-fim-v"><label class="ev-c ev-vz" hidden><span>Quantas vezes (contando a primeira)</span><input type="number" class="ev-vezes" min="2" max="999" value="10"></label><label class="ev-c ev-ate" hidden><span>Até o dia</span><input type="date" class="ev-ate-d"></label></div>
+            <p class="ev-frase" aria-live="polite"></p>
+          </div>
+        </section>
+        <p class="pl-erro ev-erro" role="alert" hidden></p>
+        <div class="pl-btns"><button type="button" class="pl-btn perigo ev-del" hidden>Excluir</button><span class="grow"></span><button type="button" class="pl-btn ev-cancel">Cancelar</button><button type="submit" class="pl-btn pri ev-ok">Salvar</button></div>
+      </form>
+    </div>`);
+  const qd = s => dlg.querySelector(s);
+  const form = qd('.ev-form'), fDesc = qd('.ev-desc'), fData = qd('.ev-data'), fHora = qd('.ev-hora'), fCat = qd('.ev-cat'), fOn = qd('.ev-on');
+  const fN = qd('.ev-n'), fUn = qd('.ev-un'), fVezes = qd('.ev-vezes'), fAte = qd('.ev-ate-d'), erroEv = qd('.ev-erro');
+  let editandoRot = null, fimTipo = 'nunca';
+  const botao = (txt, cls, fn) => { const b = h('button', cls, txt); b.type = 'button'; b.onclick = fn; return b; };
+  Object.keys(UNIDADES).forEach(k => fUn.append(new Option(UNIDADES[k][1], k)));
+  const PRESETS = [['Todo ano', 1, 'anos'], ['Todo mês', 1, 'meses'], ['Toda semana', 1, 'semanas'], ['De 30 em 30 dias', 30, 'dias']];
+  const FINS = [['nunca', 'Nunca'], ['vezes', 'Depois de N vezes'], ['data', 'Em uma data']];
+  const nAtual = () => Math.max(1, Math.floor(+fN.value) || 1);
+  function atualizarRep() {
+    const n = nAtual(); [...fUn.options].forEach(o => { o.textContent = UNIDADES[o.value][n === 1 ? 0 : 1]; });   // "1 mês" / "2 meses"
+    qd('.ev-rep-corpo').hidden = !fOn.checked;
+    qd('.ev-pre').querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', String(PRESETS[i][1] === n && PRESETS[i][2] === fUn.value)));
+    qd('.ev-fim').querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', String(FINS[i][0] === fimTipo)));
+    qd('.ev-vz').hidden = fimTipo !== 'vezes'; qd('.ev-ate').hidden = fimTipo !== 'data';
+    const fim = { tipo: fimTipo, v: fimTipo === 'vezes' ? Math.floor(+fVezes.value) || 0 : fAte.value };
+    qd('.ev-frase').textContent = fOn.checked && /^\d{4}-\d{2}-\d{2}$/.test(fData.value) ? frase(fData.value, n, fUn.value, fim) : '';
+  }
+  PRESETS.forEach(([r, n, un]) => qd('.ev-pre').append(botao(r, 'ev-chip', () => { fN.value = n; fUn.value = un; atualizarRep(); })));
+  FINS.forEach(([k, r]) => qd('.ev-fim').append(botao(r, 'ev-seg-b', () => { fimTipo = k; atualizarRep(); })));
+  [fOn, fN, fUn, fVezes, fAte, fData].forEach(e => { e.addEventListener('input', atualizarRep); e.addEventListener('change', atualizarRep); });
+  const falhaEv = t => { erroEv.textContent = t; erroEv.hidden = !t; };
+
+  function abrirEvento(x) {                                         // x = null (novo) ou um item de rotina (editar a série toda)
+    const r = x ? lerRot().find(i => i.id === x.rot) : null;
+    if (x && !r) return;
+    editandoRot = r ? r.id : null; falhaEv('');
+    qd('.ev-tit').textContent = r ? 'Editar compromisso que se repete' : 'Novo compromisso';
+    fDesc.value = r ? r.desc : ''; fHora.value = r ? r.hora : ''; fCat.value = r ? r.cat : '';
+    fData.value = r ? r.inicio : hojeISO();
+    qd('.ev-rep').classList.toggle('fixo', !!r);                    // editando uma rotina: ela continua rotina (sem o interruptor)
+    fOn.checked = !!r; fN.value = r ? r.n : 1; fUn.value = r ? r.un : 'anos';
+    fimTipo = r && r.fim ? r.fim.tipo : 'nunca'; fVezes.value = r && r.fim && r.fim.tipo === 'vezes' ? r.fim.v : 10; fAte.value = r && r.fim && r.fim.tipo === 'data' ? r.fim.v : '';
+    qd('.ev-del').hidden = !r; qd('.ev-ok').textContent = r ? 'Salvar' : 'Adicionar';
+    qd('.ev-data').closest('.ev-c').querySelector('span').textContent = r ? 'Primeira data' : 'Data';
+    // categorias sugeridas: as que você criou + as que já estão na agenda (um toque preenche)
+    const usadas = todos().map(i => i.cat).filter(Boolean), propria = Categorias.agenda.temPropria();
+    const sug = (propria ? Categorias.agenda.sugestoes(usadas) : [...new Set(['Imp', 'Outros', ...usadas])]).slice(0, 8);
+    qd('.ev-cats').replaceChildren(...sug.map(c => botao(c, 'ev-chip', () => { fCat.value = c; fCat.focus(); })));
+    atualizarRep(); dlg.showModal(); fDesc.focus();
+  }
+  qd('.ev-cancel').onclick = () => dlg.close();
+  qd('.ev-del').onclick = () => {
+    const r = lerRot().find(i => i.id === editandoRot); if (!r) { dlg.close(); return; }
+    if (!confirm('Excluir "' + r.desc + '" e todas as repetições dele?')) return;
+    gravarRot(lerRot().filter(i => i.id !== editandoRot)); dlg.close(); render(); avisarMudou();
+  };
+  form.addEventListener('submit', ev => {
+    ev.preventDefault();
+    const desc = fDesc.value.trim(), dm = /^\d{4}-\d{2}-\d{2}$/.test(fData.value) ? fData.value : '';
+    if (!desc) { falhaEv('Escreva o que é o compromisso.'); fDesc.focus(); return; }
+    if (!dm) { falhaEv('Escolha a data.'); fData.focus(); return; }
+    const base = { desc, hora: fHora.value, cat: fCat.value.trim() };
+    if (!fOn.checked && !editandoRot) {                              // item único: vai para a planilha, como sempre
+      if (!podeEditar()) { falhaEv('A agenda ainda não carregou da planilha. Use ↻ e tente de novo.'); return; }
+      const [y, m, d] = dm.split('-').map(Number); dlg.close(); criarItem(Object.assign(base, { t: [y, m - 1, d] })); render(); return;
+    }
+    const n = Math.floor(+fN.value), max = fUn.value === 'anos' ? 100 : 365;
+    if (!(n >= 1 && n <= max)) { falhaEv('Escreva de quanto em quanto tempo repete (de 1 a ' + max + ').'); fN.focus(); return; }
+    const fim = { tipo: fimTipo };
+    if (fimTipo === 'vezes') { fim.v = Math.floor(+fVezes.value); if (!(fim.v >= 2 && fim.v <= 999)) { falhaEv('Quantas vezes: de 2 a 999.'); fVezes.focus(); return; } }
+    if (fimTipo === 'data') { fim.v = fAte.value; if (!/^\d{4}-\d{2}-\d{2}$/.test(fim.v) || fim.v < dm) { falhaEv('Escolha uma data final igual ou depois da primeira data.'); fAte.focus(); return; } }
+    const lista = lerRot(), antiga = lista.find(i => i.id === editandoRot);
+    const nova = Object.assign({}, base, { id: antiga ? antiga.id : Date.now().toString(36) + Math.random().toString(36).slice(2, 5), inicio: dm, n, un: fUn.value, fim, feitas: antiga ? antiga.feitas || [] : [] });
+    gravarRot(antiga ? lista.map(i => i.id === antiga.id ? nova : i) : lista.concat(nova));
+    dlg.close(); render(); avisarMudou();
+  });
 
   /* ---------- edição na própria linha ---------- */
   const hojeISO = () => { const d = new Date(); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); };
@@ -269,25 +413,13 @@ Containers.registrar('agenda', ctx => {
     const hora = campo('time', 'ag-f-hora', 'Hora (opcional)', { value: x ? x.hora : '' });
     const cat = campo('text', 'ag-f-cat', 'Categoria', { maxLength: 40, placeholder: 'Categoria', value: x ? x.cat : '' }); cat.setAttribute('list', 'ag-cats-' + ctx.id);
     const linha = h('div', 'ag-linha'); linha.append(data, hora, cat);
-    // repetir: só para item novo (editar mexe só neste item)
-    const rep = h('select', 'ag-f-rep'); rep.title = 'Repetir'; rep.setAttribute('aria-label', 'Repetir');
-    [['', 'Não repete'], ['dias', 'A cada … dias'], ['mes', 'Todo mês (mesmo dia)'], ['ano', 'Todo ano (mesma data)']].forEach(([v, r]) => rep.append(new Option(r, v)));
-    const nDias = campo('number', 'ag-f-n', 'A cada quantos dias', { min: 1, max: 365, value: '30' });
-    const vezes = campo('number', 'ag-f-vezes', 'Quantas vezes (contando a data escolhida)', { min: 2, max: MAX_VEZES, value: '12' });
-    const rotulo = (txt, el) => { const l = h('label', 'ag-rot'); l.append(h('span', null, txt), el); return l; };
-    const wN = rotulo('Dias entre uma e outra', nDias), wV = rotulo('Quantas vezes', vezes);
-    const linhaRep = h('div', 'ag-linha ag-rep'); linhaRep.append(rep, wN, wV);
-    const ajustarRep = () => { wN.hidden = rep.value !== 'dias'; wV.hidden = !rep.value; };
-    rep.onchange = () => { vezes.value = rep.value === 'ano' ? '5' : rep.value === 'mes' ? '12' : String(Math.max(2, Math.min(MAX_VEZES, Math.floor(365 / (Math.max(1, +nDias.value) || 30))))); ajustarRep(); };
-    nDias.oninput = () => { if (rep.value === 'dias') vezes.value = String(Math.max(2, Math.min(MAX_VEZES, Math.floor(365 / (Math.max(1, +nDias.value) || 30))))); };
-    ajustarRep();
     const erro = h('p', 'pl-erro ag-erro'); erro.hidden = true; erro.setAttribute('role', 'alert');
     const btns = h('div', 'pl-btns');
     const btn = (cls, txt, tipo) => { const b = h('button', 'pl-btn ' + cls, txt); b.type = tipo || 'button'; return b; };
     const excluir = btn('perigo ag-excluir', 'Excluir'), cancelar = btn('ag-cancelar', 'Cancelar'), salvar = btn('pri ag-salvar', 'Salvar', 'submit');
     if (x) btns.append(excluir);
     btns.append(h('span', 'grow'), cancelar, salvar);
-    f.append(desc, linha); if (!x) f.append(linhaRep); f.append(erro, btns);
+    f.append(desc, linha, erro, btns);
     const falha = t => { erro.textContent = t; erro.hidden = false; };
     cancelar.onclick = () => fechar();
     excluir.onclick = () => { if (!confirm('Excluir "' + x.desc + '" da agenda? Isso limpa a linha na planilha.')) return; fechar(); excluirItem(x); render(); };
@@ -298,21 +430,14 @@ Containers.registrar('agenda', ctx => {
       if (!desc.value.trim()) { falha('Escreva a descrição.'); desc.focus(); return; }
       if (!mm) { falha('Escolha a data.'); data.focus(); return; }
       const n = { desc: desc.value.trim(), t: [+mm[1], +mm[2] - 1, +mm[3]], hora: hora.value, cat: cat.value.trim() };
-      if (x) { fechar(); editarItem(x, n); render(); return; }
-      let datas = [n.t];
-      if (rep.value) {
-        const dd = Math.floor(+nDias.value), vz = Math.floor(+vezes.value);
-        if (rep.value === 'dias' && !(dd >= 1 && dd <= 365)) { falha('Escreva de quantos em quantos dias (de 1 a 365).'); nDias.focus(); return; }
-        if (!(vz >= 2 && vz <= MAX_VEZES)) { falha('Quantas vezes: de 2 a ' + MAX_VEZES + '.'); vezes.focus(); return; }
-        datas = datasRepetidas(n.t, rep.value, dd, vz);
-      }
-      fechar(); datas.forEach(t => criarItem(Object.assign({}, n, { t })));
+      fechar(); if (x) editarItem(x, n); else criarItem(n);
       render();
     });
     return f;
   }
   function fechar() { ed = null; render(); }
   function abrir(x) {                                                 // x = item para editar, ou null para um item novo
+    if (!x || x.rot) { abrirEvento(x); return; }                       // novo item e rotinas: pop-up
     if (!podeEditar()) return;
     if (ed) { ed = null; render(); }                                   // outra edição aberta: cancela e refaz a lista
     const f = criarForm(x); ed = { x, f };
