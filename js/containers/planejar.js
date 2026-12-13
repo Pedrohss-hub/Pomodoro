@@ -22,9 +22,18 @@
   const chip = (rot, v, cls, extra) => { const e = h('div', 'lc-chip ' + (cls || '')); e.append(h('span', 'lc-chip-rot', rot), typeof v === 'string' ? h('strong', null, v) : v); if (extra) e.append(h('span', 'lc-chip-extra', extra)); return e; };
   const botao = (txt, fn, cls, titulo) => { const b = h('button', cls || 'mini', txt); b.type = 'button'; if (titulo) b.title = b.ariaLabel = titulo; b.onclick = fn; return b; };
   const num = v => { const n = Planejar.paraNumero(v); return Number.isFinite(n) ? n : null; };
+  // campos com afixo: dinheiro ganha o símbolo da moeda escolhida antes do número e mostra 1.234,50 ao sair do campo; % ganha o "%" depois
+  const fNum = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const simbolo = () => { const cod = Moeda.codigo(); if (!cod) return ''; try { const p = new Intl.NumberFormat(undefined, { style: 'currency', currency: cod }).formatToParts(0).find(x => x.type === 'currency'); return p ? p.value : cod; } catch (e) { return cod; } };
+  const afixo = (el, txt, fim, moeda) => { const w = h('span', 'pj-din' + (fim ? ' fim' : '')), a = h('span', 'pj-pre', txt); if (moeda) { a.dataset.moeda = '1'; a.textContent = simbolo(); a.hidden = !a.textContent; } w.append(...(fim ? [el, a] : [a, el])); return w; };
+  const din = (valor, aoMudar, o = {}) => { const i = entrada('', aoMudar, Object.assign({}, o, { num: true })), n = num(valor); i.value = n == null ? '' : fNum.format(n); i.addEventListener('change', () => { const m = num(i.value); if (m != null) i.value = fNum.format(m); }); return afixo(i, '', false, true); };
+  const pctEnt = (valor, aoMudar, o = {}) => afixo(entrada(valor, aoMudar, Object.assign({}, o, { num: true })), '%', true, false);
+  const aplicarMoeda = () => { const s = simbolo(); document.querySelectorAll('.pj-pre[data-moeda]').forEach(e => { e.textContent = s; e.hidden = !s; }); document.querySelectorAll('.pj-semmoeda').forEach(e => { e.hidden = !!Moeda.codigo(); }); };
+  document.addEventListener('moeda-mudou', aplicarMoeda);
   const molde = (ctx, classe, titulo) => {
     const raiz = h('section', 'box pj-box ' + classe);
-    raiz.innerHTML = `<div class="box-topo"><h2 class="pj-titulo"></h2><div class="acoes-topo"><button type="button" class="mini pj-engrenagem" title="Configurar" aria-label="Configurar ${titulo}">⚙</button></div></div><div class="pj-corpo"></div>`;
+    raiz.innerHTML = `<div class="box-topo"><h2 class="pj-titulo"></h2><div class="acoes-topo"><button type="button" class="mini pj-engrenagem" title="Configurar" aria-label="Configurar ${titulo}">⚙</button></div></div><p class="pj-semmoeda" hidden>Moeda não escolhida: os valores aparecem só como número. Escolha em Configurações (⚙ do topo) → Esta página → Moeda e valores.</p><div class="pj-corpo"></div>`;
+    raiz.querySelector('.pj-semmoeda').hidden = !!Moeda.codigo();
     return raiz;
   };
   const abrirCfg = (ctx, raiz, c, subtitulo, extraCampos = []) => raiz.querySelector('.pj-engrenagem').onclick = () => Painel.abrir({ id: 'cfg:' + ctx.id, titulo: c().titulo, subtitulo, alvo: raiz,
@@ -63,7 +72,7 @@
       itens.forEach((it, i) => {
         const tr = h('tr'), td = el => { const t = h('td'); t.append(el); return t; };
         const sel = h('select'); sel.setAttribute('aria-label', 'Cartão do item'); sel.append(new Option('—', '')); cartoes.forEach(k => sel.append(new Option(k.nome, k.nome))); sel.value = it.cartao || ''; sel.onchange = () => { it.cartao = sel.value; persistir(); atualizar(); };
-        tr.append(td(entrada(it.nome, v => { it.nome = v; persistir(); }, { rotulo: 'Nome do item', ph: 'Ex.: ônibus', max: 40 })), td(sel), td(entrada(it.tarifa, v => { it.tarifa = num(v) == null ? '' : num(v); persistir(); atualizar(); }, { num: true, rotulo: 'Tarifa por uso', ph: '0,00', cls: 'pj-n' })), td(entrada(it.desconto, v => { it.desconto = num(v) == null ? '' : num(v); persistir(); atualizar(); }, { num: true, rotulo: 'Desconto em % (50 = meia)', ph: '0', cls: 'pj-n' })));
+        tr.append(td(entrada(it.nome, v => { it.nome = v; persistir(); }, { rotulo: 'Nome do item', ph: 'Ex.: ônibus', max: 40 })), td(sel), td(din(it.tarifa, v => { it.tarifa = num(v) == null ? '' : num(v); persistir(); atualizar(); }, { num: true, rotulo: 'Tarifa por uso', ph: '0,00', cls: 'pj-n' })), td(pctEnt(it.desconto, v => { it.desconto = num(v) == null ? '' : num(v); persistir(); atualizar(); }, { num: true, rotulo: 'Desconto em % (50 = meia)', ph: '0', cls: 'pj-n' })));
         it.usos = (it.usos && it.usos.length === 7 ? it.usos : [0, 0, 0, 0, 0, 0, 0]);
         nomes.forEach(n => tr.append(td(entrada(it.usos[n.i] || '', v => { it.usos[n.i] = num(v) || 0; persistir(); atualizar(); }, { num: true, rotulo: 'Usos na ' + n.nome, ph: '0', cls: 'pj-n pj-dia' }))));
         const viagens = h('td', 'num'), custo = h('td', 'num'); tr.append(viagens, custo, td(botao('✕', () => { itens.splice(i, 1); persistir(); render(); atualizar(); }, 'mini', 'Remover ' + (it.nome || 'item')))); vivos.linhas.push({ viagens, custo }); tbody.append(tr);
@@ -79,7 +88,7 @@
       corpo.append(h('h3', 'pj-sub2', 'Saldo dos cartões'));
       const tc = h('table', 'iv-tabela pj-tabela'), c0 = h('tr'); ['Cartão', 'Saldo atual', 'Gasto previsto', 'Situação', ''].forEach((x, i) => { const th = h('th', i > 0 && i < 4 ? 'num' : '', x); th.scope = 'col'; c0.append(th); }); const t0 = h('thead'); t0.append(c0); tc.append(t0); const cb = h('tbody');
       cartoes.forEach((k, i) => { const tr = h('tr'), td = el => { const t = h('td'); t.append(el); return t; };
-        const gasto = h('td', 'num'), sit = h('td', 'num'); tr.append(td(entrada(k.nome, v => { if (!v) return; const velho = k.nome; k.nome = v; itens.forEach(it => { if (it.cartao === velho) it.cartao = v; }); persistir(); render(); atualizar(); }, { rotulo: 'Nome do cartão', ph: 'Ex.: bilhete único', max: 40 })), td(entrada(k.saldo, v => { k.saldo = num(v) == null ? '' : num(v); persistir(); atualizar(); }, { num: true, rotulo: 'Saldo atual', ph: '0,00', cls: 'pj-n' })), gasto, sit, td(botao('✕', () => { itens.forEach(it => { if (it.cartao === k.nome) it.cartao = ''; }); cartoes.splice(i, 1); persistir(); render(); atualizar(); }, 'mini', 'Remover ' + k.nome)));
+        const gasto = h('td', 'num'), sit = h('td', 'num'); tr.append(td(entrada(k.nome, v => { if (!v) return; const velho = k.nome; k.nome = v; itens.forEach(it => { if (it.cartao === velho) it.cartao = v; }); persistir(); render(); atualizar(); }, { rotulo: 'Nome do cartão', ph: 'Ex.: bilhete único', max: 40 })), td(din(k.saldo, v => { k.saldo = num(v) == null ? '' : num(v); persistir(); atualizar(); }, { num: true, rotulo: 'Saldo atual', ph: '0,00', cls: 'pj-n' })), gasto, sit, td(botao('✕', () => { itens.forEach(it => { if (it.cartao === k.nome) it.cartao = ''; }); cartoes.splice(i, 1); persistir(); render(); atualizar(); }, 'mini', 'Remover ' + k.nome)));
         vivos.cartoes.push({ gasto, sit }); cb.append(tr); });
       tc.append(cb); const rc = h('div', 'iv-rolagem'); rc.append(tc); corpo.append(rc);
       const ac2 = h('div', 'lc-acoes'); ac2.append(botao('+ Cartão', () => { let n = 1; while (cartoes.some(k => k.nome === 'Cartão ' + n)) n++; cartoes.push({ nome: 'Cartão ' + n, saldo: '' }); persistir(); render(); atualizar(); }, 'gx-btn')); corpo.append(ac2);
@@ -109,11 +118,11 @@
     let itens = clone(c().itens), filtro = 'pendentes', editando = null, apagando = null, timer = 0;
     const PRIO = [['alta', 'Alta'], ['media', 'Média'], ['baixa', 'Baixa']], ordemP = { alta: 0, media: 1, baixa: 2 };
     const raiz = molde(ctx, 'pj-compras', 'a lista de compras'), corpo = raiz.querySelector('.pj-corpo'), persistir = () => ctx.ajustar({ itens });
-    const fNome = entrada('', () => {}, { rotulo: 'O que comprar', ph: 'Ex.: placa de vídeo', max: 60 }), fPreco = entrada('', () => {}, { num: true, rotulo: 'Preço', ph: '0,00' }), fGrupo = entrada('', () => {}, { rotulo: 'Grupo', ph: 'Ex.: PC (opcional)', max: 30 }), fLink = entrada('', () => {}, { rotulo: 'Link', ph: 'https://… (opcional)', max: 300 });
+    const fNome = entrada('', () => {}, { rotulo: 'O que comprar', ph: 'Ex.: placa de vídeo', max: 60 }), fPrecoW = din('', () => {}, { rotulo: 'Preço', ph: '0,00' }), fPreco = fPrecoW.querySelector('input'), fGrupo = entrada('', () => {}, { rotulo: 'Grupo', ph: 'Ex.: PC (opcional)', max: 30 }), fLink = entrada('', () => {}, { rotulo: 'Link', ph: 'https://… (opcional)', max: 300 });
     const fPrio = h('select'); fPrio.setAttribute('aria-label', 'Prioridade'); PRIO.forEach(([k, t]) => fPrio.append(new Option(t, k))); fPrio.value = 'media';
     const bSalvar = botao('Adicionar', salvar, 'lc-salvar'), bCancelar = botao('Cancelar', () => { editando = null; limpar(); render(); }); bCancelar.hidden = true;
     const form = h('div', 'pj-form'), l1 = h('div', 'lc-linha'), l2 = h('div', 'lc-linha'), ac = h('div', 'lc-acoes');
-    l1.append(campo('O que', fNome, 'lc-desc-c'), campo('Preço', fPreco, 'lc-valor-c'), campo('Prioridade', fPrio)); l2.append(campo('Grupo', fGrupo), campo('Link', fLink, 'lc-desc-c')); ac.append(bSalvar, bCancelar); form.append(l1, l2, ac);
+    l1.append(campo('O que', fNome, 'lc-desc-c'), campo('Preço', fPrecoW, 'lc-valor-c'), campo('Prioridade', fPrio)); l2.append(campo('Grupo', fGrupo), campo('Link', fLink, 'lc-desc-c')); ac.append(bSalvar, bCancelar); form.append(l1, l2, ac);
     corpo.append(form); const topo = h('div', 'lc-totais'), barra = h('div', 'iv-barra'), lista = h('div', 'iv-rolagem'); corpo.append(topo, barra, lista);
     function limpar() { fNome.value = fPreco.value = fGrupo.value = fLink.value = ''; fPrio.value = 'media'; bSalvar.textContent = 'Adicionar'; bCancelar.hidden = true; }
     function salvar() {
@@ -136,7 +145,7 @@
         const nm = h('td', 'ativo'); nm.append(h('strong', null, i.nome)); if (i.link) { const a = h('a', 'pj-link', 'abrir link'); a.href = i.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; nm.append(a); }
         const pr = h('td'); pr.append(h('span', 'pj-prio ' + i.prioridade, (PRIO.find(p => p[0] === i.prioridade) || PRIO[1])[1])); const pc = h('td', 'num'); if (i.preco === '' || i.preco == null) pc.textContent = '–'; else pc.append(Moeda.valor(Number(i.preco)));
         const tdc = h('td'); tdc.append(ck); const ac = h('td', 'acoes'), pede = apagando === i.id;
-        ac.append(botao('✎', () => { editando = i; fNome.value = i.nome; fPreco.value = i.preco === '' ? '' : String(i.preco).replace('.', ','); fGrupo.value = i.grupo || ''; fLink.value = i.link || ''; fPrio.value = i.prioridade || 'media'; bSalvar.textContent = 'Salvar alterações'; bCancelar.hidden = false; fNome.focus(); }, 'mini', 'Editar ' + i.nome),
+        ac.append(botao('✎', () => { editando = i; fNome.value = i.nome; fPreco.value = num(i.preco) == null ? '' : fNum.format(num(i.preco)); fGrupo.value = i.grupo || ''; fLink.value = i.link || ''; fPrio.value = i.prioridade || 'media'; bSalvar.textContent = 'Salvar alterações'; bCancelar.hidden = false; fNome.focus(); }, 'mini', 'Editar ' + i.nome),
           botao(pede ? 'Apagar?' : '✕', () => { if (!pede) { apagando = i.id; clearTimeout(timer); timer = setTimeout(() => { apagando = null; render(); }, 4000); return render(); } apagando = null; itens = itens.filter(x => x !== i); persistir(); render(); }, 'mini' + (pede ? ' perigo' : ''), pede ? 'Confirmar: apagar ' + i.nome : 'Apagar ' + i.nome));
         tr.append(tdc, nm, h('td', null, i.grupo || ''), pr, pc, ac); tbody.append(tr);
       });
@@ -164,10 +173,10 @@
     }
     function render() {
       raiz.querySelector('.pj-titulo').textContent = c().titulo; corpo.replaceChildren(); vivos = { linhas: [] };
-      const l = h('div', 'lc-linha'); l.append(campo('Salário do mês', entrada(salario, v => { salario = num(v) == null ? '' : num(v); persistir(); atualizar(); }, { num: true, rotulo: 'Salário', ph: '0,00' }), 'lc-valor-c')); vivos.chips = h('div', 'lc-totais'); corpo.append(l, vivos.chips);
+      const l = h('div', 'lc-linha'); l.append(campo('Salário do mês', din(salario, v => { salario = num(v) == null ? '' : num(v); persistir(); atualizar(); }, { num: true, rotulo: 'Salário', ph: '0,00' }), 'lc-valor-c')); vivos.chips = h('div', 'lc-totais'); corpo.append(l, vivos.chips);
       const tb = h('table', 'iv-tabela pj-tabela'), th = h('thead'), t0 = h('tr'); ['Destino', 'Tipo', 'Quantia', 'Valor', '% do salário', ''].forEach((x, i) => { const e = h('th', i > 1 && i < 5 ? 'num' : '', x); e.scope = 'col'; t0.append(e); }); th.append(t0); tb.append(th); const tbody = h('tbody');
-      destinos.forEach((d, i) => { const tr = h('tr'), td = el => { const t = h('td'); t.append(el); return t; }, sel = h('select'); sel.setAttribute('aria-label', 'Tipo da quantia'); sel.append(new Option('% do salário', 'pct'), new Option('valor fixo', 'valor')); sel.value = d.tipo === 'valor' ? 'valor' : 'pct'; sel.onchange = () => { d.tipo = sel.value; persistir(); atualizar(); };
-        const valor = h('td', 'num'), pct = h('td', 'num'); tr.append(td(entrada(d.nome, v => { d.nome = v; persistir(); atualizar(); }, { rotulo: 'Nome do destino', ph: 'Ex.: reserva de emergência', max: 40 })), td(sel), td(entrada(d.quantia, v => { d.quantia = num(v) == null ? '' : num(v); persistir(); atualizar(); }, { num: true, rotulo: 'Quantia', ph: '0', cls: 'pj-n' })), valor, pct, td(botao('✕', () => { destinos.splice(i, 1); persistir(); render(); atualizar(); }, 'mini', 'Remover ' + (d.nome || 'destino')))); vivos.linhas.push({ valor, pct }); tbody.append(tr); });
+      destinos.forEach((d, i) => { const tr = h('tr'), td = el => { const t = h('td'); t.append(el); return t; }, sel = h('select'); sel.setAttribute('aria-label', 'Tipo da quantia'); sel.append(new Option('% do salário', 'pct'), new Option('valor fixo', 'valor')); sel.value = d.tipo === 'valor' ? 'valor' : 'pct'; sel.onchange = () => { d.tipo = sel.value; persistir(); render(); atualizar(); };
+        const valor = h('td', 'num'), pct = h('td', 'num'); tr.append(td(entrada(d.nome, v => { d.nome = v; persistir(); atualizar(); }, { rotulo: 'Nome do destino', ph: 'Ex.: reserva de emergência', max: 40 })), td(sel), td((d.tipo === 'valor' ? din : pctEnt)(d.quantia, v => { d.quantia = num(v) == null ? '' : num(v); persistir(); atualizar(); }, { num: true, rotulo: 'Quantia', ph: '0', cls: 'pj-n' })), valor, pct, td(botao('✕', () => { destinos.splice(i, 1); persistir(); render(); atualizar(); }, 'mini', 'Remover ' + (d.nome || 'destino')))); vivos.linhas.push({ valor, pct }); tbody.append(tr); });
       tb.append(tbody); const rol = h('div', 'iv-rolagem'); rol.append(tb); const ac = h('div', 'lc-acoes'); ac.append(botao('+ Destino', () => { destinos.push({ id: novoId(), nome: '', tipo: 'pct', quantia: '' }); persistir(); render(); atualizar(); }, 'gx-btn'));
       vivos.aviso = h('p', 'pj-aviso'); vivos.area = h('div', 'pj-rosca'); corpo.append(rol, ac, vivos.aviso, vivos.area); grafico = null;
     }
@@ -182,7 +191,7 @@
     const raiz = molde(ctx, 'pj-simulador', 'o simulador'), corpo = raiz.querySelector('.pj-corpo'), persistir = () => ctx.ajustar(e);
     const mensal = () => { const a = typeof Invest !== 'undefined' ? Invest.config().taxa : 0; return a > 0 ? (Math.pow(1 + a / 100, 1 / 12) - 1) * 100 : 0; };
     const campos = h('div', 'lc-linha'), res = h('div', 'pj-res'), dica = h('p', 'dica');
-    const mk = (chave, rot, ph, extra) => campo(rot, entrada(e[chave], v => { e[chave] = chave === 'parcelas' ? Math.max(1, Math.floor(num(v) || 1)) : (num(v) == null ? '' : num(v)); persistir(); calcular(); }, Object.assign({ num: true, rotulo: rot, ph, vivo: true }, extra || {})));
+    const mk = (chave, rot, ph, extra) => campo(rot, (chave === 'parcelas' ? entrada : chave === 'rendimento' ? pctEnt : din)(e[chave], v => { e[chave] = chave === 'parcelas' ? Math.max(1, Math.floor(num(v) || 1)) : (num(v) == null ? '' : num(v)); persistir(); calcular(); }, Object.assign({ num: true, rotulo: rot, ph, vivo: true }, extra || {})));
     const ck = h('input'); ck.type = 'checkbox'; ck.checked = e.entrada; ck.onchange = () => { e.entrada = ck.checked; persistir(); calcular(); }; const lck = h('label', 'lc-prev'); lck.append(ck, h('span', null, 'A 1ª parcela é paga hoje (entrada)'));
     campos.append(mk('vista', 'Preço à vista', '0,00'), mk('total', 'Total no parcelado', '0,00'), mk('parcelas', 'Nº de parcelas', '1', { num: false }), mk('rendimento', 'Rendimento do seu dinheiro (% ao mês)', String(mensal().toFixed(2)).replace('.', ',')));
     corpo.append(campos, lck, res, dica);

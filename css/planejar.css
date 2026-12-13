@@ -8,7 +8,7 @@
   .pj-tabela td { vertical-align: middle; }
   .pj-tabela tr.pj-dias th, .pj-tabela tr.pj-dias td { font-size: .78rem; color: var(--soft); border-bottom: 0; background: transparent; }
   .pj-sub { font-size: .8rem; font-weight: 600; color: var(--soft); }
-  .pj-sub2 { margin: .4rem 0 0; font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--soft); }
+  .pj-sub2 { margin: .8rem 0 .1rem; font-size: 1rem; font-weight: 700; color: var(--ink); }
   .pj-folgas { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
   .pj-folgas input[type="date"] { padding: .25rem .4rem; border: 1px solid var(--line); border-radius: calc(.4rem * var(--raio)); background: var(--card); font: inherit; font-size: .82rem; color: var(--ink); }
   .pj-ficha { display: inline-flex; align-items: center; gap: .2rem; padding: .1rem .2rem .1rem .6rem; border: 1px solid var(--line); border-radius: 999px; font-size: .8rem; font-variant-numeric: tabular-nums; }
@@ -24,3 +24,25 @@
   .pj-veredito.vista { border-color: color-mix(in srgb, var(--ok, #1d7a55) 60%, var(--line)); background: color-mix(in srgb, var(--ok, #1d7a55) 8%, transparent); }
   .pj-veredito.parcelado { border-color: color-mix(in srgb, var(--destaque, var(--ink)) 50%, var(--line)); background: color-mix(in srgb, var(--destaque, var(--ink)) 7%, transparent); }
   .pj-tabela select { min-width: 7.5rem; }
+
+  /* aviso de moeda e campos de dinheiro (R$ antes do número) e de porcentagem (% depois) */
+  .pj-semmoeda { margin: 0 0 .6rem; padding: .45rem .7rem; border: 1px solid color-mix(in srgb, var(--aviso, #B35A00) 50%, var(--line)); border-radius: calc(.6rem * var(--raio)); background: color-mix(in srgb, var(--aviso, #B35A00) 8%, var(--card)); font-size: .82rem; }
+  .pj-semmoeda[hidden], .pj-pre[hidden] { display: none; }
+  .pj-corpo .pj-din { display: inline-flex; align-items: stretch; width: 100%; min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: calc(.4rem * var(--raio)); background: var(--card); }
+  .pj-corpo .pj-din:focus-within { border-color: var(--destaque, var(--ink)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--destaque, var(--ink)) 25%, transparent); }
+  .pj-corpo .pj-din input[type="text"] { flex: 1 1 auto; width: 100%; min-width: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; text-align: right; }
+  .pj-corpo .pj-din input[type="text"]:focus-visible { outline: none; }
+  .pj-pre { display: grid; place-items: center; padding: 0 .55rem; background: color-mix(in srgb, var(--ink) 7%, var(--card)); color: var(--soft); font-size: .8rem; font-weight: 700; white-space: nowrap; }
+  .pj-tabela .pj-din { width: 7.8rem; } .pj-tabela .pj-din.fim { width: 5.4rem; }
+  .pj-tabela .pj-din input.pj-n[type="text"] { width: 100%; }
+
+  /* resumo em destaque, tabelas leves e veredito */
+  .pj-box .lc-chip { border-left: .3rem solid var(--line); }
+  .pj-box .lc-chip.entrada { border-left-color: var(--ok, #1d7a55); } .pj-box .lc-chip.negativo { border-left-color: var(--erro); }
+  .pj-box .lc-chip-rot { font-size: .78rem; text-transform: none; letter-spacing: 0; }
+  .pj-box .lc-chip .valor { font-size: 1.35rem; font-weight: 800; }
+  .pj-box .lc-chip strong { font-size: 1.15rem; }
+  .pj-box .pj-tabela thead th { background: transparent; color: var(--soft); border-bottom: 2px solid var(--line); border-radius: 0; font-size: .76rem; letter-spacing: 0; }
+  .pj-box .pj-tabela tbody tr:nth-child(even) { background: transparent; }
+  .pj-box .pj-tabela td.num { font-weight: 600; }
+  .pj-veredito { padding: .9rem 1rem; border-width: 1.5px; border-left-width: .4rem; font-size: 1.05rem; }
