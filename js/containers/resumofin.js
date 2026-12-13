@@ -40,7 +40,7 @@ Containers.registrar('resumofin', ctx => {
     const reg = Fontes.registrosEmCache(id); if (!reg) return aviso(carregando ? 'Carregando…' : msg || 'Ainda sem dados.');
     const lanc = Financeiro.porGasto(Financeiro.normalizar(reg.registros)), per = Periodo.atual(), ant = Periodo.deslocado(-1);
     const dentro = p => lanc.filter(l => l.iso >= p.de && l.iso <= p.ate);
-    const s = Financeiro.somas(dentro(per)), a = Financeiro.somas(dentro(ant));
+    const s = Financeiro.somas(dentro(per), lanc), a = Financeiro.somas(dentro(ant));
     const chip = (rot, v, va, cls, extra) => {
       const e = h('div', 'lc-chip ' + (cls || '')); e.append(h('span', 'lc-chip-rot', rot), Moeda.valor(v));
       const t = extra || variacao(v, va); if (t) e.append(h('span', 'lc-chip-extra rf-var', t)); chips.append(e);
@@ -48,7 +48,7 @@ Containers.registrar('resumofin', ctx => {
     // o saldo da carteira: soma dos saldos de todos os meses até hoje (ou até o fim do mês escolhido, se ele já passou)
     const hoje = Financeiro.hojeIso(), cart = Financeiro.carteira(lanc, per.ate < hoje ? per.ate : hoje), fd = new Intl.DateTimeFormat(undefined, { day: '2-digit', month: '2-digit', year: 'numeric' });
     const [ca, cm, cd] = cart.ate.split('-').map(Number);
-    chip('Em carteira', cart.total, null, 'carteira ' + (cart.total < 0 ? 'negativo' : 'entrada'), 'entradas ' + Moeda.formatar(cart.entradas) + ' − saídas ' + Moeda.formatar(cart.saidas) + ' − investido ' + Moeda.formatar(cart.investido));
+    chip('Em carteira', cart.total, null, 'carteira ' + (cart.total < 0 ? 'negativo' : 'entrada'), 'entradas ' + Moeda.formatar(cart.entradas) + ' − saídas ' + Moeda.formatar(cart.saidas) + ' − investido ' + Moeda.formatar(cart.investido) + (cart.aReceber > 0.005 ? ' − a receber ' + Moeda.formatar(cart.aReceber) : ''));
     const em = chips.lastChild; em.append(h('span', 'lc-chip-extra', cart.meses + (cart.meses === 1 ? ' mês' : ' meses') + ' · até ' + fd.format(new Date(ca, cm - 1, cd))));
     chip('Entradas', s.entradas, a.entradas, 'entrada'); chip('Saídas', s.saidas, a.saidas, 'saida', s.previstas ? 'previsto: ' + Moeda.formatar(s.previstas) + ' · ' + variacao(s.saidas, a.saidas) : '');
     chip('Saldo', s.saldo, a.saldo, s.saldo < 0 ? 'negativo' : 'entrada', ''); chip('A receber', s.aReceber, null, 'receber', '');

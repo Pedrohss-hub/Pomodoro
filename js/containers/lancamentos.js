@@ -4,7 +4,8 @@
      (fica "a receber"). Previsto = ainda não aconteceu.
    - Lista do período da página (js/core/periodo.js), com busca e filtros (tipo, conta); cada linha tem ✓ (confirmar previsto), ✎ (editar no próprio
      formulário) e ✕ (apagar: aperte duas vezes). Apagar confere a linha antes e NUNCA mexe em outra coisa.
-   - Totais do período: entradas, saídas (minhas), saldo e a receber. Aporte, transferência e empréstimo não contam como gasto (js/core/financeiro.js).
+   - Recebimento: a pessoa me pagou (pessoa + data + valor, pode ser em partes). Não é entrada nem gasto: abate o "a receber" dela. O botão R$ da linha abre o formulário já preenchido.
+   - Totais do período: entradas, saídas (minhas), saldo e a receber (este é o total de agora, de todos os meses). Aporte, transferência e empréstimo não contam como gasto (js/core/financeiro.js).
    Configuração: { titulo, fonte: 'id da fonte' }. Sem fonte: botão "Criar a fonte de lançamentos" (fonte Automática com as colunas prontas; a aba só nasce
    pelo botão "Criar aba no Google Sheets" do ⚙ → Fonte de dados). Fonte "Minha aba": só leitura. Valores no formato de js/core/moeda.js.
    Criado pela tela com "+ Contêiner". Estilo: css/lancamentos.css. Carregue depois de containers.js, fontes.js, fontes-ui.js, periodo.js, moeda.js, contas.js e financeiro.js. */
@@ -14,6 +15,7 @@ Containers.registrar('lancamentos', ctx => {
   const fonteId = () => c().fonte || '';
   let msg = '', ocupado = false, carregando = false, editando = null, apagando = null, timerApagar = 0;
   const COM = { manterCache: true };                                  // gravar sem esvaziar a lista (ela só fica velha até a releitura)
+  let devidosAgora = null;                                            // o que cada pessoa deve agora (de js/core/financeiro.js), atualizado a cada desenho
   let pendentes = [];                                                 // lançamentos novos que ainda não voltaram da planilha (aparecem na hora)
   const edicoes = new Map(), apagadas = new Map();                    // linha -> { campos, gravadoEm } / { gravadoEm }: mudanças ainda não relidas
   const filtro = { q: '', tipo: '', conta: '' };
@@ -72,7 +74,7 @@ Containers.registrar('lancamentos', ctx => {
   const linhaB = h('div', 'lc-linha'); linhaB.append(rotulado('Conta', fConta), wData, wParc, rotulado('Categoria', fCat));
   // erro de preenchimento: borda vermelha, mensagem embaixo do campo e foco no primeiro (nada do que foi digitado é apagado)
   const tirarErro = (w, el) => { w.classList.remove('erro'); el.removeAttribute('aria-invalid'); const m = w.querySelector('.lc-erro-msg'); if (m) m.remove(); };
-  const limparErros = () => { tirarErro(wValor, fValor); tirarErro(wData, fData_); };
+  const limparErros = () => { tirarErro(wValor, fValor); tirarErro(wData, fData_); tirarErro(wPessoa, fPessoa); };
   const erroEm = (w, el, texto) => { w.classList.add('erro'); el.setAttribute('aria-invalid', 'true'); const m = h('small', 'lc-erro-msg', texto); m.setAttribute('role', 'alert'); w.append(m); };
   fValor.addEventListener('input', () => tirarErro(wValor, fValor)); fData_.addEventListener('input', () => tirarErro(wData, fData_));
   const wGuard = h('div', 'lc-guard'), lGuard = h('label', 'lc-prev'), fGuardSim = mk('input', null, { type: 'checkbox' }), tGuard = h('span'), dGuard = h('small');
@@ -85,7 +87,7 @@ Containers.registrar('lancamentos', ctx => {
     tGuard.textContent = editando && editando.parcela ? 'Já guardei o dinheiro desta parcela' : 'Já guardei o valor inteiro' + quanto;
     dGuard.textContent = parcelada ? 'Vale para todas as parcelas. Guardou só algumas? Deixe desmarcado e use “Guardei” em Cartão e pessoas.' : '';
   };
-  const wPessoa = rotulado('Pessoa', fPessoa);
+  const wPessoa = rotulado('Pessoa', fPessoa); fPessoa.addEventListener('input', () => tirarErro(wPessoa, fPessoa));
   const linhaC = h('div', 'lc-linha'); linhaC.append(wPessoa, wDestino, wGuard, wPrev);
   const acoes = h('div', 'lc-acoes'); acoes.append(btnSalvar, btnCancelar);
   // os botões ficam na primeira linha, ao lado do Tipo: os campos de baixo aparecem e somem, e o botão não muda mais de lugar
@@ -108,9 +110,10 @@ Containers.registrar('lancamentos', ctx => {
   fFTipo.append(new Option('Todos os tipos', '')); Financeiro.TIPOS.forEach(([k, r]) => fFTipo.append(new Option(r, k)));
   // cada campo só aparece quando faz sentido; se já tem algo escrito, continua visível (para nada ser apagado sem você ver)
   function mostrar(t, cartao, futuro) {
-    const saida = t === 'saida';
+    const saida = t === 'saida', receb = t === 'recebimento';
     tipos.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tipo === t)));
-    wPessoa.hidden = !(saida || t === 'emprestimo' || fPessoa.value.trim());
+    wPessoa.hidden = !(saida || t === 'emprestimo' || receb || fPessoa.value.trim());
+    wPessoa.querySelector('span').textContent = receb ? 'Quem pagou' : 'Pessoa'; fPessoa.placeholder = receb ? 'Quem te pagou' : 'Só se não for seu';
     wDestino.hidden = !(t === 'aporte' || t === 'transferencia' || fDestino.value.trim());
     wParc.hidden = !(cartao && saida && !editando);
     wGuard.hidden = !(saida && !fPessoa.value.trim() && (cartao || fGuard.value));
@@ -118,6 +121,7 @@ Containers.registrar('lancamentos', ctx => {
     wData.querySelector('span').textContent = !cartao || !saida ? 'Data' : editando ? 'Vencimento da fatura' : 'Data da compra';
     let aviso = '';
     if (cartao && saida && !editando && fData_.value) { const v = Contas.parcelas(fConta.value, dataDeIso(fData_.value), 1)[0]; if (v) aviso = 'Cai na fatura que vence em ' + fData.format(v) + '.'; }
+    if (receb && devidosAgora && fPessoa.value.trim()) { const p = devidosAgora.pessoas.find(x => norm(x.nome) === norm(fPessoa.value)); aviso = p ? p.nome + ' deve ' + Moeda.formatar(p.saldo) + ' agora.' : 'Ninguém com esse nome te deve nada agora.'; }
     fatura.textContent = aviso; fatura.hidden = !aviso;
     dicaGuard();
   }
@@ -158,8 +162,8 @@ Containers.registrar('lancamentos', ctx => {
   };
 
   /* ---------- desenho ---------- */
-  function totais(lista) {
-    const s = Financeiro.somas(lista), alvo = q('.lc-totais'); alvo.replaceChildren();
+  function totais(lista, todos) {
+    const s = Financeiro.somas(lista, todos), alvo = q('.lc-totais'); alvo.replaceChildren();
     const chip = (rot, v, cls, extra) => { const e = h('div', 'lc-chip ' + (cls || '')); e.append(h('span', 'lc-chip-rot', rot), Moeda.valor(v)); if (extra) e.append(h('span', 'lc-chip-extra', extra)); alvo.append(e); };
     chip('Entradas', s.entradas, 'entrada'); chip('Saídas', s.saidas, 'saida', s.previstas ? 'previsto: ' + Moeda.formatar(s.previstas) : '');
     chip('Saldo', s.saldo, s.saldo < 0 ? 'negativo' : 'entrada'); chip('A receber', s.aReceber, 'receber');
@@ -172,14 +176,14 @@ Containers.registrar('lancamentos', ctx => {
     cat.append(ponto, h('span', null, (ic ? ic + ' ' : '') + (l.categoria || Financeiro.rotuloTipo(l.tipo) || '—')));
     const detalhes = [l.conta, l.pessoa && 'de ' + l.pessoa, l.destino && '→ ' + l.destino, l.parcela && 'parcela ' + l.parcela, l.guardado && !l.pessoa && l.tipo === 'saida' && 'guardado em ' + fData.format(dataDeIso(l.guardado)), prev && 'previsto', l.recebido && 'recebido', l.pendente === 'enviando' && 'enviando…'].filter(Boolean).join(' · ');
     const desc = h('span', 'lc-desc'); desc.append(h('span', 'lc-desc-t', l.descricao || '(sem descrição)'), h('small', null, detalhes));
-    const sinal = l.pessoa ? '' : l.tipo === 'entrada' ? '+' : l.tipo === 'saida' ? '−' : '';
+    const sinal = l.tipo === 'recebimento' ? '+' : l.pessoa ? '' : l.tipo === 'entrada' ? '+' : l.tipo === 'saida' ? '−' : '';
     const val = h('span', 'lc-val ' + (l.tipo || '')); const v = Moeda.valor(l.valor); if (sinal) v.prepend(sinal + ' '); val.append(v);
     const bt = (txt, titulo, fn, cls) => { const b = h('button', 'mini lc-bt' + (cls ? ' ' + cls : ''), txt); b.type = 'button'; b.title = titulo; b.setAttribute('aria-label', titulo); b.disabled = ocupado || carregando; b.onclick = fn; return b; };
     const ac = h('span', 'lc-ac'); const f = Fontes.obter(fonteId()), grava = f && f.modo === 'auto';
     if (l.pendente === 'enviando') ac.append(h('i', 'lc-gira'));
     if (grava && !l.pendente) {
       if (prev) ac.append(bt('✓', 'Confirmar: já aconteceu', () => mudarRegistro(l, { previsto: false }, 'Confirmando…')));
-      if (l.pessoa && !l.recebido && (l.tipo === 'saida' || l.tipo === 'emprestimo')) ac.append(bt('R$', 'Marcar como recebido', () => mudarRegistro(l, { recebido: true }, 'Marcando…')));
+      if (l.pessoa && !l.recebido && (l.tipo === 'saida' || l.tipo === 'emprestimo') && devidosAgora && devidosAgora.pessoas.some(p => norm(p.nome) === norm(l.pessoa))) ac.append(bt('R$', 'Registrar um recebimento de ' + l.pessoa, () => receberDe(l.pessoa)));
       ac.append(bt('✎', 'Editar', () => editar(l)));
       const pedindo = apagando === l.linha;
       ac.append(bt(pedindo ? 'Apagar?' : '✕', pedindo ? 'Confirmar: apagar este lançamento' : 'Apagar', () => apagar(l), pedindo ? 'perigo' : ''));
@@ -202,12 +206,12 @@ Containers.registrar('lancamentos', ctx => {
     const reg = Fontes.registrosEmCache(id);
     if (!reg) { if (!msg) q('.lc-msg').textContent = carregando ? 'Carregando…' : 'Ainda sem dados. Abra a página de novo ou use o ⚙.'; if (f.modo === 'auto') form.hidden = false; return; }
     const faltando = (reg.meta && reg.meta.faltando) || [];
-    const lanc = comPendencias(Financeiro.normalizar(reg.registros), reg.em || 0); sugestoes(lanc);
+    const lanc = comPendencias(Financeiro.normalizar(reg.registros), reg.em || 0); sugestoes(lanc); devidosAgora = Financeiro.devidos(lanc); mostrar(fTipo.value, Contas.ehCartao(fConta.value), fData_.value > Financeiro.hojeIso());
     if (f.modo === 'auto') form.hidden = false;
     else vazio.hidden = false, vazio.append(h('p', null, 'Esta fonte é “Minha aba”: o site só mostra os lançamentos (para lançar pelo site, use uma fonte Automática).'));
     if (faltando.some(k => k === 'data' || k === 'valor')) { vazio.hidden = false; vazio.append(h('p', null, 'Faltam colunas na aba: ' + faltando.join(', ') + '. Confira os campos no ⚙ → Fonte de dados.')); }
     filtros.hidden = false; lista.classList.add('fixa');
-    const doP = daLista(lanc); totais(doPeriodo(Financeiro.porGasto(lanc)));
+    const doP = daLista(lanc); totais(doPeriodo(Financeiro.porGasto(lanc)), lanc);
     const vis = doP.filter(passaFiltro).sort((a, b) => a.iso < b.iso ? 1 : a.iso > b.iso ? -1 : (b.linha == null ? 1e9 : b.linha) - (a.linha == null ? 1e9 : a.linha));
     if (!vis.length) lista.append(h('p', 'lc-nada', doP.length ? 'Nenhum lançamento com esses filtros.' : 'Nenhum lançamento em ' + Periodo.atual().rotulo + '.'));
     vis.slice(0, MAX_LINHAS).forEach(l => lista.append(linhaDe(l)));
@@ -247,6 +251,7 @@ Containers.registrar('lancamentos', ctx => {
     const valor = Financeiro.paraNumero(fValor.value), erros = [];
     if (!(valor > 0)) erros.push([wValor, fValor, fValor.value.trim() ? 'O valor precisa ser maior que zero' : 'Informe o valor']);
     if (!fData_.value) erros.push([wData, fData_, 'Informe a data']);
+    if (fTipo.value === 'recebimento' && !fPessoa.value.trim()) erros.push([wPessoa, fPessoa, 'Informe quem pagou']);
     limparErros();
     if (erros.length) { erros.forEach(([w, el, t]) => erroEm(w, el, t)); erros[0][1].focus(); throw new Error('Preencha o que está em vermelho para continuar.'); }
     return { valor, iso: fData_.value, descricao: fDesc.value.trim(), tipo: fTipo.value, categoria: fCat.value.trim(), conta: fConta.value, pessoa: wPessoa.hidden ? '' : fPessoa.value.trim(), destino: wDestino.hidden ? '' : fDestino.value.trim(), previsto: !wPrev.hidden && fPrev.checked, parcelas: fParc.value, guardado: wGuard.hidden ? '' : fGuard.value };
@@ -302,6 +307,13 @@ Containers.registrar('lancamentos', ctx => {
     preencherContas(); fConta.value = Contas.achar(l.conta) ? Contas.achar(l.conta).nome : ''; fPessoa.value = l.pessoa; fDestino.value = l.destino; fPrev.checked = l.previsto;
     btnSalvar.textContent = 'Salvar alterações'; btnCancelar.hidden = false; ajustarVisiveis(); msg = ''; render();
     form.hidden = false; try { form.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { /* sem rolagem suave */ } fValor.focus();
+  }
+  // abre o formulário como Recebimento, com a pessoa e o que ela deve (dá para trocar o valor se ela pagar só uma parte)
+  function receberDe(pessoa) {
+    if (editando) cancelar();
+    const p = devidosAgora && devidosAgora.pessoas.find(x => norm(x.nome) === norm(pessoa));
+    fTipo.value = 'recebimento'; fPessoa.value = p ? p.nome : pessoa; fValor.value = p ? fNum.format(p.saldo) : ''; hoje(); limparErros(); ajustarVisiveis();
+    form.hidden = false; try { form.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { /* sem rolagem suave */ } fValor.focus(); fValor.select();
   }
   function cancelar() {
     editando = null; btnCancelar.hidden = true; limparForm(); render();

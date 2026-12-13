@@ -42,6 +42,7 @@
   .lc-val { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
   .lc-val.entrada .valor { color: color-mix(in srgb, var(--ok, #1d7a55) 85%, var(--ink)); }
   .lc-item.de-pessoa .lc-val { color: var(--soft); font-weight: 600; }
+  .lc-item.de-pessoa .lc-val.recebimento, .lc-val.recebimento .valor { color: color-mix(in srgb, var(--ok, #1d7a55) 85%, var(--ink)); font-weight: 700; }
   .lc-ac { display: flex; gap: .25rem; justify-content: flex-end; }
   .lc-bt.perigo { background: color-mix(in srgb, var(--erro) 15%, var(--card)); border-color: var(--erro); color: var(--erro); font-weight: 700; }
   @media (max-width: 40rem) {
@@ -182,3 +183,6 @@
   .lc-guard { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; }
   .lc-guard small { flex: 1 1 100%; min-height: 4.2em; line-height: 1.4; font-size: .78rem; color: var(--soft); }
   .lc-guard input[type="date"] { height: 2.4rem; box-sizing: border-box; }
+  .ca-recebi { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .5rem 0; }
+  .ca-recebi input { padding: .35rem .55rem; border: 1.5px solid var(--line); border-radius: .5rem; background: transparent; color: inherit; font: inherit; font-size: .85rem; min-width: 0; }
+  .ca-recebi input[type="text"] { flex: 1 1 7rem; max-width: 10rem; }
