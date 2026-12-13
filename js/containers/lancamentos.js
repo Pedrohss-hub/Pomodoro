@@ -134,7 +134,8 @@ Containers.registrar('lancamentos', ctx => {
     reservarAltura();
     mostrar(fTipo.value, Contas.ehCartao(fConta.value), fData_.value > Financeiro.hojeIso());
   }
-  if (window.ResizeObserver) new ResizeObserver(() => { if (form.offsetWidth !== largura) { largura = form.offsetWidth; ajustarVisiveis(); } }).observe(form);
+  // o reajuste espera o próximo quadro da tela: assim não muda o tamanho dentro do aviso e o navegador não reclama ("ResizeObserver loop")
+  if (window.ResizeObserver) new ResizeObserver(() => requestAnimationFrame(() => { if (form.offsetWidth !== largura) { largura = form.offsetWidth; ajustarVisiveis(); } })).observe(form);
   fConta.onchange = fPessoa.oninput = fData_.onchange = fGuard.onchange = ajustarVisiveis;
   fValor.addEventListener('input', dicaGuard); fParc.addEventListener('input', dicaGuard);
   const sugestoes = lanc => {
