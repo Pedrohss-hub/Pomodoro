@@ -10,6 +10,8 @@
   .cal-dia:hover { border-color: var(--destaque); }
   .cal-dia:focus-visible { outline: 3px solid var(--destaque); outline-offset: 2px; }
   .cal-dia.fora .cal-num { color: var(--soft); }
+  .cal-dia.fora { opacity: .55; background: color-mix(in srgb, var(--ink) 4%, transparent); }   /* dias de outro mês: apagados, para destacar só o mês escolhido */
+  .cal-dia.fora:hover, .cal-dia.fora:focus-visible { opacity: 1; }
   .cal-num { justify-self: start; min-width: 1.5rem; padding: 0 .3rem; border-radius: 999px; text-align: center; font-size: .8rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.5rem; }
   .cal-dia.hoje { border-color: var(--destaque); }
   .cal-dia.hoje .cal-num { background: var(--destaque); color: var(--sobre); }
