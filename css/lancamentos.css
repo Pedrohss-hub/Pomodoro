@@ -169,3 +169,4 @@
   .lc-grande input { font-size: 1.4rem; font-weight: 800; }
   .lc-form [hidden] { display: none !important; }
   .lc-fatura { margin: 0; font-size: .82rem; color: var(--soft); }
+  .lc-form { align-content: start; }

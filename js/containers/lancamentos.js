@@ -95,19 +95,32 @@ Containers.registrar('lancamentos', ctx => {
   };
   fFTipo.append(new Option('Todos os tipos', '')); Financeiro.TIPOS.forEach(([k, r]) => fFTipo.append(new Option(r, k)));
   // cada campo só aparece quando faz sentido; se já tem algo escrito, continua visível (para nada ser apagado sem você ver)
-  function ajustarVisiveis() {
-    const t = fTipo.value, saida = t === 'saida', cartao = Contas.ehCartao(fConta.value);
+  function mostrar(t, cartao, futuro) {
+    const saida = t === 'saida';
     tipos.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tipo === t)));
     wPessoa.hidden = !(saida || t === 'emprestimo' || fPessoa.value.trim());
     wDestino.hidden = !(t === 'aporte' || t === 'transferencia' || fDestino.value.trim());
     wParc.hidden = !(cartao && saida && !editando);
     wGuard.hidden = !(saida && !fPessoa.value.trim() && (cartao || fGuard.value));
-    wPrev.hidden = !(fData_.value > Financeiro.hojeIso() && (!cartao || editando));
+    wPrev.hidden = !(futuro && (!cartao || editando));
     wData.querySelector('span').textContent = !cartao || !saida ? 'Data' : editando ? 'Vencimento da fatura' : 'Data da compra';
     let aviso = '';
     if (cartao && saida && !editando && fData_.value) { const v = Contas.parcelas(fConta.value, dataDeIso(fData_.value), 1)[0]; if (v) aviso = 'Cai na fatura que vence em ' + fData.format(v) + '.'; }
     fatura.textContent = aviso; fatura.hidden = !aviso;
   }
+  // o formulário fica sempre com a altura do MAIOR caso, para os blocos de baixo não mudarem de lugar ao trocar o tipo ou a conta
+  let largura = 0;
+  function reservarAltura() {
+    if (!form.offsetWidth) return;
+    let maior = 0; form.style.minHeight = '';
+    Financeiro.TIPOS.forEach(([t]) => [true, false].forEach(cartao => { mostrar(t, cartao, true); if (cartao && t === 'saida' && !editando) { fatura.textContent = 'Cai na fatura que vence em 00/00.'; fatura.hidden = false; } maior = Math.max(maior, form.offsetHeight); }));
+    form.style.minHeight = maior + 'px';
+  }
+  function ajustarVisiveis() {
+    reservarAltura();
+    mostrar(fTipo.value, Contas.ehCartao(fConta.value), fData_.value > Financeiro.hojeIso());
+  }
+  if (window.ResizeObserver) new ResizeObserver(() => { if (form.offsetWidth !== largura) { largura = form.offsetWidth; ajustarVisiveis(); } }).observe(form);
   fConta.onchange = fPessoa.oninput = fData_.onchange = ajustarVisiveis;
   const sugestoes = lanc => {
     const un = f => [...new Set(lanc.map(f).filter(Boolean))].slice(0, 60);
