@@ -18,6 +18,7 @@
   .lc-form input[type="text"], .lc-form input[type="date"], .lc-form select, .lc-filtros input, .lc-filtros select {
     width: 100%; min-width: 0; box-sizing: border-box; padding: .4rem .5rem; border: 1px solid var(--line); border-radius: calc(.4rem * var(--raio)); background: var(--card); font: inherit; font-size: .9rem; color: var(--ink); }
   .lc-prev { display: flex; align-items: center; gap: .4rem; font-size: .82rem; color: var(--soft); flex: 1 1 12rem; }
+  .lc-topo { display: flex; flex-wrap: wrap; gap: .5rem .8rem; align-items: center; justify-content: space-between; }
   .lc-acoes { display: flex; gap: .5rem; align-items: center; }
   .lc-salvar { padding: .45rem 1rem; border: 0; border-radius: 999px; background: var(--ink); color: var(--bg); font: inherit; font-size: .88rem; font-weight: 700; cursor: pointer; }
   .lc-salvar:disabled { opacity: .5; cursor: default; }
@@ -62,6 +63,14 @@
   .ca-chip-mes, .ca-hero, .ca-pill { --est: var(--soft); }
   .ca-chip-mes.fechada, .ca-hero.fechada { --est: var(--aviso, #B35A00); }
   .ca-chip-mes.aberta, .ca-hero.aberta { --est: var(--destaque, var(--ink)); }
+  .ca-chip-mes.vencida, .ca-hero.vencida { --est: var(--erro, #B3283D); }
+  .ca-chip-mes.paga, .ca-hero.paga { --est: var(--ok, #2E7D32); }
+  .ca-chip-mes.vencida { border-color: var(--est); background: color-mix(in srgb, var(--est) 8%, transparent); }
+  .ca-chip-mes.vencida .e { color: var(--est); font-weight: 700; }
+  .ca-chip-mes.paga { opacity: .7; }
+  .ca-hero.vencida .ca-pill, .ca-hero.paga .ca-pill { --est: var(--erro, #B3283D); } .ca-hero.paga .ca-pill { --est: var(--ok, #2E7D32); }
+  .ca-hero-alerta { margin: .35rem 0 .2rem; font-size: .82rem; font-weight: 700; color: var(--est); }
+  .ca-paga { margin-top: .2rem; }
   .ca-hero.fechada .ca-pill { --est: var(--aviso, #B35A00); } .ca-hero.aberta .ca-pill { --est: var(--destaque, var(--ink)); }
   .ca-tira { position: relative; display: flex; gap: .45rem; overflow-x: auto; padding: .15rem .1rem .55rem; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; }
   .ca-chip-mes { flex: 0 0 auto; display: grid; gap: .05rem; min-width: 5.6rem; padding: .45rem .7rem; text-align: left; border: 1.5px solid var(--line); border-radius: calc(.7rem * var(--raio)); background: transparent; color: var(--ink); cursor: pointer; scroll-snap-align: center; }

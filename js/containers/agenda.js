@@ -1,5 +1,7 @@
 /* Tipo de container "agenda": lê uma aba (Status, ID, Descrição, Horas, Categoria, Rest, Data), mostra a lista ordenada por data
    e deixa concluir, editar, adicionar e excluir itens (grava na planilha pelo Sheets).
+   Repetir (só ao criar um item novo): "A cada N dias", "Todo mês" ou "Todo ano" + quantas vezes. O site grava uma linha comum para cada data
+   (sem coluna nova na planilha); acabaram as datas, é só criar o item de novo.
    Edição rápida: clique no item e ele vira um formulário na própria linha (Enter salva, Esc cancela). A tela muda NA HORA e a gravação
    vai em segundo plano, em fila (a linha de status mostra "Salvando…"); só os campos que mudaram são enviados, e a agenda NÃO é relida
    depois de gravar. Se o script recusar, a mudança é desfeita e você é avisado.
@@ -242,6 +244,21 @@ Containers.registrar('agenda', ctx => {
     null, () => { est.itens.splice(Math.min(pos, est.itens.length), 0, x); ordenar(est.itens); });
   }
 
+  /* ---------- itens que se repetem: gera as datas (a 1ª é a própria data escolhida) ---------- */
+  const ultimoDia = (ano, mes) => new Date(ano, mes + 1, 0).getDate();
+  function datasRepetidas(t, modo, n, vezes) {
+    const out = [];
+    for (let i = 0; i < vezes; i++) {
+      let d;
+      if (modo === 'dias') d = new Date(t[0], t[1], t[2] + i * n);
+      else if (modo === 'mes') { const m = new Date(t[0], t[1] + i, 1); d = new Date(m.getFullYear(), m.getMonth(), Math.min(t[2], ultimoDia(m.getFullYear(), m.getMonth()))); }   // dia 31 em mês curto cai no último dia
+      else { const y = t[0] + i; d = new Date(y, t[1], Math.min(t[2], ultimoDia(y, t[1]))); }   // 29/02 em ano comum cai em 28/02
+      out.push([d.getFullYear(), d.getMonth(), d.getDate()]);
+    }
+    return out;
+  }
+  const MAX_VEZES = 60;
+
   /* ---------- edição na própria linha ---------- */
   const hojeISO = () => { const d = new Date(); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); };
   function criarForm(x) {
@@ -252,13 +269,25 @@ Containers.registrar('agenda', ctx => {
     const hora = campo('time', 'ag-f-hora', 'Hora (opcional)', { value: x ? x.hora : '' });
     const cat = campo('text', 'ag-f-cat', 'Categoria', { maxLength: 40, placeholder: 'Categoria', value: x ? x.cat : '' }); cat.setAttribute('list', 'ag-cats-' + ctx.id);
     const linha = h('div', 'ag-linha'); linha.append(data, hora, cat);
+    // repetir: só para item novo (editar mexe só neste item)
+    const rep = h('select', 'ag-f-rep'); rep.title = 'Repetir'; rep.setAttribute('aria-label', 'Repetir');
+    [['', 'Não repete'], ['dias', 'A cada … dias'], ['mes', 'Todo mês (mesmo dia)'], ['ano', 'Todo ano (mesma data)']].forEach(([v, r]) => rep.append(new Option(r, v)));
+    const nDias = campo('number', 'ag-f-n', 'A cada quantos dias', { min: 1, max: 365, value: '30' });
+    const vezes = campo('number', 'ag-f-vezes', 'Quantas vezes (contando a data escolhida)', { min: 2, max: MAX_VEZES, value: '12' });
+    const rotulo = (txt, el) => { const l = h('label', 'ag-rot'); l.append(h('span', null, txt), el); return l; };
+    const wN = rotulo('Dias entre uma e outra', nDias), wV = rotulo('Quantas vezes', vezes);
+    const linhaRep = h('div', 'ag-linha ag-rep'); linhaRep.append(rep, wN, wV);
+    const ajustarRep = () => { wN.hidden = rep.value !== 'dias'; wV.hidden = !rep.value; };
+    rep.onchange = () => { vezes.value = rep.value === 'ano' ? '5' : rep.value === 'mes' ? '12' : String(Math.max(2, Math.min(MAX_VEZES, Math.floor(365 / (Math.max(1, +nDias.value) || 30))))); ajustarRep(); };
+    nDias.oninput = () => { if (rep.value === 'dias') vezes.value = String(Math.max(2, Math.min(MAX_VEZES, Math.floor(365 / (Math.max(1, +nDias.value) || 30))))); };
+    ajustarRep();
     const erro = h('p', 'pl-erro ag-erro'); erro.hidden = true; erro.setAttribute('role', 'alert');
     const btns = h('div', 'pl-btns');
     const btn = (cls, txt, tipo) => { const b = h('button', 'pl-btn ' + cls, txt); b.type = tipo || 'button'; return b; };
     const excluir = btn('perigo ag-excluir', 'Excluir'), cancelar = btn('ag-cancelar', 'Cancelar'), salvar = btn('pri ag-salvar', 'Salvar', 'submit');
     if (x) btns.append(excluir);
     btns.append(h('span', 'grow'), cancelar, salvar);
-    f.append(desc, linha, erro, btns);
+    f.append(desc, linha); if (!x) f.append(linhaRep); f.append(erro, btns);
     const falha = t => { erro.textContent = t; erro.hidden = false; };
     cancelar.onclick = () => fechar();
     excluir.onclick = () => { if (!confirm('Excluir "' + x.desc + '" da agenda? Isso limpa a linha na planilha.')) return; fechar(); excluirItem(x); render(); };
@@ -269,7 +298,15 @@ Containers.registrar('agenda', ctx => {
       if (!desc.value.trim()) { falha('Escreva a descrição.'); desc.focus(); return; }
       if (!mm) { falha('Escolha a data.'); data.focus(); return; }
       const n = { desc: desc.value.trim(), t: [+mm[1], +mm[2] - 1, +mm[3]], hora: hora.value, cat: cat.value.trim() };
-      fechar(); if (x) editarItem(x, n); else criarItem(n);
+      if (x) { fechar(); editarItem(x, n); render(); return; }
+      let datas = [n.t];
+      if (rep.value) {
+        const dd = Math.floor(+nDias.value), vz = Math.floor(+vezes.value);
+        if (rep.value === 'dias' && !(dd >= 1 && dd <= 365)) { falha('Escreva de quantos em quantos dias (de 1 a 365).'); nDias.focus(); return; }
+        if (!(vz >= 2 && vz <= MAX_VEZES)) { falha('Quantas vezes: de 2 a ' + MAX_VEZES + '.'); vezes.focus(); return; }
+        datas = datasRepetidas(n.t, rep.value, dd, vz);
+      }
+      fechar(); datas.forEach(t => criarItem(Object.assign({}, n, { t })));
       render();
     });
     return f;

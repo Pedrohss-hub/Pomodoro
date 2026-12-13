@@ -78,6 +78,7 @@
   /* pop-up "Gerar pela ementa" */
   .dlg-cn { max-height: 92vh; overflow: auto; }
   .cg-form textarea { width: 100%; box-sizing: border-box; padding: .55rem .65rem; border: 1.5px solid var(--line); border-radius: calc(.5rem * var(--raio)); background: var(--card); color: inherit; font-family: ui-monospace, monospace; font-size: .8rem; }
+  .cg-ementa { resize: vertical; }
   .cg-pedido { background: color-mix(in srgb, var(--ink) 4%, var(--card)) !important; }
   .cg-passo { margin: .4rem 0 .2rem; font-size: .88rem; }
   .cg-previa { max-height: 14rem; overflow: auto; padding: .5rem .7rem; border: 1px dashed var(--line); border-radius: calc(.5rem * var(--raio)); font-size: .85rem; }

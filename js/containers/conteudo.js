@@ -246,12 +246,14 @@ Containers.registrar('conteudo', ctx => {
     <div class="dlg-corpo">
       <div class="dlg-topo"><h2 class="cg-tit">Gerar pela ementa</h2><button type="button" class="fechar">Fechar</button></div>
       <div class="pl-form cg-form">
-        <p class="cg-passo"><b>1.</b> Copie o pedido, cole no Claude e, no lugar indicado, cole a ementa da disciplina.</p>
+        <p class="cg-passo"><b>1.</b> Cole aqui o programa (ementa) da disciplina. Ele entra sozinho no pedido.</p>
+        <textarea class="cg-ementa" rows="5" spellcheck="false" aria-label="Programa da disciplina" placeholder="Cole o programa do curso aqui"></textarea>
+        <p class="cg-passo"><b>2.</b> Copie o pedido e cole na IA.</p>
         <textarea class="cg-pedido" rows="6" readonly spellcheck="false" aria-label="Pedido para o Claude"></textarea>
         <div><button type="button" class="pl-btn cg-copiar">Copiar pedido</button></div>
-        <p class="cg-passo"><b>2.</b> Cole aqui a resposta (ou qualquer lista com recuo).</p>
+        <p class="cg-passo"><b>3.</b> Cole aqui a resposta (ou qualquer lista com recuo).</p>
         <textarea class="cg-resposta" rows="8" spellcheck="false" aria-label="Resposta do Claude" placeholder="- Tópico principal&#10;  - Subtópico"></textarea>
-        <p class="cg-passo"><b>3.</b> Confira a prévia.</p>
+        <p class="cg-passo"><b>4.</b> Confira a prévia.</p>
         <div class="cg-previa" aria-live="polite"></div>
         <fieldset class="cg-modo"><legend class="cg-leg">O que fazer com a lista</legend>
           <label class="teste"><input type="radio" name="cg-modo" value="juntar" checked> Adicionar ao que já existe</label>
@@ -271,15 +273,18 @@ Containers.registrar('conteudo', ctx => {
     box.append(h('p', 'cg-conta', lido.lista.length + ' tópico(s) principal(is) · ' + lido.total + ' item(ns) no total'));
     const ul = h('ul', 'cg-arvore'); previa(lido.lista, ul); box.append(ul);
   }
+  /* refaz o pedido com o nome da disciplina e o programa digitado */
+  function atualizarPedido() { const d = Semestre.achar(discGerar); qg('.cg-pedido').value = Topicos.pedido(d ? (d.nome || d.codigo || '') : '', qg('.cg-ementa').value); }
   function abrirGerar(d) {
     discGerar = d.id;
     qg('.cg-tit').textContent = 'Gerar pela ementa · ' + (d.nome || d.codigo || 'disciplina');
-    qg('.cg-pedido').value = Topicos.pedido(d.nome || d.codigo || '');
+    qg('.cg-ementa').value = ''; atualizarPedido();
     qg('.cg-resposta').value = ''; qg('.cg-erro').hidden = true;
     dlg.querySelector('input[value="juntar"]').checked = true;
     atualizarPrevia(); dlg.showModal();
   }
   qg('.cg-copiar').onclick = async e => { const ok = await copiar(qg('.cg-pedido').value, e.currentTarget); if (!ok) { qg('.cg-pedido').focus(); qg('.cg-pedido').select(); } };
+  qg('.cg-ementa').addEventListener('input', atualizarPedido);
   qg('.cg-resposta').addEventListener('input', atualizarPrevia);
   qg('.cg-cancel').onclick = () => dlg.close();
   qg('.cg-ok').onclick = () => {

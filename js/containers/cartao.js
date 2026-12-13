@@ -13,7 +13,15 @@ Containers.registrar('cartao', ctx => {
   const c = () => Object.assign({}, PADRAO, ctx.def());
   const fonteId = () => c().fonte || '';
   let msg = '', ocupado = false, mesSel = null, vista = 'tudo', pessoaSel = null, rolagem = 0, centrar = true, guardando = null;
-  const ESTADOS = { fechada: 'Fechada', aberta: 'Aberta', futura: 'Futura', passada: 'Passada' };
+  const ESTADOS = { fechada: 'Fechada', aberta: 'Aberta', futura: 'Futura', passada: 'Passada', vencida: 'Vencida', paga: 'Paga ✓' };
+  // faturas que já marquei como pagas: { 'cartão|2026-12': true }. Vai junto com as configurações (Armazém), então vale em todos os aparelhos
+  const CHAVE_PAGAS = 'cartao-pagas';
+  Armazem.usar(CHAVE_PAGAS, () => { if (raiz.isConnected) render(); });
+  const chavePaga = (filtro, mes) => (filtro || '*') + '|' + mes;
+  const estaPaga = (filtro, mes) => !!(Armazem.obter(CHAVE_PAGAS, {}) || {})[chavePaga(filtro, mes)];
+  function marcarPaga(filtro, mes, sim) { const t = Object.assign({}, Armazem.obter(CHAVE_PAGAS, {}) || {}); if (sim) t[chavePaga(filtro, mes)] = true; else delete t[chavePaga(filtro, mes)]; Armazem.guardar(CHAVE_PAGAS, t); render(); }
+  // estado que aparece na tela: fatura com valor, já fechada e não paga → 'fechada' (a pagar) ou 'vencida'; paga → 'paga'
+  const estadoVisivel = (estado, total, paga) => !total || (estado !== 'fechada' && estado !== 'passada') ? estado : paga ? 'paga' : estado === 'passada' ? 'vencida' : 'fechada';
   const p2 = n => String(n).padStart(2, '0');
   const fMes = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }), fCurto = new Intl.DateTimeFormat(undefined, { month: 'short' }), fData = new Intl.DateTimeFormat(undefined, { day: '2-digit', month: '2-digit' });
   const dataDeIso = iso => { const [a, m, d] = iso.split('-').map(Number); return new Date(a, m - 1, d); };
@@ -113,15 +121,16 @@ Containers.registrar('cartao', ctx => {
 
     const tira = mk('div', 'ca-tira'); tira.setAttribute('role', 'group'); tira.setAttribute('aria-label', 'Fatura do mês');
     lista.forEach(k => {
-      const d = porMes.get(k), tot = d ? d.minha + d.outras : 0, b = mk('button', 'ca-chip-mes ' + info.get(k).estado); b.type = 'button'; b.setAttribute('aria-pressed', String(k === mesSel));
-      b.append(mk('span', 'm', rotCurto(k, anoAtual)), mk('span', 't', tot ? Moeda.valor(tot) : '—'), mk('span', 'e', ESTADOS[info.get(k).estado]));
+      const d = porMes.get(k), tot = d ? d.minha + d.outras : 0, ev = estadoVisivel(info.get(k).estado, tot, estaPaga(filtro, k)), b = mk('button', 'ca-chip-mes ' + ev); b.type = 'button'; b.setAttribute('aria-pressed', String(k === mesSel));
+      b.append(mk('span', 'm', rotCurto(k, anoAtual)), mk('span', 't', tot ? Moeda.valor(tot) : '—'), mk('span', 'e', ESTADOS[ev]));
       b.onclick = () => { mesSel = k; centrar = false; render(); }; tira.append(b);
     });
     fat.append(tira);
 
     const d = porMes.get(mesSel) || { minha: 0, outras: 0, itens: [] }, inf = info.get(mesSel), tot = d.minha + d.outras;
-    const hero = mk('div', 'ca-hero ' + inf.estado);
-    hero.append(mk('div', 'ca-hero-topo', mk('h3', 'ca-hero-mes', rotLongo(mesSel)), mk('span', 'ca-pill', ESTADOS[inf.estado])));
+    const paga = estaPaga(filtro, mesSel), ev = estadoVisivel(inf.estado, tot, paga);
+    const hero = mk('div', 'ca-hero ' + ev);
+    hero.append(mk('div', 'ca-hero-topo', mk('h3', 'ca-hero-mes', rotLongo(mesSel)), mk('span', 'ca-pill', ESTADOS[ev])));
     hero.append(mk('p', 'ca-hero-total', Moeda.valor(tot)));
     const datas = [];
     if (inf.fecha) datas.push((paraIso(inf.fecha) < hoje ? 'Fechou ' : 'Fecha ') + fData.format(inf.fecha));
@@ -130,6 +139,12 @@ Containers.registrar('cartao', ctx => {
       datas.push((dias < 0 ? 'venceu ' : 'vence ') + fData.format(inf.venc) + (dias >= 0 && dias <= 31 ? (dias === 0 ? ' (hoje)' : ' (em ' + dias + (dias === 1 ? ' dia)' : ' dias)')) : ''));
     }
     hero.append(mk('p', 'ca-hero-datas', datas.join(' · ')));
+    // só faturas já fechadas (ou vencidas) com valor podem ser marcadas como pagas; a marca também pode ser desfeita
+    if (tot && (inf.estado === 'fechada' || inf.estado === 'passada' || paga)) {
+      const pg = h('button', 'mini ca-paga', paga ? 'Desmarcar como paga' : 'Marcar como paga'); pg.type = 'button'; pg.onclick = () => marcarPaga(filtro, mesSel, !paga);
+      if (!paga) hero.append(mk('p', 'ca-hero-alerta', ev === 'vencida' ? 'Esta fatura venceu e não está marcada como paga.' : 'Esta fatura já fechou e ainda não está paga.'));
+      hero.append(pg);
+    }
     {
       const barra = mk('div', 'ca-barra'), b1 = h('i', 'minha'), b2 = h('i', 'outras'); b1.style.width = (tot ? d.minha / tot * 100 : 0) + '%'; b2.style.width = (tot ? d.outras / tot * 100 : 0) + '%'; barra.append(b1, b2);
       hero.append(barra, mk('div', 'ca-leg', mk('span', 'minha', 'Minha parte ', Moeda.valor(d.minha)), mk('span', 'outras', 'De outras pessoas ', Moeda.valor(d.outras))));

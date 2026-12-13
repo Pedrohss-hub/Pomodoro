@@ -18,7 +18,7 @@
                                         avancar = sobe um nível (fica logo depois do pai)
      Topicos.parsear(texto)             lê uma lista escrita em texto (recuo, "-", "*", "1.", "1.2", "#", "[ ]") e devolve { lista, total }
      Topicos.paraTexto(lista)           o contrário: texto com "- " e recuo de 2 espaços
-     Topicos.pedido(nomeDaDisciplina)   o texto para colar no Claude junto com a ementa
+     Topicos.pedido(nomeDaDisciplina, ementa)   o texto para colar na IA; se a ementa vier, já entra no pedido
    Nada do seu curso fica escrito aqui. Carregue antes de js/core/semestre.js. */
 const Topicos = (() => {
   const MAX_NIVEL = 6;                 // até 6 níveis de profundidade (tópico, sub, sub-sub...)
@@ -125,7 +125,7 @@ const Topicos = (() => {
     return lista.map(t => '  '.repeat(nivel) + '- ' + t.nome + (t.subs.length ? '\n' + paraTexto(t.subs, nivel + 1) : '')).join('\n');
   }
 
-  const pedido = nome => [
+  const pedido = (nome, ementa) => [
     'Transforme a ementa abaixo em uma lista de tópicos de estudo' + (nome ? ' da disciplina "' + nome + '"' : '') + '.',
     '',
     'Regras:',
@@ -143,7 +143,7 @@ const Topicos = (() => {
     '- Tópico principal B',
     '',
     'Ementa:',
-    '(cole aqui a ementa)'
+    (String(ementa || '').trim() || '(cole aqui a ementa)')
   ].join('\n');
 
   const api = { MAX_NIVEL, criar, normalizar, contar, limpar, progresso, proximo, achar, remover, mover, recuar, avancar, parsear, paraTexto, pedido };

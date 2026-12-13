@@ -88,7 +88,9 @@ Containers.registrar('lancamentos', ctx => {
   const wPessoa = rotulado('Pessoa', fPessoa);
   const linhaC = h('div', 'lc-linha'); linhaC.append(wPessoa, wDestino, wGuard, wPrev);
   const acoes = h('div', 'lc-acoes'); acoes.append(btnSalvar, btnCancelar);
-  form.append(tipos, linhaA, linhaB, fatura, linhaC, acoes, dlCat, dlPes, dlDes);
+  // os botões ficam na primeira linha, ao lado do Tipo: os campos de baixo aparecem e somem, e o botão não muda mais de lugar
+  const topo = h('div', 'lc-topo'); topo.append(tipos, acoes);
+  form.append(topo, linhaA, linhaB, fatura, linhaC, dlCat, dlPes, dlDes);
 
   const filtros = q('.lc-filtros');
   const fBusca = mk('input', null, { type: 'search', placeholder: 'Buscar…', 'aria-label': 'Buscar lançamentos' });
