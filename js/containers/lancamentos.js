@@ -62,18 +62,23 @@ Containers.registrar('lancamentos', ctx => {
   const btnSalvar = h('button', 'lc-salvar', 'Adicionar'), btnCancelar = h('button', 'mini', 'Cancelar edição'); btnSalvar.type = btnCancelar.type = 'button'; btnCancelar.hidden = true;
   const wDestino = rotulado('Destino', fDestino), wParc = rotulado('Parcelas', fParc, 'lc-parc'), wPrev = h('label', 'lc-prev'); wPrev.append(fPrev, h('span', null, 'Ainda vai acontecer (previsto)'));
   const form = q('.lc-form');
-  const wValor = rotulado('Valor', fValorW, 'lc-valor-c obrig'), wData = rotulado('Data', fData_, 'obrig');          // * = obrigatório
-  const linhaA = h('div', 'lc-linha'); linhaA.append(wValor, rotulado('Descrição', fDesc, 'lc-desc-c'), rotulado('Tipo', fTipo));
-  const linhaB = h('div', 'lc-linha'); linhaB.append(rotulado('Categoria', fCat), rotulado('Conta', fConta), wData, wParc);
+  const wValor = rotulado('Valor', fValorW, 'lc-valor-c lc-grande obrig'), wData = rotulado('Data', fData_, 'obrig');          // * = obrigatório
+  // o tipo vem primeiro, em botões: é ele que decide quais campos aparecem (o <select> fica só guardando o valor)
+  const tipos = h('div', 'lc-tipos'); tipos.setAttribute('role', 'group'); tipos.setAttribute('aria-label', 'Tipo');
+  Financeiro.TIPOS.slice().sort((a, b) => (b[0] === 'saida') - (a[0] === 'saida')).forEach(([k, r]) => { const b = h('button', null, r); b.type = 'button'; b.dataset.tipo = k; b.onclick = () => { fTipo.value = k; ajustarVisiveis(); }; tipos.append(b); });
+  fTipo.value = 'saida';
+  const fatura = h('p', 'lc-fatura');
+  const linhaA = h('div', 'lc-linha'); linhaA.append(wValor, rotulado('Descrição', fDesc, 'lc-desc-c'));
+  const linhaB = h('div', 'lc-linha'); linhaB.append(rotulado('Conta', fConta), wData, wParc, rotulado('Categoria', fCat));
   // erro de preenchimento: borda vermelha, mensagem embaixo do campo e foco no primeiro (nada do que foi digitado é apagado)
   const tirarErro = (w, el) => { w.classList.remove('erro'); el.removeAttribute('aria-invalid'); const m = w.querySelector('.lc-erro-msg'); if (m) m.remove(); };
   const limparErros = () => { tirarErro(wValor, fValor); tirarErro(wData, fData_); };
   const erroEm = (w, el, texto) => { w.classList.add('erro'); el.setAttribute('aria-invalid', 'true'); const m = h('small', 'lc-erro-msg', texto); m.setAttribute('role', 'alert'); w.append(m); };
   fValor.addEventListener('input', () => tirarErro(wValor, fValor)); fData_.addEventListener('input', () => tirarErro(wData, fData_));
-  const wGuard = rotulado('Guardado em (opcional)', fGuard);
-  const linhaC = h('div', 'lc-linha'); linhaC.append(rotulado('Pessoa', fPessoa), wDestino, wGuard, wPrev);
+  const wGuard = rotulado('Guardado em (opcional)', fGuard), wPessoa = rotulado('Pessoa', fPessoa);
+  const linhaC = h('div', 'lc-linha'); linhaC.append(wPessoa, wDestino, wGuard, wPrev);
   const acoes = h('div', 'lc-acoes'); acoes.append(btnSalvar, btnCancelar);
-  form.append(linhaA, linhaB, linhaC, acoes, dlCat, dlPes, dlDes);
+  form.append(tipos, linhaA, linhaB, fatura, linhaC, acoes, dlCat, dlPes, dlDes);
 
   const filtros = q('.lc-filtros');
   const fBusca = mk('input', null, { type: 'search', placeholder: 'Buscar…', 'aria-label': 'Buscar lançamentos' });
@@ -89,12 +94,21 @@ Containers.registrar('lancamentos', ctx => {
     ajustarVisiveis();
   };
   fFTipo.append(new Option('Todos os tipos', '')); Financeiro.TIPOS.forEach(([k, r]) => fFTipo.append(new Option(r, k)));
+  // cada campo só aparece quando faz sentido; se já tem algo escrito, continua visível (para nada ser apagado sem você ver)
   function ajustarVisiveis() {
-    wDestino.hidden = !(fTipo.value === 'aporte' || fTipo.value === 'transferencia');
-    wGuard.hidden = !(fTipo.value === 'saida' && !fPessoa.value.trim());
-    wParc.hidden = !(Contas.ehCartao(fConta.value) && !editando && (fTipo.value === 'saida'));
+    const t = fTipo.value, saida = t === 'saida', cartao = Contas.ehCartao(fConta.value);
+    tipos.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tipo === t)));
+    wPessoa.hidden = !(saida || t === 'emprestimo' || fPessoa.value.trim());
+    wDestino.hidden = !(t === 'aporte' || t === 'transferencia' || fDestino.value.trim());
+    wParc.hidden = !(cartao && saida && !editando);
+    wGuard.hidden = !(saida && !fPessoa.value.trim() && (cartao || fGuard.value));
+    wPrev.hidden = !(fData_.value > Financeiro.hojeIso() && (!cartao || editando));
+    wData.querySelector('span').textContent = !cartao || !saida ? 'Data' : editando ? 'Vencimento da fatura' : 'Data da compra';
+    let aviso = '';
+    if (cartao && saida && !editando && fData_.value) { const v = Contas.parcelas(fConta.value, dataDeIso(fData_.value), 1)[0]; if (v) aviso = 'Cai na fatura que vence em ' + fData.format(v) + '.'; }
+    fatura.textContent = aviso; fatura.hidden = !aviso;
   }
-  fTipo.onchange = fConta.onchange = fPessoa.oninput = ajustarVisiveis;
+  fConta.onchange = fPessoa.oninput = fData_.onchange = ajustarVisiveis;
   const sugestoes = lanc => {
     const un = f => [...new Set(lanc.map(f).filter(Boolean))].slice(0, 60);
     let cats = []; try { cats = (Categorias.financeiro.itens() || []).map(i => i.nome); } catch (e) { /* sem categorias financeiras */ }
@@ -206,7 +220,7 @@ Containers.registrar('lancamentos', ctx => {
     if (!fData_.value) erros.push([wData, fData_, 'Informe a data']);
     limparErros();
     if (erros.length) { erros.forEach(([w, el, t]) => erroEm(w, el, t)); erros[0][1].focus(); throw new Error('Preencha o que está em vermelho para continuar.'); }
-    return { valor, iso: fData_.value, descricao: fDesc.value.trim(), tipo: fTipo.value, categoria: fCat.value.trim(), conta: fConta.value, pessoa: fPessoa.value.trim(), destino: wDestino.hidden ? '' : fDestino.value.trim(), previsto: fPrev.checked, parcelas: fParc.value, guardado: wGuard.hidden ? '' : fGuard.value };
+    return { valor, iso: fData_.value, descricao: fDesc.value.trim(), tipo: fTipo.value, categoria: fCat.value.trim(), conta: fConta.value, pessoa: wPessoa.hidden ? '' : fPessoa.value.trim(), destino: wDestino.hidden ? '' : fDestino.value.trim(), previsto: !wPrev.hidden && fPrev.checked, parcelas: fParc.value, guardado: wGuard.hidden ? '' : fGuard.value };
   };
   // depois de enviar, TODOS os campos voltam ao começo; se der erro, o que foi digitado volta para a tela
   function limparForm() {

@@ -161,3 +161,11 @@
   .ca-guardar { margin-left: .2rem; padding: .05rem .5rem; font-size: .74rem; }
   .ca-guardar-painel { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; padding: .5rem .1rem; font-size: .82rem; }
   .ca-guardar-painel input[type="number"] { width: 4rem; }
+
+  /* formulário: tipo em botões, valor em destaque */
+  .lc-tipos { display: flex; flex-wrap: wrap; gap: .35rem; }
+  .lc-tipos button { padding: .4rem .85rem; border: 1.5px solid var(--line); border-radius: 999px; background: transparent; color: var(--soft); font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer; }
+  .lc-tipos button[aria-pressed="true"] { background: var(--destaque, var(--ink)); border-color: var(--destaque, var(--ink)); color: var(--sobre, #fff); }
+  .lc-grande input { font-size: 1.4rem; font-weight: 800; }
+  .lc-form [hidden] { display: none !important; }
+  .lc-fatura { margin: 0; font-size: .82rem; color: var(--soft); }
