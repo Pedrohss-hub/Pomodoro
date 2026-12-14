@@ -113,6 +113,7 @@
   .ca-data { font-size: .75rem; color: var(--soft); font-variant-numeric: tabular-nums; }
   .ca-chip { padding: .02rem .5rem; border-radius: 999px; background: color-mix(in srgb, var(--aviso, #B35A00) 16%, var(--card)); color: var(--ink); font-weight: 600; }
   .ca-tag { padding: .02rem .5rem; border: 1px solid currentColor; border-radius: 999px; font-size: .7rem; font-weight: 600; }
+  .ca-tag.emp { color: var(--soft); }
   .ca-tag.esta { color: var(--destaque, var(--ink)); } .ca-tag.venceu { color: var(--erro, #B3283D); }
 
   /* a receber: cartões por pessoa (ordem fixa) e tabela da pessoa escolhida */
@@ -184,5 +185,5 @@
   .lc-guard small { flex: 1 1 100%; min-height: 4.2em; line-height: 1.4; font-size: .78rem; color: var(--soft); }
   .lc-guard input[type="date"] { height: 2.4rem; box-sizing: border-box; }
   .ca-recebi { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .5rem 0; }
-  .ca-recebi input { padding: .35rem .55rem; border: 1.5px solid var(--line); border-radius: .5rem; background: transparent; color: inherit; font: inherit; font-size: .85rem; min-width: 0; }
+  .ca-recebi select, .ca-recebi input { padding: .35rem .55rem; border: 1.5px solid var(--line); border-radius: .5rem; background: transparent; color: inherit; font: inherit; font-size: .85rem; min-width: 0; }
   .ca-recebi input[type="text"] { flex: 1 1 7rem; max-width: 10rem; }

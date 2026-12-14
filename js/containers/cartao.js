@@ -208,33 +208,41 @@ Containers.registrar('cartao', ctx => {
     if (pessoaSel && !grupos.has(pessoaSel)) pessoaSel = null;
     const grade = mk('div', 'ca-pgrid');
     dev.pessoas.forEach(p => {
-      const nome = p.nome, itens = p.itens, naFatura = soma(itens.filter(x => x.l.iso.slice(0, 7) === mesSel && Contas.ehCartao(x.l.conta)));
+      const nome = p.nome, itens = p.itens, naFatura = soma(p.cartao.itens.filter(x => x.l.iso.slice(0, 7) === mesSel));
       const av = mk('span', 'ca-av', nome.trim().charAt(0).toUpperCase()); av.style.setProperty('--hue', matiz(nome));
-      const b = mk('button', 'ca-pcard', av, mk('span', 'ca-pn', nome), mk('span', 'ca-pt', Moeda.valor(p.saldo)), mk('span', 'ca-ps', ...(naFatura ? ['nesta fatura ', Moeda.valor(naFatura)] : [itens.length + (itens.length === 1 ? ' item' : ' itens')])));
+      const b = mk('button', 'ca-pcard', av, mk('span', 'ca-pn', nome), mk('span', 'ca-pt', Moeda.valor(p.saldo)), mk('span', 'ca-ps', ...(naFatura ? ['nesta fatura ', Moeda.valor(naFatura)] : [itens.length + (itens.length === 1 ? ' item' : ' itens')]), ...(p.emprestimo.saldo > 0 ? [' · empréstimo ', Moeda.valor(p.emprestimo.saldo)] : [])));
       b.type = 'button'; b.setAttribute('aria-pressed', String(pessoaSel === nome)); b.onclick = () => { pessoaSel = pessoaSel === nome ? null : nome; render(); }; grade.append(b);
     });
     pes.append(grade);
     const painel = mk('div', 'ca-painel');
     if (!pessoaSel) { painel.append(h('p', 'ca-dica', 'Toque no nome para ver o que a pessoa deve.')); return pes.append(painel); }
-    const p = grupos.get(pessoaSel), itens = p.itens;
+    const p = grupos.get(pessoaSel);
     const topo = mk('div', 'ca-painel-topo', mk('strong', 'ca-painel-nome', pessoaSel), mk('span', 'ca-painel-tot', 'deve ', Moeda.valor(p.saldo)));
-    if (grava) { const todos = h('button', 'mini', 'Recebi tudo'); todos.type = 'button'; todos.disabled = ocupado; todos.onclick = () => registrar(p.nome, p.saldo, hoje); topo.append(todos); }
+    if (grava) {
+      const todos = h('button', 'mini', 'Recebi tudo'); todos.type = 'button'; todos.disabled = ocupado;
+      todos.onclick = () => registrar(p.nome, [['cartao', p.cartao.saldo], ['emprestimo', p.emprestimo.saldo]].filter(x => x[1] > 0).map(x => ({ destino: x[0], valor: x[1] })), hoje); topo.append(todos);
+    }
     painel.append(topo);
-    if (grava) painel.append(formRecebi(p.nome, hoje));
+    if (grava) painel.append(formRecebi(p, hoje));
     const corpo = mk('div', 'ca-painel-corpo'); painel.append(corpo);
-    const porMes = new Map(); itens.forEach(x => { const k = x.l.iso.slice(0, 7); if (!porMes.has(k)) porMes.set(k, []); porMes.get(k).push(x); });
+    // CARTÃO: agrupado por fatura (mês do vencimento). EMPRÉSTIMO: dinheiro que dei, num grupo só (não tem fatura nem vencimento)
+    const tabela = lista => {
+      const tab = h('table', 'ca-tab'), tb = h('tbody');
+      lista.forEach(({ l, restante, parcial }) => tb.append(mk('tr', null, mk('td', 'dt', fData.format(dataDeIso(l.compra || l.iso))), mk('td', 'd', (l.descricao || '(sem descrição)') + (l.parcela ? ' · ' + l.parcela : '') + (parcial ? ' · pago em parte' : '')), mk('td', 'v', Moeda.valor(restante)))));
+      tab.append(tb); return tab;
+    };
+    const porMes = new Map(); p.cartao.itens.forEach(x => { const k = x.l.iso.slice(0, 7); if (!porMes.has(k)) porMes.set(k, []); porMes.get(k).push(x); });
     [...porMes.keys()].sort().forEach(k => {
-      const g = porMes.get(k).sort((a, b) => a.l.iso < b.l.iso ? -1 : 1), cab = mk('div', 'ca-grupo-cab', mk('span', null, rotLongo(k)));
+      const g = porMes.get(k).sort((a, b) => a.l.iso < b.l.iso ? -1 : 1), cab = mk('div', 'ca-grupo-cab', mk('span', null, 'Cartão · ' + rotLongo(k)));
       if (k === mesSel) cab.append(mk('span', 'ca-tag esta', 'fatura escolhida'));
       if (g[g.length - 1].l.iso < hoje) cab.append(mk('span', 'ca-tag venceu', 'já venceu'));
       cab.append(mk('span', 'ca-grupo-tot', Moeda.valor(soma(g))));
-      const tab = h('table', 'ca-tab'), tb = h('tbody');
-      g.forEach(({ l, restante, parcial }) => {
-        const tr = h('tr');
-        tr.append(mk('td', 'dt', fData.format(dataDeIso(l.compra || l.iso))), mk('td', 'd', (l.descricao || '(sem descrição)') + (l.parcela ? ' · ' + l.parcela : '') + (parcial ? ' · pago em parte' : '')), mk('td', 'v', Moeda.valor(restante))); tb.append(tr);
-      });
-      tab.append(tb); corpo.append(cab, tab);
+      corpo.append(cab, tabela(g));
     });
+    if (p.emprestimo.itens.length) {
+      const g = p.emprestimo.itens.slice().sort((a, b) => a.l.iso < b.l.iso ? -1 : 1);
+      corpo.append(mk('div', 'ca-grupo-cab', mk('span', null, 'Empréstimo'), mk('span', 'ca-tag emp', 'dinheiro que dei'), mk('span', 'ca-grupo-tot', Moeda.valor(soma(g)))), tabela(g));
+    }
     if (p.pagamentos.length) {
       const pago = p.pagamentos.reduce((s, l) => s + l.valor, 0), cab = mk('div', 'ca-grupo-cab', mk('span', null, 'Já pagou'), mk('span', 'ca-grupo-tot', Moeda.valor(pago)));
       const tab = h('table', 'ca-tab'), tb = h('tbody');
@@ -244,31 +252,35 @@ Containers.registrar('cartao', ctx => {
     }
     pes.append(painel);
   }
-  // "Recebi": valor (pode ser só uma parte) + data → um lançamento Recebimento
-  function formRecebi(nome, hoje) {
-    const f = h('div', 'ca-recebi'), v = h('input'), d = h('input'), b = h('button', 'mini', 'Registrar');
-    v.type = 'text'; v.inputMode = 'decimal'; v.placeholder = 'Quanto recebeu'; v.autocomplete = 'off'; v.setAttribute('aria-label', 'Valor recebido de ' + nome);
+  // "Recebi": o que ela pagou (cartão ou empréstimo) + valor (pode ser só uma parte) + data → um lançamento Recebimento
+  function formRecebi(p, hoje) {
+    const f = h('div', 'ca-recebi'), s = h('select'), v = h('input'), d = h('input'), b = h('button', 'mini', 'Registrar');
+    s.setAttribute('aria-label', 'O que ' + p.nome + ' pagou'); s.append(new Option('Pagou o cartão', 'cartao'), new Option('Pagou o empréstimo', 'emprestimo')); s.value = p.cartao.saldo > 0 ? 'cartao' : 'emprestimo';
+    v.type = 'text'; v.inputMode = 'decimal'; v.placeholder = 'Quanto recebeu'; v.autocomplete = 'off'; v.setAttribute('aria-label', 'Valor recebido de ' + p.nome);
     d.type = 'date'; d.value = hoje; d.setAttribute('aria-label', 'Data do recebimento'); b.type = 'button'; b.disabled = ocupado;
     const ok = () => {
       const n = Financeiro.paraNumero(v.value);
       if (!(n > 0)) { q('.ca-msg').textContent = 'Informe o valor recebido.'; return v.focus(); }
       if (!d.value) { q('.ca-msg').textContent = 'Informe a data do recebimento.'; return d.focus(); }
-      registrar(nome, n, d.value);
+      registrar(p.nome, [{ destino: s.value, valor: n }], d.value);
     };
     b.onclick = ok; v.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); ok(); } });
-    f.append(v, d, b); return f;
+    f.append(s, v, d, b); return f;
   }
 
   function filtroCartao(cartoes, atual) {
     const sel = h('select', 'ca-filtro'); sel.setAttribute('aria-label', 'Cartão'); sel.append(new Option('Todos os cartões', ''));
     cartoes.forEach(k => sel.append(new Option(k.nome, k.nome))); sel.value = atual; sel.onchange = () => { ctx.ajustar({ cartao: sel.value }); render(); }; return sel;
   }
-  async function registrar(nome, valor, iso) {
-    if (ocupado) return; ocupado = true; msg = 'Registrando…';
-    const nova = { linha: null, iso, descricao: 'Pagamento de ' + nome, valor, tipo: 'recebimento', categoria: '', conta: '', pessoa: nome, destino: '', compra: '', parcela: '', previsto: false, recebido: false, obs: '', guardado: '' };
-    novos.push(nova); render();                                      // aparece na hora; a tela não é apagada
-    try { await Fontes.gravar(fonteId(), { data: iso, descricao: nova.descricao, valor, tipo: Financeiro.rotuloTipo('recebimento'), pessoa: nome }, { manterCache: true }); msg = ''; }
-    catch (err) { novos = novos.filter(x => x !== nova); msg = /internet|conexão/i.test(err.message) ? 'Sem conexão: nada foi gravado.' : err.message; }
+  // partes: [{ destino: 'cartao' | 'emprestimo', valor }], uma linha de Recebimento para cada
+  async function registrar(nome, partes, iso) {
+    if (ocupado || !partes.length) return; ocupado = true; msg = 'Registrando…';
+    const mkNova = x => ({ linha: null, iso, descricao: 'Pagamento de ' + nome, valor: x.valor, tipo: 'recebimento', categoria: '', conta: '', pessoa: nome, destino: x.destino === 'emprestimo' ? 'Empréstimo' : 'Cartão', compra: '', parcela: '', previsto: false, recebido: false, obs: '', guardado: '' });
+    const itens = partes.map(x => ({ nova: mkNova(x) })); itens.forEach(x => novos.push(x.nova)); render();   // aparece na hora; a tela não é apagada
+    try {
+      for (const x of itens) { await Fontes.gravar(fonteId(), { data: iso, descricao: x.nova.descricao, valor: x.nova.valor, tipo: Financeiro.rotuloTipo('recebimento'), pessoa: nome, destino: x.nova.destino }, { manterCache: true }); x.gravada = true; }
+      msg = '';
+    } catch (err) { novos = novos.filter(n => itens.some(x => x.gravada && x.nova === n)); msg = /internet|conexão/i.test(err.message) ? 'Sem conexão: nem tudo foi gravado.' : err.message; }
     render(); try { await Fontes.ler(fonteId(), { forcar: true }); } catch (e) { /* a próxima leitura tenta de novo */ }
     novos = []; ocupado = false; render();
   }

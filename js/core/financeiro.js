@@ -4,8 +4,9 @@
      tipo (Entrada | Saída | Aporte | Transferência | Empréstimo | Recebimento), categoria, conta (de onde sai: conta, dinheiro ou cartão), pessoa (de QUEM é o gasto,
      vazio = meu; outra pessoa que usou meu cartão ou pediu dinheiro), destino (para onde foi um aporte: um fundo, um investimento),
      compra (a data da compra original, no cartão), parcela ('2/6'), previsto (sim/não), recebido (sim/não: a pessoa já me pagou), obs.
-   Recebimento = uma pessoa me pagou (Pessoa + Data + Valor; pode ser em partes). NÃO é receita nem gasto: só abate o que ela deve (do mais antigo para o mais novo)
-   e volta para o dinheiro em carteira. Dívida da pessoa = o que ela gastou (Saída/Empréstimo com Pessoa, sem Recebido) − os recebimentos dela.
+   Recebimento = uma pessoa me pagou (Pessoa + Data + Valor; pode ser em partes; Destino = "Cartão" ou "Empréstimo": o que ela pagou). NÃO é receita nem gasto:
+   só abate o que ela deve do tipo escolhido (do mais antigo para o mais novo; sem Destino, abate o mais antigo de qualquer tipo) e volta para o dinheiro em carteira.
+   A dívida da pessoa tem duas partes: CARTÃO (gasto dela numa conta que é cartão de crédito) e EMPRÉSTIMO (dinheiro que dei: o resto com Pessoa).
    Contam como gasto MEU só as saídas sem pessoa; aportes, transferências e empréstimos NÃO contam como gasto; o que é de outra pessoa
    fica "a receber" até marcar como recebido. Previsto = ainda não aconteceu (vale só se a data for futura).
 
@@ -14,7 +15,7 @@
      Financeiro.CAMPOS / TIPOS               o modelo
      Financeiro.normalizar(registrosDaFonte) [{ linha, iso, descricao, valor, tipo ('entrada'|'saida'|…|''), categoria, conta, pessoa, destino, compra, parcela, previsto, recebido, obs }]
      Financeiro.somas(lancamentos, todos)    { entradas, saidas, saldo, previstas, aReceber, pessoas: { nome: pendente } } (aReceber vem de devidos(todos || lancamentos))
-     Financeiro.devidos(lancamentos, ateIso) { pessoas: [{ nome, saldo, itens: [{ l, restante, parcial }], pagamentos }], total, liquido } o que cada pessoa ainda deve
+     Financeiro.devidos(lancamentos, ateIso) { pessoas: [{ nome, saldo, cartao: { saldo, itens }, emprestimo: { saldo, itens }, itens: [{ l, origem, restante, parcial }], pagamentos }], total, liquido } o que cada pessoa ainda deve
      Financeiro.previstoAgora(l)             true se é previsto e a data ainda não chegou
      Financeiro.paraNumero('1.234,50')       12345.0 → número (aceita vírgula ou ponto); NaN se não der
      Financeiro.hojeIso()                    'aaaa-mm-dd' de hoje (horário local)
@@ -87,10 +88,13 @@ const Financeiro = (() => {
   }
   const previstoAgora = l => l.previsto && l.iso > hojeIso();
 
-  /* o que cada pessoa ainda me deve: o que ela gastou (saída ou empréstimo com pessoa, ainda sem "Recebido") menos o que já me pagou (recebimentos).
-     Os recebimentos abatem do TOTAL da pessoa; na lista, o abatimento vai das compras mais antigas para as mais novas (só para mostrar o que resta).
-     Pagou a mais: a pessoa não aparece (o excesso só entra em "liquido"). ateIso (opcional): ignora o que for depois dessa data. Recebimento de data futura não vale ainda. */
+  /* o que cada pessoa ainda me deve, em duas partes: CARTÃO (gasto dela numa conta que é cartão de crédito) e EMPRÉSTIMO (dinheiro que dei: saída ou empréstimo
+     com pessoa fora do cartão). Cada recebimento abate a parte que o Destino dele diz ("Cartão" ou "Empréstimo"), das compras mais antigas para as mais novas;
+     sem Destino, abate o mais antigo de qualquer parte. Pagou a mais de uma parte: o excesso não aparece (só entra em "liquido", o dinheiro de verdade).
+     ateIso (opcional): ignora o que for depois dessa data. Recebimento de data futura não vale ainda. */
   const cent = v => Math.round(v * 100);
+  const origemDe = l => typeof Contas !== 'undefined' && Contas.ehCartao(l.conta) ? 'cartao' : 'emprestimo';
+  const destinoDe = l => { const n = norm(l.destino); return n.startsWith('cart') ? 'cartao' : n.startsWith('empr') ? 'emprestimo' : ''; };
   function devidos(lancamentos, ateIso) {
     const grupos = new Map();
     const de = nome => { const k = norm(nome); if (!grupos.has(k)) grupos.set(k, { nome, itens: [], pagamentos: [], deve: 0, pago: 0 }); return grupos.get(k); };
@@ -101,15 +105,16 @@ const Financeiro = (() => {
     });
     const pessoas = []; let total = 0, liquido = 0;
     grupos.forEach(g => {
-      const saldo = g.deve - g.pago; liquido += saldo;
-      if (saldo <= 0) return;
-      let sobra = g.pago; const itens = [];
-      g.itens.slice().sort((a, b) => a.iso < b.iso ? -1 : a.iso > b.iso ? 1 : (a.linha || 0) - (b.linha || 0)).forEach(l => {
-        const v = cent(l.valor); if (v <= 0) return;
-        const abate = Math.min(sobra, v); sobra -= abate;
-        if (v - abate > 0) itens.push({ l, restante: (v - abate) / 100, parcial: abate > 0 });
-      });
-      pessoas.push({ nome: g.nome, saldo: saldo / 100, itens, pagamentos: g.pagamentos.slice().sort((a, b) => a.iso < b.iso ? 1 : a.iso > b.iso ? -1 : 0) });
+      liquido += g.deve - g.pago;
+      const todos = g.itens.slice().sort((a, b) => a.iso < b.iso ? -1 : a.iso > b.iso ? 1 : (a.linha || 0) - (b.linha || 0)).map(l => ({ l, origem: origemDe(l), orig: cent(l.valor), rest: cent(l.valor) })).filter(x => x.orig > 0);
+      const abater = (lista, valor) => { let sobra = valor; lista.forEach(x => { const a = Math.min(sobra, x.rest); x.rest -= a; sobra -= a; }); };
+      const pagoEm = d => g.pagamentos.filter(l => destinoDe(l) === d).reduce((s, l) => s + cent(l.valor), 0);
+      ['cartao', 'emprestimo'].forEach(o => abater(todos.filter(x => x.origem === o), pagoEm(o)));
+      abater(todos.filter(x => x.rest > 0), pagoEm(''));
+      const abertos = todos.filter(x => x.rest > 0), mapa = x => ({ l: x.l, origem: x.origem, restante: x.rest / 100, parcial: x.rest < x.orig });
+      const parte = o => { const itens = abertos.filter(x => x.origem === o); return { saldo: itens.reduce((s, x) => s + x.rest, 0) / 100, itens: itens.map(mapa) }; };
+      const saldo = abertos.reduce((s, x) => s + x.rest, 0); if (!(saldo > 0)) return;
+      pessoas.push({ nome: g.nome, saldo: saldo / 100, cartao: parte('cartao'), emprestimo: parte('emprestimo'), itens: abertos.map(mapa), pagamentos: g.pagamentos.slice().sort((a, b) => a.iso < b.iso ? 1 : a.iso > b.iso ? -1 : 0) });
       total += saldo;
     });
     pessoas.sort((a, b) => a.nome.localeCompare(b.nome));
