@@ -256,16 +256,17 @@ Containers.registrar('cartao', ctx => {
   function formRecebi(p, hoje) {
     const f = h('div', 'ca-recebi'), s = h('select'), v = h('input'), d = h('input'), b = h('button', 'mini', 'Registrar');
     s.setAttribute('aria-label', 'O que ' + p.nome + ' pagou'); s.append(new Option('Pagou o cartão', 'cartao'), new Option('Pagou o empréstimo', 'emprestimo')); s.value = p.cartao.saldo > 0 ? 'cartao' : 'emprestimo';
+    const dois = p.cartao.saldo > 0 && p.emprestimo.saldo > 0;                 // com uma dívida só, não há o que escolher
     v.type = 'text'; v.inputMode = 'decimal'; v.placeholder = 'Quanto recebeu'; v.autocomplete = 'off'; v.setAttribute('aria-label', 'Valor recebido de ' + p.nome);
     d.type = 'date'; d.value = hoje; d.setAttribute('aria-label', 'Data do recebimento'); b.type = 'button'; b.disabled = ocupado;
     const ok = () => {
       const n = Financeiro.paraNumero(v.value);
       if (!(n > 0)) { q('.ca-msg').textContent = 'Informe o valor recebido.'; return v.focus(); }
       if (!d.value) { q('.ca-msg').textContent = 'Informe a data do recebimento.'; return d.focus(); }
-      registrar(p.nome, [{ destino: s.value, valor: n }], d.value);
+      registrar(p.nome, [{ destino: s.value, valor: n }], d.value);          // (s.value já é a única dívida quando não há escolha)
     };
     b.onclick = ok; v.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); ok(); } });
-    f.append(s, v, d, b); return f;
+    if (dois) f.append(s); f.append(v, d, b); return f;
   }
 
   function filtroCartao(cartoes, atual) {

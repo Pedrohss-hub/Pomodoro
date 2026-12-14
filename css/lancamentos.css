@@ -187,3 +187,6 @@
   .ca-recebi { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .5rem 0; }
   .ca-recebi select, .ca-recebi input { padding: .35rem .55rem; border: 1.5px solid var(--line); border-radius: .5rem; background: transparent; color: inherit; font: inherit; font-size: .85rem; min-width: 0; }
   .ca-recebi input[type="text"] { flex: 1 1 7rem; max-width: 10rem; }
+  .ca-recebi select { flex: 0 0 auto; min-width: 9rem; appearance: none; -webkit-appearance: none; padding-right: 2rem; cursor: pointer; background-repeat: no-repeat; background-position: right .6rem center; background-size: .9rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237D7A99' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+  .lc-form select { padding-right: 1.9rem; }

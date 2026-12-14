@@ -116,7 +116,11 @@ Containers.registrar('lancamentos', ctx => {
     tipos.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tipo === t)));
     wPessoa.hidden = !(saida || t === 'emprestimo' || receb || fPessoa.value.trim());
     wPessoa.querySelector('span').textContent = receb ? 'Quem pagou' : 'Pessoa'; fPessoa.placeholder = receb ? 'Quem te pagou' : 'Só se não for seu';
-    wDestino.hidden = !(t === 'aporte' || t === 'transferencia' || fDestino.value.trim()); wPaga.hidden = !receb;
+    wDestino.hidden = !(t === 'aporte' || t === 'transferencia' || fDestino.value.trim());
+    // o campo "Pagou" só aparece se a pessoa deve as duas coisas (cartão e empréstimo); com uma só, ela já fica escolhida
+    const pp = receb && devidosAgora && fPessoa.value.trim() ? devidosAgora.pessoas.find(x => norm(x.nome) === norm(fPessoa.value)) : null, dois = !!pp && pp.cartao.saldo > 0 && pp.emprestimo.saldo > 0;
+    if (pp && !dois && !editando) fPaga.value = pp.cartao.saldo > 0 ? 'cartao' : 'emprestimo';
+    wPaga.hidden = !(receb && (dois || editando));
     wParc.hidden = !(cartao && saida && !editando);
     wGuard.hidden = !(saida && !fPessoa.value.trim() && (cartao || fGuard.value));
     wPrev.hidden = !(futuro && (!cartao || editando));
