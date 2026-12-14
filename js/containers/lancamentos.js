@@ -134,8 +134,14 @@ Containers.registrar('lancamentos', ctx => {
     Financeiro.TIPOS.forEach(([t]) => [true, false].forEach(cartao => { mostrar(t, cartao, true); if (cartao && t === 'saida' && !editando) { fatura.textContent = 'Cai na fatura que vence em 00/00.'; fatura.hidden = false; } if (cartao && t === 'saida' && !editando) dGuard.textContent = 'Vale para todas as parcelas. Guardou só algumas? Deixe desmarcado e use “Guardei” em Cartão e pessoas.'; maior = Math.max(maior, form.offsetHeight); }));
     fGuard.value = marcado; form.style.minHeight = maior + 'px';
   }
+  // cartão de crédito só serve para Saída: nos outros tipos ele some da lista (menos na edição de uma linha que já usa esse cartão)
+  function filtrarContas() {
+    const ok = fTipo.value === 'saida';
+    [...fConta.options].forEach(o => { o.hidden = o.disabled = !!o.value && Contas.ehCartao(o.value) && !ok && !(editando && norm(editando.conta) === norm(o.value)); });
+    const sel = fConta.selectedOptions[0]; if (sel && sel.disabled) fConta.value = '';
+  }
   function ajustarVisiveis() {
-    reservarAltura();
+    filtrarContas(); reservarAltura();
     mostrar(fTipo.value, Contas.ehCartao(fConta.value), fData_.value > Financeiro.hojeIso());
   }
   // o reajuste espera o próximo quadro da tela: assim não muda o tamanho dentro do aviso e o navegador não reclama ("ResizeObserver loop")

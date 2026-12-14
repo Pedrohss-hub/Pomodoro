@@ -12,6 +12,7 @@ Containers.registrar('cartao', ctx => {
   const h = Util.h, PADRAO = { titulo: 'Cartão e pessoas', fonte: '', cartao: '' };
   const c = () => Object.assign({}, PADRAO, ctx.def());
   const fonteId = () => c().fonte || '';
+  let novos = [], editadas = new Map();                               // o que acabei de gravar e ainda não voltou da planilha: aparece na hora, sem apagar a tela
   let msg = '', ocupado = false, mesSel = null, vista = 'tudo', pessoaSel = null, rolagem = 0, centrar = true, guardando = null;
   const ESTADOS = { fechada: 'Fechada', aberta: 'Aberta', futura: 'Futura', passada: 'Passada', vencida: 'Vencida', paga: 'Paga ✓' };
   // faturas que já marquei como pagas: { 'cartão|2026-12': true }. Vai junto com as configurações (Armazém), então vale em todos os aparelhos
@@ -83,7 +84,7 @@ Containers.registrar('cartao', ctx => {
     }
     const f = Fontes.obter(id); if (!f) return aviso('A fonte escolhida não existe mais. Escolha outra no ⚙.');
     const reg = Fontes.registrosEmCache(id); if (!reg) return aviso(msg ? '' : 'Carregando…');
-    const lanc = Financeiro.normalizar(reg.registros), hoje = Financeiro.hojeIso(), mesAtual = hoje.slice(0, 7), anoAtual = Number(hoje.slice(0, 4));
+    const lanc = Financeiro.normalizar(reg.registros).map(l => editadas.has(l.linha) ? Object.assign({}, l, editadas.get(l.linha)) : l).concat(novos), hoje = Financeiro.hojeIso(), mesAtual = hoje.slice(0, 7), anoAtual = Number(hoje.slice(0, 4));
     const grava = f.modo === 'auto';
 
     const cartoes = Contas.lista().filter(k => k.tipo === 'cartao');
@@ -191,10 +192,11 @@ Containers.registrar('cartao', ctx => {
   async function guardar(itens, data) {
     if (ocupado) return; ocupado = true; msg = 'Gravando…'; render();
     let erro = '';
-    try { for (const l of itens) await Fontes.atualizar(fonteId(), l.linha, { guardado: data }); guardando = null; }
+    itens.forEach(l => editadas.set(l.linha, { guardado: data })); render();
+    try { for (const l of itens) await Fontes.atualizar(fonteId(), l.linha, { guardado: data }, { manterCache: true }); guardando = null; }
     catch (err) { erro = /internet|conexão/i.test(err.message) ? 'Sem conexão: tente de novo.' : err.message; }
     try { await Fontes.ler(fonteId(), { forcar: true }); } catch (e) { /* a próxima leitura tenta de novo */ }
-    ocupado = false; msg = erro; render();
+    editadas.clear(); ocupado = false; msg = erro; render();
   }
 
   // ---------- a receber: um cartão por pessoa + tabela simples da pessoa escolhida ----------
@@ -262,10 +264,13 @@ Containers.registrar('cartao', ctx => {
     cartoes.forEach(k => sel.append(new Option(k.nome, k.nome))); sel.value = atual; sel.onchange = () => { ctx.ajustar({ cartao: sel.value }); render(); }; return sel;
   }
   async function registrar(nome, valor, iso) {
-    if (ocupado) return; ocupado = true; msg = 'Registrando…'; render();
-    try { await Fontes.gravar(fonteId(), { data: iso, descricao: 'Pagamento de ' + nome, valor, tipo: Financeiro.rotuloTipo('recebimento'), pessoa: nome }); msg = ''; }
-    catch (err) { msg = /internet|conexão/i.test(err.message) ? 'Sem conexão: nada foi gravado.' : err.message; }
-    ocupado = false; render(); try { await Fontes.ler(fonteId(), { forcar: true }); } catch (e) { /* a próxima leitura tenta de novo */ } render();
+    if (ocupado) return; ocupado = true; msg = 'Registrando…';
+    const nova = { linha: null, iso, descricao: 'Pagamento de ' + nome, valor, tipo: 'recebimento', categoria: '', conta: '', pessoa: nome, destino: '', compra: '', parcela: '', previsto: false, recebido: false, obs: '', guardado: '' };
+    novos.push(nova); render();                                      // aparece na hora; a tela não é apagada
+    try { await Fontes.gravar(fonteId(), { data: iso, descricao: nova.descricao, valor, tipo: Financeiro.rotuloTipo('recebimento'), pessoa: nome }, { manterCache: true }); msg = ''; }
+    catch (err) { novos = novos.filter(x => x !== nova); msg = /internet|conexão/i.test(err.message) ? 'Sem conexão: nada foi gravado.' : err.message; }
+    render(); try { await Fontes.ler(fonteId(), { forcar: true }); } catch (e) { /* a próxima leitura tenta de novo */ }
+    novos = []; ocupado = false; render();
   }
   async function carregar(forcar) {
     const id = fonteId(); if (!id) return render();
