@@ -12,7 +12,7 @@ Containers.registrar('cartao', ctx => {
   const h = Util.h, PADRAO = { titulo: 'Cartão e pessoas', fonte: '', cartao: '' };
   const c = () => Object.assign({}, PADRAO, ctx.def());
   const fonteId = () => c().fonte || '';
-  let assumirEm = null;                                               // fatura (ou empréstimo) com o painel "Assumir" aberto, ex.: 'cartao:2026-03'
+  let assumirEm = null;                                               // pessoa com o painel "Assumir" aberto
   let novos = [], editadas = new Map();                               // o que acabei de gravar e ainda não voltou da planilha: aparece na hora, sem apagar a tela
   let msg = '', ocupado = false, mesSel = null, vista = 'tudo', pessoaSel = null, rolagem = 0, centrar = true, guardando = null;
   const ESTADOS = { fechada: 'Fechada', aberta: 'Aberta', futura: 'Futura', passada: 'Passada', vencida: 'Vencida', paga: 'Paga ✓' };
@@ -223,16 +223,12 @@ Containers.registrar('cartao', ctx => {
     if (grava) {
       const todos = h('button', 'mini', 'Recebi tudo'); todos.type = 'button'; todos.disabled = ocupado;
       todos.onclick = () => registrar(p.nome, [['cartao', p.cartao.saldo], ['emprestimo', p.emprestimo.saldo]].filter(x => x[1] > 0).map(x => ({ destino: x[0], valor: x[1] })), hoje); topo.append(todos);
+      const as = h('button', 'mini', assumirEm ? 'Fechar' : 'Assumir'); as.type = 'button'; as.title = 'Ela não pagou e eu cobri'; as.onclick = () => { assumirEm = assumirEm ? null : pessoaSel; render(); }; topo.append(as);
     }
     painel.append(topo);
     if (grava) painel.append(formRecebi(p, hoje));
+    if (grava && assumirEm) painel.append(formAssumir(p, hoje));
     const corpo = mk('div', 'ca-painel-corpo'); painel.append(corpo);
-    // "Assumir" fica em cada fatura (e no empréstimo): vale só para aquele grupo
-    const assumir = (cab, origem, mes, saldo) => {
-      if (!grava) return null;
-      const chave = origem + ':' + mes, b = h('button', 'mini', assumirEm === chave ? 'Fechar' : 'Assumir'); b.type = 'button'; b.title = 'Ela não pagou e eu cobri'; b.onclick = () => { assumirEm = assumirEm === chave ? null : chave; render(); }; cab.append(b);
-      return assumirEm === chave ? formAssumir(p, hoje, origem, mes, saldo) : null;
-    };
     // CARTÃO: agrupado por fatura (mês do vencimento). EMPRÉSTIMO: dinheiro que dei, num grupo só (não tem fatura nem vencimento)
     const tabela = lista => {
       const tab = h('table', 'ca-tab'), tb = h('tbody');
@@ -244,14 +240,13 @@ Containers.registrar('cartao', ctx => {
       const g = porMes.get(k).sort((a, b) => a.l.iso < b.l.iso ? -1 : 1), cab = mk('div', 'ca-grupo-cab', mk('span', null, 'Cartão · ' + rotLongo(k)));
       if (k === mesSel) cab.append(mk('span', 'ca-tag esta', 'fatura escolhida'));
       if (g[g.length - 1].l.iso < hoje) cab.append(mk('span', 'ca-tag venceu', 'já venceu'));
-      const fa = assumir(cab, 'cartao', k, soma(g));
       cab.append(mk('span', 'ca-grupo-tot', Moeda.valor(soma(g))));
-      corpo.append(cab); if (fa) corpo.append(fa); corpo.append(tabela(g));
+      corpo.append(cab, tabela(g));
     });
     if (p.emprestimo.itens.length) {
       const g = p.emprestimo.itens.slice().sort((a, b) => a.l.iso < b.l.iso ? -1 : 1);
-      const cab = mk('div', 'ca-grupo-cab', mk('span', null, 'Empréstimo'), mk('span', 'ca-tag emp', 'dinheiro que dei')), fa = assumir(cab, 'emprestimo', '', soma(g));
-      cab.append(mk('span', 'ca-grupo-tot', Moeda.valor(soma(g)))); corpo.append(cab); if (fa) corpo.append(fa); corpo.append(tabela(g));
+      const cab = mk('div', 'ca-grupo-cab', mk('span', null, 'Empréstimo'), mk('span', 'ca-tag emp', 'dinheiro que dei'));
+      cab.append(mk('span', 'ca-grupo-tot', Moeda.valor(soma(g)))); corpo.append(cab, tabela(g));
     }
     const secao = (titulo, lista) => {
       if (!lista.length) return;
@@ -281,24 +276,31 @@ Containers.registrar('cartao', ctx => {
     if (dois) f.append(s); f.append(v, d, b); return f;
   }
 
-  // "Assumir" numa fatura (ou no empréstimo): ela não pagou e eu cobri. Ajudei = some da dívida daquele grupo e vira gasto meu (Inadimplência);
-  // Vira empréstimo = sai da fatura e passa para o empréstimo. O valor não passa do que ela deve naquele grupo.
-  function formAssumir(p, hoje, origem, mes, saldoGrupo) {
+  // "Assumir": ela não pagou e eu cobri. Escolho de onde (cartão ou empréstimo), o que fazer e QUANTO (pode ser só uma parte).
+  // Ajudei = some da dívida e vira gasto meu (Inadimplência); Vira empréstimo = sai do cartão e passa para o empréstimo.
+  // O valor não passa do que ela ainda deve naquela parte (cartão ou empréstimo): abate das compras mais antigas para as mais novas.
+  function formAssumir(p, hoje) {
     const f = h('div', 'ca-recebi ca-assumir'), m = h('select'), v = h('input'), d = h('input'), b = h('button', 'mini', 'Assumir');
-    m.setAttribute('aria-label', 'O que fazer com o valor assumido'); m.append(new Option('Ajudei: não quero receber', 'perdoar')); if (origem === 'cartao') m.append(new Option('Vira empréstimo: ela me paga depois', 'emprestimo')); m.hidden = m.options.length < 2;
+    const saldos = { cartao: p.cartao.saldo, emprestimo: p.emprestimo.saldo };
+    m.setAttribute('aria-label', 'O que fazer com o valor assumido');
+    if (saldos.cartao > 0) { m.append(new Option('Cartão: ajudei, não quero receber', 'cartao:perdoar'), new Option('Cartão: vira empréstimo', 'cartao:emprestimo')); }
+    if (saldos.emprestimo > 0) m.append(new Option('Empréstimo: ajudei, não quero receber', 'emprestimo:perdoar'));
+    m.hidden = m.options.length < 2;
     v.type = 'text'; v.inputMode = 'decimal'; v.placeholder = 'Quanto assumiu'; v.autocomplete = 'off'; v.setAttribute('aria-label', 'Valor assumido');
     d.type = 'date'; d.value = hoje; d.setAttribute('aria-label', 'Data'); b.type = 'button'; b.disabled = ocupado;
+    const dica = h('small', 'ca-dica'), atualizar = () => { const o = m.value.split(':')[0]; dica.textContent = 'Pode ser só uma parte (ela deve ' + Moeda.formatar(saldos[o]) + ' no ' + (o === 'cartao' ? 'cartão' : 'empréstimo') + '). Ajudei: vira gasto seu e some da dívida. Vira empréstimo: não é gasto, e ela continua devendo.'; };
+    m.onchange = atualizar; atualizar();
     const ok = () => {
-      const n = Financeiro.paraNumero(v.value);
+      const [origem, acao] = m.value.split(':'), saldo = saldos[origem], n = Financeiro.paraNumero(v.value);
       if (!(n > 0)) { q('.ca-msg').textContent = 'Informe o valor assumido.'; return v.focus(); }
-      if (n > saldoGrupo + 0.004) { q('.ca-msg').textContent = 'Passa do que ela deve aqui (' + Moeda.formatar(saldoGrupo) + ').'; return v.focus(); }
+      if (n > saldo + 0.004) { q('.ca-msg').textContent = 'Passa do que ela deve aqui (' + Moeda.formatar(saldo) + ').'; return v.focus(); }
       if (!d.value) { q('.ca-msg').textContent = 'Informe a data.'; return d.focus(); }
       assumirEm = null;
-      if (m.value === 'emprestimo') registrar(p.nome, [{ destino: 'cartao', mes, valor: n, descricao: 'Parcela de ' + p.nome + ' passou a empréstimo', categoria: catInad }, { tipo: 'emprestimo', valor: n, descricao: 'Parcela assumida de ' + p.nome, categoria: catInad }], d.value);
-      else registrar(p.nome, [{ destino: origem, mes, valor: n, assumido: true, descricao: 'Assumi a parte de ' + p.nome, categoria: catInad }], d.value);
+      if (acao === 'emprestimo') registrar(p.nome, [{ destino: 'cartao', valor: n, descricao: 'Parcela de ' + p.nome + ' passou a empréstimo', categoria: catInad }, { tipo: 'emprestimo', valor: n, descricao: 'Parcela assumida de ' + p.nome, categoria: catInad }], d.value);
+      else registrar(p.nome, [{ destino: origem, valor: n, assumido: true, descricao: 'Assumi a parte de ' + p.nome, categoria: catInad }], d.value);
     };
     b.onclick = ok; v.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); ok(); } });
-    f.append(m, v, d, b, h('small', 'ca-dica', 'Vale só para este grupo (deve ' + Moeda.formatar(saldoGrupo) + '). Ajudei: vira gasto seu e some da dívida. Vira empréstimo: não é gasto, e ela continua devendo.')); return f;
+    f.append(m, v, d, b, dica); return f;
   }
 
   function filtroCartao(cartoes, atual) {
