@@ -6,6 +6,9 @@
      compra (a data da compra original, no cartão), parcela ('2/6'), previsto (sim/não), recebido (sim/não: a pessoa já me pagou), obs.
    Recebimento = uma pessoa me pagou (Pessoa + Data + Valor; pode ser em partes; Destino = "Cartão" ou "Empréstimo": o que ela pagou). NÃO é receita nem gasto:
    só abate o que ela deve do tipo escolhido (do mais antigo para o mais novo; sem Destino, abate o mais antigo de qualquer tipo) e volta para o dinheiro em carteira.
+   Assumir: quando a pessoa não paga tudo, eu cubro a diferença. (a) AJUDEI, não quero receber: Recebimento com Destino "Assumido Cartão"/"Assumido Empréstimo" e Categoria Inadimplência;
+   tira o valor da dívida dela e conta como GASTO MEU (sem mexer no dinheiro em carteira, que já tinha saído). (b) VIRA EMPRÉSTIMO: um Recebimento (Destino Cartão, Categoria Inadimplência)
+   que tira o valor da parte do cartão + um Empréstimo (Categoria Inadimplência) que passa o mesmo valor para a parte do empréstimo; não é gasto.
    A dívida da pessoa tem duas partes: CARTÃO (gasto dela numa conta que é cartão de crédito) e EMPRÉSTIMO (dinheiro que dei: o resto com Pessoa).
    Contam como gasto MEU só as saídas sem pessoa; aportes, transferências e empréstimos NÃO contam como gasto; o que é de outra pessoa
    fica "a receber" até marcar como recebido. Previsto = ainda não aconteceu (vale só se a data for futura).
@@ -83,6 +86,7 @@ const Financeiro = (() => {
       parcela: String(r.parcela == null ? '' : r.parcela).trim(),
       previsto: simnao(r.previsto), recebido: simnao(r.recebido),
       obs: String(r.obs == null ? '' : r.obs).trim(),
+      assumido: tipoChave(r.tipo) === 'recebimento' && /^assum/.test(norm(r.destino == null ? '' : String(r.destino))),     // recebimento que eu assumi: vira gasto meu
       guardado: r.guardado && r.guardado.iso ? r.guardado.iso : ''
     })).filter(l => l.iso && Number.isFinite(l.valor));
   }
@@ -94,7 +98,7 @@ const Financeiro = (() => {
      ateIso (opcional): ignora o que for depois dessa data. Recebimento de data futura não vale ainda. */
   const cent = v => Math.round(v * 100);
   const origemDe = l => typeof Contas !== 'undefined' && Contas.ehCartao(l.conta) ? 'cartao' : 'emprestimo';
-  const destinoDe = l => { const n = norm(l.destino); return n.startsWith('cart') ? 'cartao' : n.startsWith('empr') ? 'emprestimo' : ''; };
+  const destinoDe = l => { const n = norm(l.destino).replace(/^assum\w*\s*/, ''); return n.startsWith('cart') ? 'cartao' : n.startsWith('empr') ? 'emprestimo' : ''; };
   function devidos(lancamentos, ateIso) {
     const grupos = new Map();
     const de = nome => { const k = norm(nome); if (!grupos.has(k)) grupos.set(k, { nome, itens: [], pagamentos: [], deve: 0, pago: 0 }); return grupos.get(k); };
@@ -121,9 +125,13 @@ const Financeiro = (() => {
     return { pessoas, total: total / 100, liquido: liquido / 100 };
   }
 
+  // que tipo de recebimento é: 'pagamento' (ela me pagou), 'assumido' (eu cobri, vira gasto meu) ou 'convertido' (a parcela dela virou empréstimo)
+  const tipoRecebimento = l => l.assumido ? 'assumido' : norm(l.categoria).startsWith('inadimpl') ? 'convertido' : 'pagamento';
+
   function somas(lancamentos, todos) {
     const s = { entradas: 0, saidas: 0, saldo: 0, previstas: 0, aReceber: 0, pessoas: {} };
     lancamentos.forEach(l => {
+      if (l.assumido) { if (previstoAgora(l)) s.previstas += l.valor; else s.saidas += l.valor; return; }   // o que assumi conta como gasto meu
       if (l.pessoa) return;                                                    // gasto de outra pessoa: nunca é meu (o que ela deve vem de devidos)
       if (l.tipo === 'entrada' && !previstoAgora(l)) s.entradas += l.valor;
       else if (l.tipo === 'saida') { if (previstoAgora(l)) s.previstas += l.valor; else s.saidas += l.valor; }
@@ -186,7 +194,7 @@ const Financeiro = (() => {
   function agregar(lanc, preset, per, op = {}) {
     if (preset !== 'faturas') lanc = porGasto(lanc);
     const incluirPrev = op.previstos != null ? op.previstos : preset === 'faturas';
-    const ok = l => incluirPrev || !previstoAgora(l), meus = l => !l.pessoa;
+    const ok = l => incluirPrev || !previstoAgora(l), meus = l => !l.pessoa, gastoMeu = l => (l.tipo === 'saida' && !l.pessoa) || l.assumido;
     const ehCartao = op.ehCartao || (typeof Contas !== 'undefined' ? Contas.ehCartao : () => false);
     const ano = per.inicio.getFullYear(), fMes = new Intl.DateTimeFormat(undefined, { month: 'short' }), fMesAno = new Intl.DateTimeFormat(undefined, { month: 'short', year: '2-digit' });
     const p2 = n => String(n).padStart(2, '0'), chaveMes = (a, m) => a + '-' + p2(m + 1);
@@ -194,16 +202,16 @@ const Financeiro = (() => {
     const meses = Array.from({ length: 12 }, (_, m) => fMes.format(new Date(ano, m, 1)));
     if (preset === 'gasto-categoria') {
       const grupos = new Map();
-      lanc.filter(l => l.tipo === 'saida' && meus(l) && ok(l) && l.iso >= per.de && l.iso <= per.ate).forEach(l => { const k = l.categoria || ''; grupos.set(k, (grupos.get(k) || 0) + l.valor); });
+      lanc.filter(l => gastoMeu(l) && ok(l) && l.iso >= per.de && l.iso <= per.ate).forEach(l => { const k = l.categoria || ''; grupos.set(k, (grupos.get(k) || 0) + l.valor); });
       let lista = [...grupos.entries()].sort((a, b) => b[1] - a[1]);
       if (lista.length > 12) { const resto = lista.slice(11).reduce((s, x) => s + x[1], 0); lista = lista.slice(0, 11).concat([['__outras', resto]]); }
       return { rotulos: lista.map(x => x[0] === '' ? 'Sem categoria' : x[0] === '__outras' ? 'Outras' : x[0]), categorias: lista.map(x => x[0] === '' || x[0] === '__outras' ? '' : x[0]), series: [{ nome: 'Gasto', valores: lista.map(x => x[1]) }] };
     }
-    if (preset === 'gasto-mes') return { rotulos: meses, series: [{ nome: 'Gasto', valores: porMes(l => l.tipo === 'saida' && meus(l) && ok(l), l => l.valor) }] };
+    if (preset === 'gasto-mes') return { rotulos: meses, series: [{ nome: 'Gasto', valores: porMes(l => gastoMeu(l) && ok(l), l => l.valor) }] };
     if (preset === 'entrada-saida') return { rotulos: meses, series: [
       { nome: 'Entrada', papel: 'entrada', valores: porMes(l => l.tipo === 'entrada' && meus(l) && ok(l), l => l.valor) },
-      { nome: 'Saída', papel: 'saida', valores: porMes(l => l.tipo === 'saida' && meus(l) && ok(l), l => l.valor) }] };
-    if (preset === 'saldo-mes') { const e = porMes(l => l.tipo === 'entrada' && meus(l) && ok(l), l => l.valor), s = porMes(l => l.tipo === 'saida' && meus(l) && ok(l), l => l.valor); return { rotulos: meses, series: [{ nome: 'Saldo', valores: e.map((v, i) => v - s[i]) }] }; }
+      { nome: 'Saída', papel: 'saida', valores: porMes(l => gastoMeu(l) && ok(l), l => l.valor) }] };
+    if (preset === 'saldo-mes') { const e = porMes(l => l.tipo === 'entrada' && meus(l) && ok(l), l => l.valor), s = porMes(l => gastoMeu(l) && ok(l), l => l.valor); return { rotulos: meses, series: [{ nome: 'Saldo', valores: e.map((v, i) => v - s[i]) }] }; }
     if (preset === 'faturas') {
       const n = per.tipo === 'ano' ? 12 : 6, ms = [], minha = [], outras = [];
       for (let i = 0; i < n; i++) { const d = new Date(per.inicio.getFullYear(), per.inicio.getMonth() + i, 1); ms.push(d); minha.push(0); outras.push(0); }
@@ -213,5 +221,5 @@ const Financeiro = (() => {
     return { rotulos: [], series: [] };
   }
 
-  return { lerTabela, PRESETS, agregar, CAMPOS, TIPOS, criarFonte, normalizar, somas, devidos, carteira, porGasto, garantirCampos, previstoAgora, paraNumero, hojeIso, tipoChave, rotuloTipo };
+  return { lerTabela, PRESETS, agregar, CAMPOS, TIPOS, criarFonte, normalizar, somas, devidos, tipoRecebimento, carteira, porGasto, garantirCampos, previstoAgora, paraNumero, hojeIso, tipoChave, rotuloTipo };
 })();

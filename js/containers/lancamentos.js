@@ -120,7 +120,7 @@ Containers.registrar('lancamentos', ctx => {
     // o campo "Pagou" só aparece se a pessoa deve as duas coisas (cartão e empréstimo); com uma só, ela já fica escolhida
     const pp = receb && devidosAgora && fPessoa.value.trim() ? devidosAgora.pessoas.find(x => norm(x.nome) === norm(fPessoa.value)) : null, dois = !!pp && pp.cartao.saldo > 0 && pp.emprestimo.saldo > 0;
     if (pp && !dois && !editando) fPaga.value = pp.cartao.saldo > 0 ? 'cartao' : 'emprestimo';
-    wPaga.hidden = !(receb && (dois || editando));
+    wPaga.hidden = !(receb && (dois || (editando && editando.tipo === 'recebimento' && Financeiro.tipoRecebimento(editando) === 'pagamento')));
     wParc.hidden = !(cartao && saida && !editando);
     wGuard.hidden = !(saida && !fPessoa.value.trim() && (cartao || fGuard.value));
     wPrev.hidden = !(futuro && (!cartao || editando));
@@ -181,15 +181,15 @@ Containers.registrar('lancamentos', ctx => {
     chip('Saldo', s.saldo, s.saldo < 0 ? 'negativo' : 'entrada'); chip('A receber', s.aReceber, 'receber');
   }
   function linhaDe(l) {
-    const prev = Financeiro.previstoAgora(l), el = h('div', 'lc-item' + (prev ? ' previsto' : '') + (l.pessoa ? ' de-pessoa' : '') + (l.pendente ? ' pendente' : ''));
+    const prev = Financeiro.previstoAgora(l), el = h('div', 'lc-item' + (prev ? ' previsto' : '') + (l.pessoa && !l.assumido ? ' de-pessoa' : '') + (l.pendente ? ' pendente' : ''));
     const cat = h('span', 'lc-cat'); let ic = '', cor = '';
     try { ic = Categorias.financeiro.icone(l.categoria); cor = Categorias.financeiro.cor(l.categoria) || ''; } catch (e) { /* sem categorias */ }
     const ponto = h('i', 'lc-ponto'); if (cor) ponto.style.background = cor;
     cat.append(ponto, h('span', null, (ic ? ic + ' ' : '') + (l.categoria || Financeiro.rotuloTipo(l.tipo) || '—')));
-    const detalhes = [l.conta, l.pessoa && 'de ' + l.pessoa, l.tipo === 'recebimento' ? (l.destino && 'pagou ' + l.destino.toLowerCase()) : l.destino && '→ ' + l.destino, l.pessoa && (l.tipo === 'saida' || l.tipo === 'emprestimo') && !Contas.ehCartao(l.conta) && 'empréstimo', l.parcela && 'parcela ' + l.parcela, l.guardado && !l.pessoa && l.tipo === 'saida' && 'guardado em ' + fData.format(dataDeIso(l.guardado)), prev && 'previsto', l.recebido && 'recebido', l.pendente === 'enviando' && 'enviando…'].filter(Boolean).join(' · ');
+    const detalhes = [l.conta, l.pessoa && 'de ' + l.pessoa, l.tipo === 'recebimento' ? (l.assumido ? 'assumi ' + l.destino.replace(/^assum\w*\s*/i, '').toLowerCase() : Financeiro.tipoRecebimento(l) === 'convertido' ? 'passou a empréstimo' : l.destino && 'pagou ' + l.destino.toLowerCase()) : l.destino && '→ ' + l.destino, l.pessoa && (l.tipo === 'saida' || l.tipo === 'emprestimo') && !Contas.ehCartao(l.conta) && 'empréstimo', l.parcela && 'parcela ' + l.parcela, l.guardado && !l.pessoa && l.tipo === 'saida' && 'guardado em ' + fData.format(dataDeIso(l.guardado)), prev && 'previsto', l.recebido && 'recebido', l.pendente === 'enviando' && 'enviando…'].filter(Boolean).join(' · ');
     const desc = h('span', 'lc-desc'); desc.append(h('span', 'lc-desc-t', l.descricao || '(sem descrição)'), h('small', null, detalhes));
-    const sinal = l.tipo === 'recebimento' ? '+' : l.pessoa ? '' : l.tipo === 'entrada' ? '+' : l.tipo === 'saida' ? '−' : '';
-    const val = h('span', 'lc-val ' + (l.tipo || '')); const v = Moeda.valor(l.valor); if (sinal) v.prepend(sinal + ' '); val.append(v);
+    const sinal = l.assumido ? '−' : l.tipo === 'recebimento' ? '+' : l.pessoa ? '' : l.tipo === 'entrada' ? '+' : l.tipo === 'saida' ? '−' : '';
+    const val = h('span', 'lc-val ' + (l.assumido ? 'saida' : l.tipo || '')); const v = Moeda.valor(l.valor); if (sinal) v.prepend(sinal + ' '); val.append(v);
     const bt = (txt, titulo, fn, cls) => { const b = h('button', 'mini lc-bt' + (cls ? ' ' + cls : ''), txt); b.type = 'button'; b.title = titulo; b.setAttribute('aria-label', titulo); b.disabled = ocupado || carregando; b.onclick = fn; return b; };
     const ac = h('span', 'lc-ac'); const f = Fontes.obter(fonteId()), grava = f && f.modo === 'auto';
     if (l.pendente === 'enviando') ac.append(h('i', 'lc-gira'));
@@ -266,7 +266,7 @@ Containers.registrar('lancamentos', ctx => {
     if (fTipo.value === 'recebimento' && !fPessoa.value.trim()) erros.push([wPessoa, fPessoa, 'Informe quem pagou']);
     limparErros();
     if (erros.length) { erros.forEach(([w, el, t]) => erroEm(w, el, t)); erros[0][1].focus(); throw new Error('Preencha o que está em vermelho para continuar.'); }
-    return { valor, iso: fData_.value, descricao: fDesc.value.trim(), tipo: fTipo.value, categoria: fCat.value.trim(), conta: fConta.value, pessoa: wPessoa.hidden ? '' : fPessoa.value.trim(), destino: fTipo.value === 'recebimento' ? rotPaga(fPaga.value) : wDestino.hidden ? '' : fDestino.value.trim(), previsto: !wPrev.hidden && fPrev.checked, parcelas: fParc.value, guardado: wGuard.hidden ? '' : fGuard.value };
+    return { valor, iso: fData_.value, descricao: fDesc.value.trim(), tipo: fTipo.value, categoria: fCat.value.trim(), conta: fConta.value, pessoa: wPessoa.hidden ? '' : fPessoa.value.trim(), destino: fTipo.value === 'recebimento' ? (editando && editando.tipo === 'recebimento' && Financeiro.tipoRecebimento(editando) !== 'pagamento' ? editando.destino : rotPaga(fPaga.value)) : wDestino.hidden ? '' : fDestino.value.trim(), previsto: !wPrev.hidden && fPrev.checked, parcelas: fParc.value, guardado: wGuard.hidden ? '' : fGuard.value };
   };
   // depois de enviar, TODOS os campos voltam ao começo; se der erro, o que foi digitado volta para a tela
   function limparForm() {

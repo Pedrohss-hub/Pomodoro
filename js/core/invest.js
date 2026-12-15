@@ -172,7 +172,7 @@ const Invest = (() => {
         const ap = grupo => aportes.filter(l => grupo(classeDe(l.destino))).reduce((s, l) => s + l.valor, 0);
         rendFixa = cres(c => !ehVar(c)) - ap(c => !ehVar(c)); rendVar = cres(ehVar) - ap(ehVar);
       }
-      return { ano, receita: soma(l => l.tipo === 'entrada' && !l.pessoa), gasto: soma(l => l.tipo === 'saida' && !l.pessoa), aporte: aportes.reduce((s, l) => s + l.valor, 0), patrimonio: pat,
+      return { ano, receita: soma(l => l.tipo === 'entrada' && !l.pessoa), gasto: soma(l => (l.tipo === 'saida' && !l.pessoa) || l.assumido), aporte: aportes.reduce((s, l) => s + l.valor, 0), patrimonio: pat,
         variacao: pat != null && patAnt ? (pat - patAnt) / patAnt : null, rendFixa, rendVariavel: rendVar };
     });
   }

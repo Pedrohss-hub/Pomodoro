@@ -190,3 +190,5 @@
   .ca-recebi select { flex: 0 0 auto; min-width: 9rem; appearance: none; -webkit-appearance: none; padding-right: 2rem; cursor: pointer; background-repeat: no-repeat; background-position: right .6rem center; background-size: .9rem;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237D7A99' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
   .lc-form select { padding-right: 1.9rem; }
+  .ca-recebi .ca-dica { flex: 1 1 100%; margin: 0; font-size: .75rem; color: var(--soft); }
+  .ca-recebi select[hidden] { display: none; }

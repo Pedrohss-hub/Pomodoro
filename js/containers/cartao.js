@@ -12,6 +12,7 @@ Containers.registrar('cartao', ctx => {
   const h = Util.h, PADRAO = { titulo: 'Cartão e pessoas', fonte: '', cartao: '' };
   const c = () => Object.assign({}, PADRAO, ctx.def());
   const fonteId = () => c().fonte || '';
+  let assumindo = false;                                              // painel "Assumir" aberto
   let novos = [], editadas = new Map();                               // o que acabei de gravar e ainda não voltou da planilha: aparece na hora, sem apagar a tela
   let msg = '', ocupado = false, mesSel = null, vista = 'tudo', pessoaSel = null, rolagem = 0, centrar = true, guardando = null;
   const ESTADOS = { fechada: 'Fechada', aberta: 'Aberta', futura: 'Futura', passada: 'Passada', vencida: 'Vencida', paga: 'Paga ✓' };
@@ -211,7 +212,7 @@ Containers.registrar('cartao', ctx => {
       const nome = p.nome, itens = p.itens, naFatura = soma(p.cartao.itens.filter(x => x.l.iso.slice(0, 7) === mesSel));
       const av = mk('span', 'ca-av', nome.trim().charAt(0).toUpperCase()); av.style.setProperty('--hue', matiz(nome));
       const b = mk('button', 'ca-pcard', av, mk('span', 'ca-pn', nome), mk('span', 'ca-pt', Moeda.valor(p.saldo)), mk('span', 'ca-ps', ...(naFatura ? ['nesta fatura ', Moeda.valor(naFatura)] : [itens.length + (itens.length === 1 ? ' item' : ' itens')]), ...(p.emprestimo.saldo > 0 ? [' · empréstimo ', Moeda.valor(p.emprestimo.saldo)] : [])));
-      b.type = 'button'; b.setAttribute('aria-pressed', String(pessoaSel === nome)); b.onclick = () => { pessoaSel = pessoaSel === nome ? null : nome; render(); }; grade.append(b);
+      b.type = 'button'; b.setAttribute('aria-pressed', String(pessoaSel === nome)); b.onclick = () => { pessoaSel = pessoaSel === nome ? null : nome; assumindo = false; render(); }; grade.append(b);
     });
     pes.append(grade);
     const painel = mk('div', 'ca-painel');
@@ -221,9 +222,11 @@ Containers.registrar('cartao', ctx => {
     if (grava) {
       const todos = h('button', 'mini', 'Recebi tudo'); todos.type = 'button'; todos.disabled = ocupado;
       todos.onclick = () => registrar(p.nome, [['cartao', p.cartao.saldo], ['emprestimo', p.emprestimo.saldo]].filter(x => x[1] > 0).map(x => ({ destino: x[0], valor: x[1] })), hoje); topo.append(todos);
+      const ass = h('button', 'mini', assumindo ? 'Fechar' : 'Assumir'); ass.type = 'button'; ass.title = 'Ela não pagou tudo e eu cobri a diferença'; ass.onclick = () => { assumindo = !assumindo; render(); }; topo.append(ass);
     }
     painel.append(topo);
     if (grava) painel.append(formRecebi(p, hoje));
+    if (grava && assumindo) painel.append(formAssumir(p, hoje));
     const corpo = mk('div', 'ca-painel-corpo'); painel.append(corpo);
     // CARTÃO: agrupado por fatura (mês do vencimento). EMPRÉSTIMO: dinheiro que dei, num grupo só (não tem fatura nem vencimento)
     const tabela = lista => {
@@ -243,13 +246,15 @@ Containers.registrar('cartao', ctx => {
       const g = p.emprestimo.itens.slice().sort((a, b) => a.l.iso < b.l.iso ? -1 : 1);
       corpo.append(mk('div', 'ca-grupo-cab', mk('span', null, 'Empréstimo'), mk('span', 'ca-tag emp', 'dinheiro que dei'), mk('span', 'ca-grupo-tot', Moeda.valor(soma(g)))), tabela(g));
     }
-    if (p.pagamentos.length) {
-      const pago = p.pagamentos.reduce((s, l) => s + l.valor, 0), cab = mk('div', 'ca-grupo-cab', mk('span', null, 'Já pagou'), mk('span', 'ca-grupo-tot', Moeda.valor(pago)));
-      const tab = h('table', 'ca-tab'), tb = h('tbody');
-      p.pagamentos.slice(0, 6).forEach(l => tb.append(mk('tr', null, mk('td', 'dt', fData.format(dataDeIso(l.iso))), mk('td', 'd', l.descricao || 'Recebimento'), mk('td', 'v', Moeda.valor(l.valor)))));
-      tab.append(tb); corpo.append(cab, tab);
-      if (p.pagamentos.length > 6) corpo.append(h('p', 'ca-dica', 'Mostrando os 6 últimos de ' + p.pagamentos.length + ' (a lista completa está em Transações).'));
-    }
+    const secao = (titulo, lista) => {
+      if (!lista.length) return;
+      const tot = lista.reduce((s, l) => s + l.valor, 0), tab = h('table', 'ca-tab'), tb = h('tbody');
+      lista.slice(0, 6).forEach(l => tb.append(mk('tr', null, mk('td', 'dt', fData.format(dataDeIso(l.iso))), mk('td', 'd', (l.descricao || 'Recebimento') + (l.destino ? ' · ' + l.destino.replace(/^assum\w*\s*/i, '') : '')), mk('td', 'v', Moeda.valor(l.valor)))));
+      tab.append(tb); corpo.append(mk('div', 'ca-grupo-cab', mk('span', null, titulo), mk('span', 'ca-grupo-tot', Moeda.valor(tot))), tab);
+      if (lista.length > 6) corpo.append(h('p', 'ca-dica', 'Mostrando os 6 últimos de ' + lista.length + ' (a lista completa está em Transações).'));
+    };
+    secao('Já pagou', p.pagamentos.filter(l => Financeiro.tipoRecebimento(l) === 'pagamento'));
+    secao('Eu assumi (inadimplência)', p.pagamentos.filter(l => Financeiro.tipoRecebimento(l) !== 'pagamento'));
     pes.append(painel);
   }
   // "Recebi": o que ela pagou (cartão ou empréstimo) + valor (pode ser só uma parte) + data → um lançamento Recebimento
@@ -269,17 +274,47 @@ Containers.registrar('cartao', ctx => {
     if (dois) f.append(s); f.append(v, d, b); return f;
   }
 
+  // "Assumir": ela não pagou tudo e eu cobri. Ajudei = some da dívida e vira gasto meu (Inadimplência); Vira empréstimo = sai do cartão dela e passa para o empréstimo
+  function formAssumir(p, hoje) {
+    const f = h('div', 'ca-recebi ca-assumir'), o = h('select'), m = h('select'), v = h('input'), d = h('input'), b = h('button', 'mini', 'Assumir');
+    const dois = p.cartao.saldo > 0 && p.emprestimo.saldo > 0;
+    o.setAttribute('aria-label', 'De qual dívida'); o.append(new Option('Do cartão', 'cartao'), new Option('Do empréstimo', 'emprestimo')); o.value = p.cartao.saldo > 0 ? 'cartao' : 'emprestimo';
+    m.setAttribute('aria-label', 'O que fazer com o valor assumido');
+    const modos = () => { m.replaceChildren(new Option('Ajudei: não quero receber', 'perdoar')); if (o.value === 'cartao') m.append(new Option('Vira empréstimo: ela me paga depois', 'emprestimo')); m.hidden = m.options.length < 2; };
+    o.onchange = modos; modos();
+    v.type = 'text'; v.inputMode = 'decimal'; v.placeholder = 'Quanto assumiu'; v.autocomplete = 'off'; v.setAttribute('aria-label', 'Valor assumido');
+    d.type = 'date'; d.value = hoje; d.setAttribute('aria-label', 'Data'); b.type = 'button'; b.disabled = ocupado;
+    const ok = () => {
+      const n = Financeiro.paraNumero(v.value), parte = o.value === 'cartao' ? p.cartao : p.emprestimo;
+      if (!(n > 0)) { q('.ca-msg').textContent = 'Informe o valor assumido.'; return v.focus(); }
+      if (n > parte.saldo + 0.004) { q('.ca-msg').textContent = 'Passa do que ela deve nessa parte (' + Moeda.formatar(parte.saldo) + ').'; return v.focus(); }
+      if (!d.value) { q('.ca-msg').textContent = 'Informe a data.'; return d.focus(); }
+      assumindo = false;
+      if (m.value === 'emprestimo') registrar(p.nome, [{ destino: 'cartao', valor: n, descricao: 'Parcela de ' + p.nome + ' passou a empréstimo', categoria: CAT_INADIMPLENCIA }, { tipo: 'emprestimo', valor: n, descricao: 'Parcela assumida de ' + p.nome, categoria: CAT_INADIMPLENCIA }], d.value);
+      else registrar(p.nome, [{ destino: o.value, valor: n, assumido: true, descricao: 'Assumi a parte de ' + p.nome, categoria: CAT_INADIMPLENCIA }], d.value);
+    };
+    b.onclick = ok; v.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); ok(); } });
+    if (dois) f.append(o); f.append(m, v, d, b);
+    f.append(h('small', 'ca-dica', 'Ajudei: o valor vira gasto seu e some da dívida. Vira empréstimo: não é gasto, e ela continua devendo.')); return f;
+  }
+
   function filtroCartao(cartoes, atual) {
     const sel = h('select', 'ca-filtro'); sel.setAttribute('aria-label', 'Cartão'); sel.append(new Option('Todos os cartões', ''));
     cartoes.forEach(k => sel.append(new Option(k.nome, k.nome))); sel.value = atual; sel.onchange = () => { ctx.ajustar({ cartao: sel.value }); render(); }; return sel;
   }
-  // partes: [{ destino: 'cartao' | 'emprestimo', valor }], uma linha de Recebimento para cada
+  // partes: [{ destino: 'cartao' | 'emprestimo', valor, tipo?, assumido?, descricao?, categoria? }], uma linha para cada (padrão: Recebimento)
+  const CAT_INADIMPLENCIA = 'Inadimplência';
   async function registrar(nome, partes, iso) {
     if (ocupado || !partes.length) return; ocupado = true; msg = 'Registrando…';
-    const mkNova = x => ({ linha: null, iso, descricao: 'Pagamento de ' + nome, valor: x.valor, tipo: 'recebimento', categoria: '', conta: '', pessoa: nome, destino: x.destino === 'emprestimo' ? 'Empréstimo' : 'Cartão', compra: '', parcela: '', previsto: false, recebido: false, obs: '', guardado: '' });
+    const rot = d => d === 'emprestimo' ? 'Empréstimo' : 'Cartão';
+    const mkNova = x => { const tipo = x.tipo || 'recebimento'; return { linha: null, iso, descricao: x.descricao || 'Pagamento de ' + nome, valor: x.valor, tipo, categoria: x.categoria || '', conta: '', pessoa: nome, destino: tipo === 'recebimento' ? (x.assumido ? 'Assumido ' : '') + rot(x.destino) : '', compra: '', parcela: '', previsto: false, recebido: false, obs: '', assumido: !!x.assumido, guardado: '' }; };
     const itens = partes.map(x => ({ nova: mkNova(x) })); itens.forEach(x => novos.push(x.nova)); render();   // aparece na hora; a tela não é apagada
     try {
-      for (const x of itens) { await Fontes.gravar(fonteId(), { data: iso, descricao: x.nova.descricao, valor: x.nova.valor, tipo: Financeiro.rotuloTipo('recebimento'), pessoa: nome, destino: x.nova.destino }, { manterCache: true }); x.gravada = true; }
+      for (const x of itens) {
+        const n = x.nova, reg = { data: iso, descricao: n.descricao, valor: n.valor, tipo: Financeiro.rotuloTipo(n.tipo), pessoa: nome };
+        if (n.categoria) reg.categoria = n.categoria; if (n.destino) reg.destino = n.destino;
+        await Fontes.gravar(fonteId(), reg, { manterCache: true }); x.gravada = true;
+      }
       msg = '';
     } catch (err) { novos = novos.filter(n => itens.some(x => x.gravada && x.nova === n)); msg = /internet|conexão/i.test(err.message) ? 'Sem conexão: nem tudo foi gravado.' : err.message; }
     render(); try { await Fontes.ler(fonteId(), { forcar: true }); } catch (e) { /* a próxima leitura tenta de novo */ }
