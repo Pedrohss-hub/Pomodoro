@@ -12,7 +12,7 @@ Containers.registrar('cartao', ctx => {
   const h = Util.h, PADRAO = { titulo: 'Cartão e pessoas', fonte: '', cartao: '' };
   const c = () => Object.assign({}, PADRAO, ctx.def());
   const fonteId = () => c().fonte || '';
-  let assumindo = false;                                              // painel "Assumir" aberto
+  let assumirEm = null;                                               // fatura (ou empréstimo) com o painel "Assumir" aberto, ex.: 'cartao:2026-03'
   let novos = [], editadas = new Map();                               // o que acabei de gravar e ainda não voltou da planilha: aparece na hora, sem apagar a tela
   let msg = '', ocupado = false, mesSel = null, vista = 'tudo', pessoaSel = null, rolagem = 0, centrar = true, guardando = null;
   const ESTADOS = { fechada: 'Fechada', aberta: 'Aberta', futura: 'Futura', passada: 'Passada', vencida: 'Vencida', paga: 'Paga ✓' };
@@ -86,6 +86,7 @@ Containers.registrar('cartao', ctx => {
     const f = Fontes.obter(id); if (!f) return aviso('A fonte escolhida não existe mais. Escolha outra no ⚙.');
     const reg = Fontes.registrosEmCache(id); if (!reg) return aviso(msg ? '' : 'Carregando…');
     const lanc = Financeiro.normalizar(reg.registros).map(l => editadas.has(l.linha) ? Object.assign({}, l, editadas.get(l.linha)) : l).concat(novos), hoje = Financeiro.hojeIso(), mesAtual = hoje.slice(0, 7), anoAtual = Number(hoje.slice(0, 4));
+    catInad = (lanc.find(l => /inadimpl/.test(semAcento(l.categoria))) || {}).categoria || catInad;
     const grava = f.modo === 'auto';
 
     const cartoes = Contas.lista().filter(k => k.tipo === 'cartao');
@@ -212,7 +213,7 @@ Containers.registrar('cartao', ctx => {
       const nome = p.nome, itens = p.itens, naFatura = soma(p.cartao.itens.filter(x => x.l.iso.slice(0, 7) === mesSel));
       const av = mk('span', 'ca-av', nome.trim().charAt(0).toUpperCase()); av.style.setProperty('--hue', matiz(nome));
       const b = mk('button', 'ca-pcard', av, mk('span', 'ca-pn', nome), mk('span', 'ca-pt', Moeda.valor(p.saldo)), mk('span', 'ca-ps', ...(naFatura ? ['nesta fatura ', Moeda.valor(naFatura)] : [itens.length + (itens.length === 1 ? ' item' : ' itens')]), ...(p.emprestimo.saldo > 0 ? [' · empréstimo ', Moeda.valor(p.emprestimo.saldo)] : [])));
-      b.type = 'button'; b.setAttribute('aria-pressed', String(pessoaSel === nome)); b.onclick = () => { pessoaSel = pessoaSel === nome ? null : nome; assumindo = false; render(); }; grade.append(b);
+      b.type = 'button'; b.setAttribute('aria-pressed', String(pessoaSel === nome)); b.onclick = () => { pessoaSel = pessoaSel === nome ? null : nome; assumirEm = null; render(); }; grade.append(b);
     });
     pes.append(grade);
     const painel = mk('div', 'ca-painel');
@@ -222,12 +223,16 @@ Containers.registrar('cartao', ctx => {
     if (grava) {
       const todos = h('button', 'mini', 'Recebi tudo'); todos.type = 'button'; todos.disabled = ocupado;
       todos.onclick = () => registrar(p.nome, [['cartao', p.cartao.saldo], ['emprestimo', p.emprestimo.saldo]].filter(x => x[1] > 0).map(x => ({ destino: x[0], valor: x[1] })), hoje); topo.append(todos);
-      const ass = h('button', 'mini', assumindo ? 'Fechar' : 'Assumir'); ass.type = 'button'; ass.title = 'Ela não pagou tudo e eu cobri a diferença'; ass.onclick = () => { assumindo = !assumindo; render(); }; topo.append(ass);
     }
     painel.append(topo);
     if (grava) painel.append(formRecebi(p, hoje));
-    if (grava && assumindo) painel.append(formAssumir(p, hoje));
     const corpo = mk('div', 'ca-painel-corpo'); painel.append(corpo);
+    // "Assumir" fica em cada fatura (e no empréstimo): vale só para aquele grupo
+    const assumir = (cab, origem, mes, saldo) => {
+      if (!grava) return null;
+      const chave = origem + ':' + mes, b = h('button', 'mini', assumirEm === chave ? 'Fechar' : 'Assumir'); b.type = 'button'; b.title = 'Ela não pagou e eu cobri'; b.onclick = () => { assumirEm = assumirEm === chave ? null : chave; render(); }; cab.append(b);
+      return assumirEm === chave ? formAssumir(p, hoje, origem, mes, saldo) : null;
+    };
     // CARTÃO: agrupado por fatura (mês do vencimento). EMPRÉSTIMO: dinheiro que dei, num grupo só (não tem fatura nem vencimento)
     const tabela = lista => {
       const tab = h('table', 'ca-tab'), tb = h('tbody');
@@ -239,12 +244,14 @@ Containers.registrar('cartao', ctx => {
       const g = porMes.get(k).sort((a, b) => a.l.iso < b.l.iso ? -1 : 1), cab = mk('div', 'ca-grupo-cab', mk('span', null, 'Cartão · ' + rotLongo(k)));
       if (k === mesSel) cab.append(mk('span', 'ca-tag esta', 'fatura escolhida'));
       if (g[g.length - 1].l.iso < hoje) cab.append(mk('span', 'ca-tag venceu', 'já venceu'));
+      const fa = assumir(cab, 'cartao', k, soma(g));
       cab.append(mk('span', 'ca-grupo-tot', Moeda.valor(soma(g))));
-      corpo.append(cab, tabela(g));
+      corpo.append(cab); if (fa) corpo.append(fa); corpo.append(tabela(g));
     });
     if (p.emprestimo.itens.length) {
       const g = p.emprestimo.itens.slice().sort((a, b) => a.l.iso < b.l.iso ? -1 : 1);
-      corpo.append(mk('div', 'ca-grupo-cab', mk('span', null, 'Empréstimo'), mk('span', 'ca-tag emp', 'dinheiro que dei'), mk('span', 'ca-grupo-tot', Moeda.valor(soma(g)))), tabela(g));
+      const cab = mk('div', 'ca-grupo-cab', mk('span', null, 'Empréstimo'), mk('span', 'ca-tag emp', 'dinheiro que dei')), fa = assumir(cab, 'emprestimo', '', soma(g));
+      cab.append(mk('span', 'ca-grupo-tot', Moeda.valor(soma(g)))); corpo.append(cab); if (fa) corpo.append(fa); corpo.append(tabela(g));
     }
     const secao = (titulo, lista) => {
       if (!lista.length) return;
@@ -274,28 +281,24 @@ Containers.registrar('cartao', ctx => {
     if (dois) f.append(s); f.append(v, d, b); return f;
   }
 
-  // "Assumir": ela não pagou tudo e eu cobri. Ajudei = some da dívida e vira gasto meu (Inadimplência); Vira empréstimo = sai do cartão dela e passa para o empréstimo
-  function formAssumir(p, hoje) {
-    const f = h('div', 'ca-recebi ca-assumir'), o = h('select'), m = h('select'), v = h('input'), d = h('input'), b = h('button', 'mini', 'Assumir');
-    const dois = p.cartao.saldo > 0 && p.emprestimo.saldo > 0;
-    o.setAttribute('aria-label', 'De qual dívida'); o.append(new Option('Do cartão', 'cartao'), new Option('Do empréstimo', 'emprestimo')); o.value = p.cartao.saldo > 0 ? 'cartao' : 'emprestimo';
-    m.setAttribute('aria-label', 'O que fazer com o valor assumido');
-    const modos = () => { m.replaceChildren(new Option('Ajudei: não quero receber', 'perdoar')); if (o.value === 'cartao') m.append(new Option('Vira empréstimo: ela me paga depois', 'emprestimo')); m.hidden = m.options.length < 2; };
-    o.onchange = modos; modos();
+  // "Assumir" numa fatura (ou no empréstimo): ela não pagou e eu cobri. Ajudei = some da dívida daquele grupo e vira gasto meu (Inadimplência);
+  // Vira empréstimo = sai da fatura e passa para o empréstimo. O valor não passa do que ela deve naquele grupo.
+  function formAssumir(p, hoje, origem, mes, saldoGrupo) {
+    const f = h('div', 'ca-recebi ca-assumir'), m = h('select'), v = h('input'), d = h('input'), b = h('button', 'mini', 'Assumir');
+    m.setAttribute('aria-label', 'O que fazer com o valor assumido'); m.append(new Option('Ajudei: não quero receber', 'perdoar')); if (origem === 'cartao') m.append(new Option('Vira empréstimo: ela me paga depois', 'emprestimo')); m.hidden = m.options.length < 2;
     v.type = 'text'; v.inputMode = 'decimal'; v.placeholder = 'Quanto assumiu'; v.autocomplete = 'off'; v.setAttribute('aria-label', 'Valor assumido');
     d.type = 'date'; d.value = hoje; d.setAttribute('aria-label', 'Data'); b.type = 'button'; b.disabled = ocupado;
     const ok = () => {
-      const n = Financeiro.paraNumero(v.value), parte = o.value === 'cartao' ? p.cartao : p.emprestimo;
+      const n = Financeiro.paraNumero(v.value);
       if (!(n > 0)) { q('.ca-msg').textContent = 'Informe o valor assumido.'; return v.focus(); }
-      if (n > parte.saldo + 0.004) { q('.ca-msg').textContent = 'Passa do que ela deve nessa parte (' + Moeda.formatar(parte.saldo) + ').'; return v.focus(); }
+      if (n > saldoGrupo + 0.004) { q('.ca-msg').textContent = 'Passa do que ela deve aqui (' + Moeda.formatar(saldoGrupo) + ').'; return v.focus(); }
       if (!d.value) { q('.ca-msg').textContent = 'Informe a data.'; return d.focus(); }
-      assumindo = false;
-      if (m.value === 'emprestimo') registrar(p.nome, [{ destino: 'cartao', valor: n, descricao: 'Parcela de ' + p.nome + ' passou a empréstimo', categoria: CAT_INADIMPLENCIA }, { tipo: 'emprestimo', valor: n, descricao: 'Parcela assumida de ' + p.nome, categoria: CAT_INADIMPLENCIA }], d.value);
-      else registrar(p.nome, [{ destino: o.value, valor: n, assumido: true, descricao: 'Assumi a parte de ' + p.nome, categoria: CAT_INADIMPLENCIA }], d.value);
+      assumirEm = null;
+      if (m.value === 'emprestimo') registrar(p.nome, [{ destino: 'cartao', mes, valor: n, descricao: 'Parcela de ' + p.nome + ' passou a empréstimo', categoria: catInad }, { tipo: 'emprestimo', valor: n, descricao: 'Parcela assumida de ' + p.nome, categoria: catInad }], d.value);
+      else registrar(p.nome, [{ destino: origem, mes, valor: n, assumido: true, descricao: 'Assumi a parte de ' + p.nome, categoria: catInad }], d.value);
     };
     b.onclick = ok; v.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); ok(); } });
-    if (dois) f.append(o); f.append(m, v, d, b);
-    f.append(h('small', 'ca-dica', 'Ajudei: o valor vira gasto seu e some da dívida. Vira empréstimo: não é gasto, e ela continua devendo.')); return f;
+    f.append(m, v, d, b, h('small', 'ca-dica', 'Vale só para este grupo (deve ' + Moeda.formatar(saldoGrupo) + '). Ajudei: vira gasto seu e some da dívida. Vira empréstimo: não é gasto, e ela continua devendo.')); return f;
   }
 
   function filtroCartao(cartoes, atual) {
@@ -303,11 +306,13 @@ Containers.registrar('cartao', ctx => {
     cartoes.forEach(k => sel.append(new Option(k.nome, k.nome))); sel.value = atual; sel.onchange = () => { ctx.ajustar({ cartao: sel.value }); render(); }; return sel;
   }
   // partes: [{ destino: 'cartao' | 'emprestimo', valor, tipo?, assumido?, descricao?, categoria? }], uma linha para cada (padrão: Recebimento)
-  const CAT_INADIMPLENCIA = 'Inadimplência';
+  // nome da categoria como está na planilha (ex.: "💸 Inadimplência"): pega o que já existe nos lançamentos; se não houver, usa este
+  let catInad = '💸 Inadimplência';
+  const semAcento = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   async function registrar(nome, partes, iso) {
     if (ocupado || !partes.length) return; ocupado = true; msg = 'Registrando…';
     const rot = d => d === 'emprestimo' ? 'Empréstimo' : 'Cartão';
-    const mkNova = x => { const tipo = x.tipo || 'recebimento'; return { linha: null, iso, descricao: x.descricao || 'Pagamento de ' + nome, valor: x.valor, tipo, categoria: x.categoria || '', conta: '', pessoa: nome, destino: tipo === 'recebimento' ? (x.assumido ? 'Assumido ' : '') + rot(x.destino) : '', compra: '', parcela: '', previsto: false, recebido: false, obs: '', assumido: !!x.assumido, guardado: '' }; };
+    const mkNova = x => { const tipo = x.tipo || 'recebimento'; return { linha: null, iso, descricao: x.descricao || 'Pagamento de ' + nome, valor: x.valor, tipo, categoria: x.categoria || '', conta: '', pessoa: nome, destino: tipo === 'recebimento' ? (x.assumido ? 'Assumido ' : '') + rot(x.destino) + (x.mes ? ' ' + x.mes : '') : '', compra: '', parcela: '', previsto: false, recebido: false, obs: '', assumido: !!x.assumido, guardado: '' }; };
     const itens = partes.map(x => ({ nova: mkNova(x) })); itens.forEach(x => novos.push(x.nova)); render();   // aparece na hora; a tela não é apagada
     try {
       for (const x of itens) {

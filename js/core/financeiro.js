@@ -112,9 +112,12 @@ const Financeiro = (() => {
       liquido += g.deve - g.pago;
       const todos = g.itens.slice().sort((a, b) => a.iso < b.iso ? -1 : a.iso > b.iso ? 1 : (a.linha || 0) - (b.linha || 0)).map(l => ({ l, origem: origemDe(l), orig: cent(l.valor), rest: cent(l.valor) })).filter(x => x.orig > 0);
       const abater = (lista, valor) => { let sobra = valor; lista.forEach(x => { const a = Math.min(sobra, x.rest); x.rest -= a; sobra -= a; }); };
-      const pagoEm = d => g.pagamentos.filter(l => destinoDe(l) === d).reduce((s, l) => s + cent(l.valor), 0);
-      ['cartao', 'emprestimo'].forEach(o => abater(todos.filter(x => x.origem === o), pagoEm(o)));
-      abater(todos.filter(x => x.rest > 0), pagoEm(''));
+      const pagoEm = (d, filtro) => g.pagamentos.filter(l => destinoDe(l) === d && filtro(l)).reduce((s, l) => s + cent(l.valor), 0);
+      // assumir por fatura: o Destino traz o mês ("Assumido Cartão 2026-03") e o valor abate só as compras daquele mês
+      const mesDe = l => (String(l.destino || '').match(/\d{4}-\d{2}/) || [''])[0], daFatura = g.pagamentos.filter(l => mesDe(l) && destinoDe(l) === 'cartao'), soltos = l => !(mesDe(l) && destinoDe(l) === 'cartao');
+      daFatura.forEach(l => abater(todos.filter(x => x.origem === 'cartao' && x.l.iso.slice(0, 7) === mesDe(l)), cent(l.valor)));
+      ['cartao', 'emprestimo'].forEach(o => abater(todos.filter(x => x.origem === o && x.rest > 0), pagoEm(o, soltos)));
+      abater(todos.filter(x => x.rest > 0), pagoEm('', soltos));
       const abertos = todos.filter(x => x.rest > 0), mapa = x => ({ l: x.l, origem: x.origem, restante: x.rest / 100, parcial: x.rest < x.orig });
       const parte = o => { const itens = abertos.filter(x => x.origem === o); return { saldo: itens.reduce((s, x) => s + x.rest, 0) / 100, itens: itens.map(mapa) }; };
       const saldo = abertos.reduce((s, x) => s + x.rest, 0); if (!(saldo > 0)) return;
@@ -126,7 +129,7 @@ const Financeiro = (() => {
   }
 
   // que tipo de recebimento é: 'pagamento' (ela me pagou), 'assumido' (eu cobri, vira gasto meu) ou 'convertido' (a parcela dela virou empréstimo)
-  const tipoRecebimento = l => l.assumido ? 'assumido' : norm(l.categoria).startsWith('inadimpl') ? 'convertido' : 'pagamento';
+  const tipoRecebimento = l => l.assumido ? 'assumido' : norm(l.categoria).includes('inadimpl') ? 'convertido' : 'pagamento';
 
   function somas(lancamentos, todos) {
     const s = { entradas: 0, saidas: 0, saldo: 0, previstas: 0, aReceber: 0, pessoas: {} };
