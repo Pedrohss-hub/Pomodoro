@@ -192,3 +192,9 @@
   .lc-form select { padding-right: 1.9rem; }
   .ca-recebi .ca-dica { flex: 1 1 100%; margin: 0; font-size: .75rem; color: var(--soft); }
   .ca-recebi select[hidden] { display: none; }
+/* cartão: detalhe da minha parte na fatura (por categoria) */
+.ca-cat { display: grid; grid-template-columns: minmax(0, 9rem) 1fr auto; align-items: center; gap: .5rem; margin: .3rem 0; font-size: .85rem; }
+.ca-cat-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ca-cat-b { height: .5rem; border-radius: .25rem; overflow: hidden; background: color-mix(in srgb, var(--line) 60%, transparent); }
+.ca-cat-b i { display: block; height: 100%; background: var(--destaque, var(--ink)); }
+.ca-cat .valor { font-weight: 600; font-variant-numeric: tabular-nums; }

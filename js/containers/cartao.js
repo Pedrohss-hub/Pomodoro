@@ -3,6 +3,7 @@
    (= vencimento da fatura).
    Tela: (1) uma faixa de meses (cada mês = uma fatura, com total e estado: Fechada, Aberta, Futura, Passada); (2) a fatura escolhida em destaque
    (total, quando fecha e vence, minha parte × de outras pessoas) e os itens dela, com filtro Tudo / Minhas / De outras pessoas;
+   (2b) "Quem usou a fatura": um card meu ("Minha parte") e um por pessoa, com o detalhe daquele mês;
    (3) "A receber": um cartão por pessoa (ordem fixa) e, ao tocar, o que ela deve, agrupado por fatura. "Recebi" grava um lançamento do tipo Recebimento
    (valor + data, pode ser só uma parte; precisa de fonte Automática) que abate do total da pessoa (js/core/financeiro.js → devidos).
    O estado da fatura vem dos dias de fechamento e vencimento cadastrados em Contas; sem os dias, vale o mês (atual = Aberta).
@@ -14,7 +15,7 @@ Containers.registrar('cartao', ctx => {
   const fonteId = () => c().fonte || '';
   let assumirEm = null;                                               // pessoa com o painel "Assumir" aberto
   let novos = [], editadas = new Map();                               // o que acabei de gravar e ainda não voltou da planilha: aparece na hora, sem apagar a tela
-  let msg = '', ocupado = false, mesSel = null, vista = 'tudo', pessoaSel = null, rolagem = 0, centrar = true, guardando = null;
+  let msg = '', ocupado = false, mesSel = null, vista = 'tudo', pessoaSel = null, quemSel = null, rolagem = 0, centrar = true, guardando = null;
   const ESTADOS = { fechada: 'Fechada', aberta: 'Aberta', futura: 'Futura', passada: 'Passada', vencida: 'Vencida', paga: 'Paga ✓' };
   // faturas que já marquei como pagas: { 'cartão|2026-12': true }. Vai junto com as configurações (Armazém), então vale em todos os aparelhos
   const CHAVE_PAGAS = 'cartao-pagas';
@@ -153,6 +154,7 @@ Containers.registrar('cartao', ctx => {
       hero.append(barra, mk('div', 'ca-leg', mk('span', 'minha', 'Minha parte ', Moeda.valor(d.minha)), mk('span', 'outras', 'De outras pessoas ', Moeda.valor(d.outras))));
     }
     fat.append(hero);
+    quemUsou(fat, d, doCartao);
 
     const seg = mk('div', 'ca-seg'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Mostrar');
     [['tudo', 'Tudo'], ['meus', 'Minhas'], ['outros', 'De outras pessoas']].forEach(([k, r]) => { const b = h('button', null, r); b.type = 'button'; b.setAttribute('aria-pressed', String(vista === k)); b.onclick = () => { vista = k; render(); }; seg.append(b); });
@@ -171,6 +173,42 @@ Containers.registrar('cartao', ctx => {
     });
     if (!itens.length) ul.append(h('p', 'ca-nada', d.itens.length ? 'Nada neste filtro.' : 'Nenhum lançamento nesta fatura.'));
     fat.append(ul);
+  }
+
+  // ---------- "Quem usou a fatura": um card para mim ("Eu") e um para cada pessoa, só com o que cabe nesta fatura ----------
+  // Tocar no card abre o detalhe: o meu mostra por categoria e as parcelas; o das pessoas mostra os itens delas. (A dívida e o "Recebi" continuam em "A receber".)
+  function quemUsou(fat, d, doCartao) {
+    if (!d.itens.length) return;
+    const soma = a => a.reduce((s, l) => s + l.valor, 0), total = soma(d.itens), meus = d.itens.filter(l => !l.pessoa), outras = new Map();
+    d.itens.filter(l => l.pessoa).forEach(l => { const k = norm(l.pessoa); if (!outras.has(k)) outras.set(k, { chave: k, nome: l.pessoa, itens: [] }); outras.get(k).itens.push(l); });
+    const quem = [{ chave: 'eu', nome: 'Eu', itens: meus }, ...[...outras.values()].sort((a, b) => a.nome.localeCompare(b.nome))];
+    if (!quem.some(x => x.chave === quemSel)) quemSel = null;
+    fat.append(mk('div', 'ca-cab', mk('h3', 'ca-sub', 'Quem usou a fatura')));
+    const grade = mk('div', 'ca-pgrid');
+    quem.forEach(x => {
+      const t = soma(x.itens), av = mk('span', 'ca-av', x.chave === 'eu' ? 'Eu' : x.nome.trim().charAt(0).toUpperCase()); av.style.setProperty('--hue', matiz(x.nome));
+      const b = mk('button', 'ca-pcard', av, mk('span', 'ca-pn', x.chave === 'eu' ? 'Minha parte' : x.nome), mk('span', 'ca-pt', Moeda.valor(t)), mk('span', 'ca-ps', (total ? Math.round(t / total * 100) : 0) + '% da fatura · ' + x.itens.length + (x.itens.length === 1 ? ' item' : ' itens')));
+      b.type = 'button'; b.setAttribute('aria-pressed', String(quemSel === x.chave)); b.onclick = () => { quemSel = quemSel === x.chave ? null : x.chave; render(); }; grade.append(b);
+    });
+    fat.append(grade);
+    const x = quem.find(y => y.chave === quemSel); if (!x) return;
+    const t = soma(x.itens), eu = x.chave === 'eu', painel = mk('div', 'ca-painel'), corpo = mk('div', 'ca-painel-corpo');
+    painel.append(mk('div', 'ca-painel-topo', mk('strong', 'ca-painel-nome', eu ? 'Minha parte' : x.nome), mk('span', 'ca-painel-tot', rotLongo(mesSel) + ' · ', Moeda.valor(t))), corpo);
+    if (eu && x.itens.length) {
+      const cats = new Map(); x.itens.forEach(l => { const k = (l.categoria || '').trim() || 'Sem categoria'; cats.set(k, (cats.get(k) || 0) + l.valor); });
+      corpo.append(mk('div', 'ca-grupo-cab', mk('span', null, 'Por categoria')));
+      [...cats].sort((a, b) => b[1] - a[1]).forEach(([nome, v]) => { const i = h('i'); i.style.width = (t ? v / t * 100 : 0) + '%'; corpo.append(mk('div', 'ca-cat', mk('span', 'ca-cat-n', nome), mk('span', 'ca-cat-b', i), Moeda.valor(v))); });
+      const nestas = x.itens.filter(l => l.parcela), depois = doCartao.filter(l => !l.pessoa && l.parcela && l.iso.slice(0, 7) > mesSel);
+      if (nestas.length || depois.length) {
+        corpo.append(mk('div', 'ca-grupo-cab', mk('span', null, 'Parcelas')));
+        if (nestas.length) corpo.append(mk('p', 'ca-dica', 'Nesta fatura: ' + nestas.length + (nestas.length === 1 ? ' parcela, ' : ' parcelas, '), Moeda.valor(soma(nestas)), '.'));
+        if (depois.length) corpo.append(mk('p', 'ca-dica', 'Ainda vêm depois: ' + depois.length + (depois.length === 1 ? ' parcela, ' : ' parcelas, '), Moeda.valor(soma(depois)), '.'));
+      }
+    }
+    corpo.append(mk('div', 'ca-grupo-cab', mk('span', null, 'Itens')));
+    const tab = h('table', 'ca-tab'), tb = h('tbody');
+    x.itens.slice().sort((a, b) => (a.compra || a.iso) < (b.compra || b.iso) ? -1 : 1).forEach(l => tb.append(mk('tr', null, mk('td', 'dt', fData.format(dataDeIso(l.compra || l.iso))), mk('td', 'd', (l.descricao || '(sem descrição)') + (l.parcela ? ' · ' + l.parcela : '')), mk('td', 'v', Moeda.valor(l.valor)))));
+    tab.append(tb); corpo.append(tab); fat.append(painel);
   }
 
   // ---------- "Guardei": separei o dinheiro antes da fatura, então o gasto conta nessa data ----------
