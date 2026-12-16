@@ -148,7 +148,7 @@ Containers.registrar('cartao', ctx => {
     const acao = mk('div', 'ca-hero-acao');
     if (tot && (inf.estado === 'fechada' || inf.estado === 'passada' || paga)) {
       const pg = h('button', 'mini ca-paga', paga ? 'Desmarcar como paga' : 'Marcar como paga'); pg.type = 'button'; pg.onclick = () => marcarPaga(filtro, mesSel, !paga);
-      if (!paga) acao.append(mk('p', 'ca-hero-alerta', ev === 'vencida' ? 'Esta fatura venceu e não está marcada como paga.' : 'Esta fatura já fechou e ainda não está paga.'));
+      if (!paga) acao.append(mk('p', 'ca-hero-alerta', ev === 'vencida' ? 'Venceu e não está paga.' : 'Já fechou e não está paga.'));
       acao.append(pg);
     }
     hero.append(acao);
@@ -279,7 +279,7 @@ Containers.registrar('cartao', ctx => {
 
   // ---------- "Reservei": separei o dinheiro antes da fatura, então o gasto conta nessa data (a coluna continua "Guardado") ----------
   function guardarDe(l, sub, ul, doCartao, hoje, grava) {
-    const botao = (txt, fn) => { const b = h('button', 'mini ca-guardar', txt); b.type = 'button'; b.disabled = ocupado; b.onclick = fn; return b; };
+    const botao = (txt, fn) => { const b = h('button', 'mini ca-guardar', txt); b.type = 'button'; b.onclick = fn; return b; };
     if (l.guardado) sub.append(mk('span', 'ca-tag', 'reservado em ' + fData.format(dataDeIso(l.guardado))));
     if (!grava) return;
     if (l.guardado) return sub.append(botao('Desfazer', () => guardar([l], '')));
@@ -296,7 +296,7 @@ Containers.registrar('cartao', ctx => {
     const passo = (txt, delta, rot) => { const b = h('button', 'ca-passo-b', txt); b.type = 'button'; b.setAttribute('aria-label', rot); b.onclick = () => { n.value = Math.max(1, Math.min(fila.length, qtd() + delta)); atualizar(); }; return b; };
     n.oninput = atualizar; atualizar();
     const ok = h('button', 'mini ca-gp-ok', 'Confirmar'), cancelar = h('button', 'mini', 'Cancelar');
-    ok.type = cancelar.type = 'button'; ok.disabled = ocupado;
+    ok.type = cancelar.type = 'button';
     ok.onclick = () => { if (d.value) guardar(fila.slice(0, qtd()), d.value); };
     cancelar.onclick = () => { guardando = null; render(); };
     const painel = mk('div', 'ca-guardar-painel', mk('strong', 'ca-gp-tit', 'Reservei o dinheiro desta compra'));
@@ -304,14 +304,25 @@ Containers.registrar('cartao', ctx => {
     painel.append(mk('label', 'ca-gp-campo', mk('span', 'ca-gp-rot', 'Data em que reservei'), d), resumo, mk('div', 'ca-gp-acoes', ok, cancelar));
     ul.append(painel);
   }
-  async function guardar(itens, data) {
-    if (ocupado) return; ocupado = true; msg = 'Gravando…'; render();
-    let erro = '';
-    itens.forEach(l => editadas.set(l.linha, { guardado: data })); render();
-    try { for (const l of itens) await Fontes.atualizar(fonteId(), l.linha, { guardado: data }, { manterCache: true }); guardando = null; }
-    catch (err) { erro = /internet|conexão/i.test(err.message) ? 'Sem conexão: tente de novo.' : err.message; }
+  // Fila de gravação do "Reservei": o item muda na tela na hora e a planilha é atualizada uma linha por vez, em segundo plano.
+  // Dá para continuar reservando enquanto grava; só depois de esvaziar a fila a tela relê a planilha.
+  let filaGuardar = [], gravandoGuardar = false, erroGuardar = '';
+  function guardar(itens, data) {
+    itens.forEach(l => editadas.set(l.linha, { guardado: data }));
+    filaGuardar.push({ itens, data }); guardando = null; render();
+    if (!gravandoGuardar) processarGuardar();
+  }
+  async function processarGuardar() {
+    gravandoGuardar = true;
+    while (filaGuardar.length) {
+      const job = filaGuardar.shift(), falta = filaGuardar.length;
+      msg = 'Gravando' + (falta ? ' (mais ' + falta + ' na fila)' : '') + '…'; const el = q('.ca-msg'); if (el) el.textContent = msg;
+      try { for (const l of job.itens) await Fontes.atualizar(fonteId(), l.linha, { guardado: job.data }, { manterCache: true }); }
+      catch (err) { erroGuardar = /internet|conexão/i.test(err.message) ? 'Sem conexão: tente de novo.' : err.message; job.itens.forEach(l => editadas.delete(l.linha)); render(); }
+    }
     try { await Fontes.ler(fonteId(), { forcar: true }); } catch (e) { /* a próxima leitura tenta de novo */ }
-    editadas.clear(); ocupado = false; msg = erro; render();
+    if (filaGuardar.length) return processarGuardar();                 // chegou mais coisa enquanto relia
+    editadas.clear(); gravandoGuardar = false; msg = erroGuardar; erroGuardar = ''; render();
   }
 
   // "Recebi": o que ela pagou (cartão ou empréstimo) + valor (pode ser só uma parte) + data → um lançamento Recebimento
