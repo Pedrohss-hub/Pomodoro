@@ -216,3 +216,9 @@
 .ca-pcard.quitada .ca-ps::before { content: "✓ "; }
 .ca-pcard.quitada .ca-av { position: relative; }
 .ca-pcard.quitada .ca-av::after { content: "✓"; position: absolute; right: -.2rem; bottom: -.2rem; display: grid; place-items: center; width: 1.05rem; height: 1.05rem; border-radius: 50%; background: var(--ok, #2E7D32); color: var(--sobre, #fff); font-size: .68rem; font-weight: 800; }
+
+/* cartão: o resumo da fatura tem sempre a mesma altura (a linha de alerta/botão "paga" existe, vazia ou não, em todos os estados) */
+.ca-hero-acao { display: flex; align-items: center; gap: .6rem; min-height: 2.8rem; margin-top: .35rem; }
+.ca-hero-acao .ca-hero-alerta { flex: 1 1 0; min-width: 0; margin: 0; line-height: 1.25; }
+.ca-hero-acao .ca-paga { flex: none; margin-left: auto; }
+@media (max-width: 480px) { .ca-hero-datas { min-height: 2.6em; } }

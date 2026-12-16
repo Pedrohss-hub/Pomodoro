@@ -41,6 +41,17 @@
     background: var(--card);
   }
 
+  /* campos de data/hora: um visual só para o site inteiro (o calendário que abre é do navegador e não dá para estilizar) */
+  input[type="date"], input[type="month"], input[type="time"] {
+    box-sizing: border-box; min-height: 2.4rem; padding: .35rem .6rem; border: 1.5px solid var(--line); border-radius: calc(.5rem * var(--raio));
+    background: var(--card); color: var(--ink); font: inherit; font-size: .9rem; font-variant-numeric: tabular-nums; accent-color: var(--destaque, var(--ink)); cursor: pointer;
+  }
+  input[type="date"]:focus-visible, input[type="month"]:focus-visible, input[type="time"]:focus-visible { outline: 2px solid var(--destaque, var(--ink)); outline-offset: 1px; }
+  input[type="date"]:disabled, input[type="month"]:disabled, input[type="time"]:disabled { opacity: .55; cursor: not-allowed; }
+  input[type="date"]::-webkit-datetime-edit, input[type="month"]::-webkit-datetime-edit, input[type="time"]::-webkit-datetime-edit { padding: 0; }
+  input[type="date"]::-webkit-calendar-picker-indicator, input[type="month"]::-webkit-calendar-picker-indicator, input[type="time"]::-webkit-calendar-picker-indicator { margin-left: .3rem; padding: .15rem; border-radius: .3rem; opacity: .6; cursor: pointer; }
+  input[type="date"]::-webkit-calendar-picker-indicator:hover, input[type="month"]::-webkit-calendar-picker-indicator:hover, input[type="time"]::-webkit-calendar-picker-indicator:hover { opacity: 1; }
+
   .acoes { display: flex; gap: .6rem; margin-top: 1.25rem; }
   .acoes button {
     padding: calc(.85rem * var(--btn)) calc(1rem * var(--btn)); border-radius: calc(.6rem * var(--raio)); border: 1.5px solid var(--ink);

@@ -15,7 +15,7 @@ Containers.registrar('cartao', ctx => {
   const fonteId = () => c().fonte || '';
   let assumirEm = null;                                               // pessoa com o painel "Assumir" aberto
   let novos = [], editadas = new Map();                               // o que acabei de gravar e ainda não voltou da planilha: aparece na hora, sem apagar a tela
-  let msg = '', ocupado = false, mesSel = null, vista = 'tudo', quemSel = null, rolagem = 0, centrar = true, guardando = null;
+  let msg = '', ocupado = false, mesSel = null, vista = 'tudo', quemSel = null, rolagem = 0, centrar = true, guardando = null, manterPainel = true, revelarReserva = false;
   const ESTADOS = { fechada: 'Fechada', aberta: 'Aberta', futura: 'Futura', passada: 'Passada', vencida: 'Vencida', paga: 'Paga ✓' };
   // faturas que já marquei como pagas: { 'cartão|2026-12': true }. Vai junto com as configurações (Armazém), então vale em todos os aparelhos
   const CHAVE_PAGAS = 'cartao-pagas';
@@ -68,10 +68,12 @@ Containers.registrar('cartao', ctx => {
   // redesenhar troca o conteúdo e a tela "pula": guarda e devolve a rolagem da página, dos painéis que a contêm e da lista de itens
   function render() {
     const salvos = []; for (let e = raiz.parentElement; e; e = e.parentElement) if (e.scrollTop) salvos.push([e, e.scrollTop]);
-    const wy = window.scrollY, wx = window.scrollX, lista = q('.ca-lista'), ly = lista ? lista.scrollTop : 0;
+    const wy = window.scrollY, wx = window.scrollX, lista = q('.ca-lista'), ly = lista ? lista.scrollTop : 0, pc = q('.ca-painel-corpo'), py = pc && manterPainel ? pc.scrollTop : 0;
+    manterPainel = true;                                                 // trocar de card/mês começa o painel do topo; o resto mantém onde estava
     desenhar();
-    const volta = () => { salvos.forEach(([e, t]) => { e.scrollTop = t; }); if (window.scrollY !== wy) window.scrollTo(wx, wy); const l = q('.ca-lista'); if (l) l.scrollTop = ly; };
-    volta(); requestAnimationFrame(volta);
+    const volta = () => { salvos.forEach(([e, t]) => { e.scrollTop = t; }); if (window.scrollY !== wy) window.scrollTo(wx, wy); const l = q('.ca-lista'); if (l) l.scrollTop = ly; const n = q('.ca-painel-corpo'); if (n) n.scrollTop = py; };
+    const revelar = () => { if (!revelarReserva) return; revelarReserva = false; const g = q('.ca-guardar-painel'); if (g) g.scrollIntoView({ block: 'nearest' }); };   // o painel Reservei abre já à vista
+    volta(); requestAnimationFrame(() => { volta(); revelar(); });
   }
   function desenhar() {
     q('.ca-titulo').textContent = c().titulo; q('.ca-msg').textContent = msg;
@@ -125,7 +127,7 @@ Containers.registrar('cartao', ctx => {
     lista.forEach(k => {
       const d = porMes.get(k), tot = d ? d.minha + d.outras : 0, ev = estadoVisivel(info.get(k).estado, tot, estaPaga(filtro, k)), b = mk('button', 'ca-chip-mes ' + ev); b.type = 'button'; b.setAttribute('aria-pressed', String(k === mesSel));
       b.append(mk('span', 'm', rotCurto(k, anoAtual)), mk('span', 't', tot ? Moeda.valor(tot) : '—'), mk('span', 'e', ESTADOS[ev]));
-      b.onclick = () => { mesSel = k; centrar = false; render(); }; tira.append(b);
+      b.onclick = () => { mesSel = k; centrar = false; manterPainel = false; render(); }; tira.append(b);
     });
     fat.append(tira);
 
@@ -142,11 +144,14 @@ Containers.registrar('cartao', ctx => {
     }
     hero.append(mk('p', 'ca-hero-datas', datas.join(' · ')));
     // só faturas já fechadas (ou vencidas) com valor podem ser marcadas como pagas; a marca também pode ser desfeita
+    // (a linha existe em todos os estados, vazia quando não há o que mostrar, para o resumo não mudar de altura ao trocar de mês)
+    const acao = mk('div', 'ca-hero-acao');
     if (tot && (inf.estado === 'fechada' || inf.estado === 'passada' || paga)) {
       const pg = h('button', 'mini ca-paga', paga ? 'Desmarcar como paga' : 'Marcar como paga'); pg.type = 'button'; pg.onclick = () => marcarPaga(filtro, mesSel, !paga);
-      if (!paga) hero.append(mk('p', 'ca-hero-alerta', ev === 'vencida' ? 'Esta fatura venceu e não está marcada como paga.' : 'Esta fatura já fechou e ainda não está paga.'));
-      hero.append(pg);
+      if (!paga) acao.append(mk('p', 'ca-hero-alerta', ev === 'vencida' ? 'Esta fatura venceu e não está marcada como paga.' : 'Esta fatura já fechou e ainda não está paga.'));
+      acao.append(pg);
     }
+    hero.append(acao);
     {
       const barra = mk('div', 'ca-barra'), b1 = h('i', 'minha'), b2 = h('i', 'outras'); b1.style.width = (tot ? d.minha / tot * 100 : 0) + '%'; b2.style.width = (tot ? d.outras / tot * 100 : 0) + '%'; barra.append(b1, b2);
       hero.append(barra, mk('div', 'ca-leg', mk('span', 'minha', 'Eu ', Moeda.valor(d.minha)), mk('span', 'outras', 'De outras pessoas ', Moeda.valor(d.outras))));
@@ -193,7 +198,7 @@ Containers.registrar('cartao', ctx => {
       const valor = d.semFatura ? Moeda.valor(p.saldo) : t ? Moeda.valor(t) : mk('span', null, '—');
       const sub = eu ? mk('span', 'ca-ps', (total ? Math.round(t / total * 100) : 0) + '% da fatura · ' + x.itens.length + (x.itens.length === 1 ? ' item' : ' itens')) : mk('span', 'ca-ps', ...(p ? [d.semFatura ? 'a receber' : 'deve ', ...(d.semFatura ? [] : [Moeda.valor(p.saldo)])] : ['Quitado']));
       const b = mk('button', 'ca-pcard' + (!eu && !p ? ' quitada' : ''), av, mk('span', 'ca-pn', eu ? 'Eu' : x.nome), mk('span', 'ca-pt', valor), sub);
-      b.type = 'button'; b.setAttribute('aria-pressed', String(quemSel === x.chave)); b.onclick = () => { quemSel = quemSel === x.chave ? null : x.chave; assumirEm = null; guardando = null; render(); }; grade.append(b);
+      b.type = 'button'; b.setAttribute('aria-pressed', String(quemSel === x.chave)); b.onclick = () => { quemSel = quemSel === x.chave ? null : x.chave; assumirEm = null; guardando = null; manterPainel = false; render(); }; grade.append(b);
     });
     fat.append(grade);
     const x = quem.find(y => y.chave === quemSel); if (!x) return;
@@ -278,7 +283,7 @@ Containers.registrar('cartao', ctx => {
     if (l.guardado) sub.append(mk('span', 'ca-tag', 'reservado em ' + fData.format(dataDeIso(l.guardado))));
     if (!grava) return;
     if (l.guardado) return sub.append(botao('Desfazer', () => guardar([l], '')));
-    sub.append(botao('Reservei', () => { guardando = guardando === l.linha ? null : l.linha; render(); }));
+    sub.append(botao('Reservei', () => { guardando = guardando === l.linha ? null : l.linha; revelarReserva = guardando !== null; render(); }));
     if (guardando !== l.linha) return;
     // esta parcela e as seguintes da mesma compra, ainda não guardadas
     const total = x => (x.parcela.split('/')[1] || '');
