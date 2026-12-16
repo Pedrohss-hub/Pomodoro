@@ -3,7 +3,8 @@
    (js/core/financeiro.js): só gastos MEUS contam como saída; aporte, transferência e empréstimo não são gasto; o que é de outra pessoa fica "a receber".
    Para outros números (horas, contagens, médias) use o "Resumo com números" (numeros.js), que aceita qualquer fonte.
    Configuração: { titulo, fonte }. Sem fonte: "escolha uma fonte" (e um botão para usar a fonte "transacoes", se ela existir). Os valores levam .valor (ocultar valores).
-   "Em carteira" = entradas − saídas minhas − o que foi investido (aportes), de todos os meses até hoje; vem em destaque no topo e não segue o ◀ mês ▶, só o limite dele.
+   "Total investido" = aportes − retiradas, de todos os meses até hoje; vem em destaque no topo. "Em carteira" = entradas − saídas minhas − investido − a receber,
+   num cartão comum. Os dois não seguem o ◀ mês ▶, só o limite dele.
    Criado pela tela com "+ Contêiner". Estilo: css/lancamentos.css (lc-chip) e css/financeiro.css (rf-*). Carregue depois de lancamentos.js. */
 Containers.registrar('resumofin', ctx => {
   const h = Util.h, PADRAO = { titulo: 'Resumo do período', fonte: '' };
@@ -48,8 +49,8 @@ Containers.registrar('resumofin', ctx => {
     // o saldo da carteira: soma dos saldos de todos os meses até hoje (ou até o fim do mês escolhido, se ele já passou)
     const hoje = Financeiro.hojeIso(), cart = Financeiro.carteira(lanc, per.ate < hoje ? per.ate : hoje), fd = new Intl.DateTimeFormat(undefined, { day: '2-digit', month: '2-digit', year: 'numeric' });
     const [ca, cm, cd] = cart.ate.split('-').map(Number);
-    chip('Em carteira', cart.total, null, 'carteira ' + (cart.total < 0 ? 'negativo' : 'entrada'), 'entradas ' + Moeda.formatar(cart.entradas) + ' − saídas ' + Moeda.formatar(cart.saidas) + ' − investido ' + Moeda.formatar(cart.investido) + (cart.aReceber > 0.005 ? ' − a receber ' + Moeda.formatar(cart.aReceber) : ''));
-    const em = chips.lastChild; em.append(h('span', 'lc-chip-extra', cart.meses + (cart.meses === 1 ? ' mês' : ' meses') + ' · até ' + fd.format(new Date(ca, cm - 1, cd))));
+    chip('Total investido', cart.investido, null, 'investido ' + (cart.investido < 0 ? 'negativo' : 'entrada'), 'aportes − retiradas · até ' + fd.format(new Date(ca, cm - 1, cd)));
+    chip('Em carteira', cart.total, null, cart.total < 0 ? 'negativo' : 'entrada', 'entradas − saídas − investido' + (cart.aReceber > 0.005 ? ' − a receber' : ''));
     chip('Entradas', s.entradas, a.entradas, 'entrada'); chip('Saídas', s.saidas, a.saidas, 'saida', s.previstas ? 'previsto: ' + Moeda.formatar(s.previstas) + ' · ' + variacao(s.saidas, a.saidas) : '');
     chip('Saldo', s.saldo, a.saldo, s.saldo < 0 ? 'negativo' : 'entrada', ''); chip('A receber', s.aReceber, null, 'receber', '');
     aviso('');
