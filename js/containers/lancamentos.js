@@ -150,6 +150,7 @@ Containers.registrar('lancamentos', ctx => {
     const sel = fConta.selectedOptions[0]; if (sel && sel.disabled) fConta.value = '';
   }
   function ajustarVisiveis() {
+    fValor.inputMode = fTipo.value === 'aporte' ? 'text' : 'decimal';   // o teclado numérico do celular pode não ter o sinal de menos
     filtrarContas(); reservarAltura();
     mostrar(fTipo.value, Contas.ehCartao(fConta.value), fData_.value > Financeiro.hojeIso());
   }
@@ -279,7 +280,8 @@ Containers.registrar('lancamentos', ctx => {
   }
   const lerForm = () => {
     const valor = Financeiro.paraNumero(fValor.value), erros = [];
-    if (!(valor > 0)) erros.push([wValor, fValor, fValor.value.trim() ? 'O valor precisa ser maior que zero' : 'Informe o valor']);
+    const retirada = fTipo.value === 'aporte' && valor < 0;            // retirada de investimento: aporte com valor negativo
+    if (!(valor > 0) && !retirada) erros.push([wValor, fValor, !fValor.value.trim() ? 'Informe o valor' : fTipo.value === 'aporte' ? 'O valor não pode ser zero' : 'O valor precisa ser maior que zero']);
     if (!fData_.value) erros.push([wData, fData_, 'Informe a data']);
     if (fTipo.value === 'recebimento' && !fPessoa.value.trim()) erros.push([wPessoa, fPessoa, 'Informe quem pagou']);
     limparErros();
