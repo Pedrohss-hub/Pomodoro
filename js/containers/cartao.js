@@ -291,17 +291,27 @@ Containers.registrar('cartao', ctx => {
     const n = h('input'), d = h('input'), resumo = h('small', 'ca-dica');
     n.type = 'number'; n.min = 1; n.max = fila.length; n.value = fila.length; n.inputMode = 'numeric'; n.setAttribute('aria-label', 'Quantas parcelas');
     d.type = 'date'; d.value = hoje; d.max = hoje; d.setAttribute('aria-label', 'Data em que reservei');
+    const temCompra = !!l.compra && l.compra <= hoje;                    // a data da compra é a escolha mais comum, então já vem marcada
+    let opcao = temCompra ? 'compra' : 'hoje';
+    const campoData = mk('label', 'ca-gp-campo', mk('span', 'ca-gp-rot', 'Data em que reservei'), d); campoData.hidden = true;
+    const opcoes = mk('div', 'ca-gp-opcoes'); opcoes.setAttribute('role', 'group'); opcoes.setAttribute('aria-label', 'Quando reservei');
+    [...(temCompra ? [['compra', 'Data da compra · ' + fData.format(dataDeIso(l.compra))]] : []), ['hoje', 'Hoje'], ['outra', 'Outra data']].forEach(([k, txt]) => {
+      const b = h('button', null, txt); b.type = 'button'; b.dataset.k = k; b.setAttribute('aria-pressed', String(k === opcao));
+      b.onclick = () => { opcao = k; opcoes.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.k === k))); campoData.hidden = k !== 'outra'; if (k === 'outra') d.focus(); };
+      opcoes.append(b);
+    });
     const qtd = () => Math.max(1, Math.min(fila.length, Math.floor(Number(n.value)) || 1));
     const atualizar = () => { const k = qtd(); resumo.textContent = (fila.length > 1 ? k + ' de ' + fila.length + ' parcelas (da ' + l.parcela + ' em diante) · ' : '') + Moeda.formatar(fila.slice(0, k).reduce((t, x) => t + x.valor, 0)); };
     const passo = (txt, delta, rot) => { const b = h('button', 'ca-passo-b', txt); b.type = 'button'; b.setAttribute('aria-label', rot); b.onclick = () => { n.value = Math.max(1, Math.min(fila.length, qtd() + delta)); atualizar(); }; return b; };
     n.oninput = atualizar; atualizar();
     const ok = h('button', 'mini ca-gp-ok', 'Confirmar'), cancelar = h('button', 'mini', 'Cancelar');
     ok.type = cancelar.type = 'button';
-    ok.onclick = () => { if (d.value) guardar(fila.slice(0, qtd()), d.value); };
+    const dataEscolhida = () => opcao === 'compra' ? l.compra : opcao === 'hoje' ? hoje : d.value;
+    ok.onclick = () => { const dt = dataEscolhida(); if (dt) guardar(fila.slice(0, qtd()), dt); };
     cancelar.onclick = () => { guardando = null; render(); };
     const painel = mk('div', 'ca-guardar-painel', mk('strong', 'ca-gp-tit', 'Reservei o dinheiro desta compra'));
     if (fila.length > 1) painel.append(mk('div', 'ca-gp-campo', mk('span', 'ca-gp-rot', 'Quantas parcelas'), mk('div', 'ca-passo', passo('−', -1, 'Uma parcela a menos'), n, passo('+', 1, 'Uma parcela a mais'))));
-    painel.append(mk('label', 'ca-gp-campo', mk('span', 'ca-gp-rot', 'Data em que reservei'), d), resumo, mk('div', 'ca-gp-acoes', ok, cancelar));
+    painel.append(mk('div', 'ca-gp-campo', mk('span', 'ca-gp-rot', 'Quando reservei'), opcoes), campoData, resumo, mk('div', 'ca-gp-acoes', ok, cancelar));
     ul.append(painel);
   }
   // Fila de gravação do "Reservei": o item muda na tela na hora e a planilha é atualizada uma linha por vez, em segundo plano.

@@ -228,3 +228,15 @@
 .ca-hero .ca-leg span { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: .35rem; align-items: center; }
 .ca-hero .ca-leg span::before { margin-right: 0; }
 .ca-hero .ca-leg .valor { grid-column: 2; }
+
+/* cartão: escolha rápida da data da reserva (data da compra / hoje / outra) */
+.ca-gp-campo[hidden] { display: none; }
+.ca-gp-opcoes { display: flex; flex-wrap: wrap; gap: .4rem; }
+.ca-gp-opcoes button { padding: .3rem .8rem; border: 1.5px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); font-size: .82rem; cursor: pointer; }
+.ca-gp-opcoes button[aria-pressed="true"] { border-color: var(--destaque, var(--ink)); background: var(--destaque, var(--ink)); color: var(--sobre, #fff); font-weight: 600; }
+
+/* cartão: o selo de estado (com "✓", que vem de outra fonte e aumenta a linha) não pode mudar a altura do resumo */
+.ca-hero-topo { min-height: 1.9rem; }
+.ca-pill { display: inline-flex; align-items: center; box-sizing: border-box; height: 1.5rem; line-height: 1; white-space: nowrap; }
+.ca-chip-mes .e { min-height: 1rem; line-height: 1; }
+.ca-hero-datas { line-height: 1.3; }
