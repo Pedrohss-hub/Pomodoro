@@ -18,7 +18,8 @@ Containers.registrar('lancamentos', ctx => {
   let devidosAgora = null;                                            // o que cada pessoa deve agora (de js/core/financeiro.js), atualizado a cada desenho
   let pendentes = [];                                                 // lançamentos novos que ainda não voltaram da planilha (aparecem na hora)
   const edicoes = new Map(), apagadas = new Map();                    // linha -> { campos, gravadoEm } / { gravadoEm }: mudanças ainda não relidas
-  const filtro = { q: '', tipo: '', conta: '' };
+  const filtro = { q: '', tipo: '', conta: '', quem: '' };
+  let reservadasAberto = false;                                         // a seção "Já reservado em outro período" lembra se estava aberta
   const p2 = n => String(n).padStart(2, '0');
   const isoDe = d => d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
   const dataDeIso = iso => { const [a, m, d] = iso.split('-').map(Number); return new Date(a, m - 1, d); };
@@ -99,7 +100,9 @@ Containers.registrar('lancamentos', ctx => {
   const filtros = q('.lc-filtros');
   const fBusca = mk('input', null, { type: 'search', placeholder: 'Buscar…', 'aria-label': 'Buscar lançamentos' });
   const fFTipo = mk('select', null, { 'aria-label': 'Filtrar por tipo' }), fFConta = mk('select', null, { 'aria-label': 'Filtrar por conta' });
-  filtros.append(fBusca, fFTipo, fFConta);
+  const fFQuem = mk('select', null, { 'aria-label': 'Filtrar por pessoa' });
+  [['', 'De todos'], ['meus', 'Só meus'], ['outras', 'De outras pessoas']].forEach(([v, r]) => fFQuem.append(new Option(r, v)));
+  filtros.append(fBusca, fFTipo, fFQuem, fFConta);
 
   const hoje = () => { fData_.value = Financeiro.hojeIso(); };
   const preencherContas = () => {
@@ -164,11 +167,18 @@ Containers.registrar('lancamentos', ctx => {
   /* ---------- dados ---------- */
   const lancamentos = () => { const r = Fontes.registrosEmCache(fonteId()); return r ? Financeiro.normalizar(r.registros) : null; };
   const doPeriodo = lanc => lanc.filter(l => Periodo.contem(l.iso));
-  // a lista mostra a linha no mês da data e também no mês em que o dinheiro foi guardado; os totais contam só o segundo
-  const daLista = lanc => lanc.filter(l => Periodo.contem(l.iso) || (l.guardado && !l.pessoa && l.tipo === 'saida' && Periodo.contem(l.guardado)));
+  // O gasto conta na data em que reservei o dinheiro (se reservei). A lista segue a mesma regra, para bater com os totais:
+  // a linha aparece no período em que conta e, se vence em outro período, ganha o aviso "vence dd/mm";
+  // no período em que a compra vence, mas já foi reservada antes, ela fica numa seção à parte, recolhida.
+  const reservado = l => !!(l.guardado && !l.pessoa && l.tipo === 'saida');
+  const dataGasto = l => reservado(l) ? l.guardado : l.iso;
+  const daLista = lanc => lanc.filter(l => Periodo.contem(dataGasto(l)));
+  const reservadasFora = lanc => lanc.filter(l => reservado(l) && Periodo.contem(l.iso) && !Periodo.contem(l.guardado));
   const passaFiltro = l => {
     if (filtro.tipo && l.tipo !== filtro.tipo) return false;
     if (filtro.conta && norm(l.conta) !== norm(filtro.conta)) return false;
+    if (filtro.quem === 'meus' && l.pessoa && !l.assumido) return false;        // pessoa vazia = é meu (o que assumi também é meu)
+    if (filtro.quem === 'outras' && (!l.pessoa || l.assumido)) return false;
     if (filtro.q) { const t = norm([l.descricao, l.categoria, l.conta, l.pessoa, l.destino, l.obs].join(' ')); if (!t.includes(norm(filtro.q))) return false; }
     return true;
   };
@@ -180,13 +190,13 @@ Containers.registrar('lancamentos', ctx => {
     chip('Entradas', s.entradas, 'entrada'); chip('Saídas', s.saidas, 'saida', s.previstas ? 'previsto: ' + Moeda.formatar(s.previstas) : '');
     chip('Saldo', s.saldo, s.saldo < 0 ? 'negativo' : 'entrada'); chip('A receber', s.aReceber, 'receber');
   }
-  function linhaDe(l) {
+  function linhaDe(l, modo) {                                          // modo 'gasto': na lista do período em que conta; 'fora': na seção das já reservadas
     const prev = Financeiro.previstoAgora(l), el = h('div', 'lc-item' + (prev ? ' previsto' : '') + (l.pessoa && !l.assumido ? ' de-pessoa' : '') + (l.pendente ? ' pendente' : ''));
     const cat = h('span', 'lc-cat'); let ic = '', cor = '';
     try { ic = Categorias.financeiro.icone(l.categoria); cor = Categorias.financeiro.cor(l.categoria) || ''; } catch (e) { /* sem categorias */ }
     const ponto = h('i', 'lc-ponto'); if (cor) ponto.style.background = cor;
     cat.append(ponto, h('span', null, (ic ? ic + ' ' : '') + (l.categoria || Financeiro.rotuloTipo(l.tipo) || '—')));
-    const detalhes = [l.conta, l.pessoa && 'de ' + l.pessoa, l.tipo === 'recebimento' ? (l.assumido ? 'assumi ' + l.destino.replace(/^assum\w*\s*/i, '').toLowerCase() : Financeiro.tipoRecebimento(l) === 'convertido' ? 'passou a empréstimo' : l.destino && 'pagou ' + l.destino.toLowerCase()) : l.destino && '→ ' + l.destino, l.pessoa && (l.tipo === 'saida' || l.tipo === 'emprestimo') && !Contas.ehCartao(l.conta) && 'empréstimo', l.parcela && 'parcela ' + l.parcela, l.guardado && !l.pessoa && l.tipo === 'saida' && 'guardado em ' + fData.format(dataDeIso(l.guardado)), prev && 'previsto', l.recebido && 'recebido', l.pendente === 'enviando' && 'enviando…'].filter(Boolean).join(' · ');
+    const detalhes = [l.conta, l.pessoa && 'de ' + l.pessoa, l.tipo === 'recebimento' ? (l.assumido ? 'assumi ' + l.destino.replace(/^assum\w*\s*/i, '').toLowerCase() : Financeiro.tipoRecebimento(l) === 'convertido' ? 'passou a empréstimo' : l.destino && 'pagou ' + l.destino.toLowerCase()) : l.destino && '→ ' + l.destino, l.pessoa && (l.tipo === 'saida' || l.tipo === 'emprestimo') && !Contas.ehCartao(l.conta) && 'empréstimo', l.parcela && 'parcela ' + l.parcela, reservado(l) && (modo === 'gasto' ? 'vence ' + fData.format(dataDeIso(l.iso)) : 'reservado em ' + fData.format(dataDeIso(l.guardado))), prev && 'previsto', l.recebido && 'recebido', l.pendente === 'enviando' && 'enviando…'].filter(Boolean).join(' · ');
     const desc = h('span', 'lc-desc'); desc.append(h('span', 'lc-desc-t', l.descricao || '(sem descrição)'), h('small', null, detalhes));
     const sinal = l.assumido ? '−' : l.tipo === 'recebimento' ? '+' : l.pessoa ? '' : l.tipo === 'entrada' ? '+' : l.tipo === 'saida' ? '−' : '';
     const val = h('span', 'lc-val ' + (l.assumido ? 'saida' : l.tipo || '')); const v = Moeda.valor(l.valor); if (sinal) v.prepend(sinal + ' '); val.append(v);
@@ -200,7 +210,7 @@ Containers.registrar('lancamentos', ctx => {
       const pedindo = apagando === l.linha;
       ac.append(bt(pedindo ? 'Apagar?' : '✕', pedindo ? 'Confirmar: apagar este lançamento' : 'Apagar', () => apagar(l), pedindo ? 'perigo' : ''));
     }
-    el.append(h('span', 'lc-data', fData.format(dataDeIso(l.iso))), cat, desc, val, ac);
+    el.append(h('span', 'lc-data', fData.format(dataDeIso(modo === 'gasto' && reservado(l) ? l.guardado : l.iso))), cat, desc, val, ac);
     return el;
   }
   function render() {
@@ -224,10 +234,17 @@ Containers.registrar('lancamentos', ctx => {
     if (faltando.some(k => k === 'data' || k === 'valor')) { vazio.hidden = false; vazio.append(h('p', null, 'Faltam colunas na aba: ' + faltando.join(', ') + '. Confira os campos no ⚙ → Fonte de dados.')); }
     filtros.hidden = false; lista.classList.add('fixa');
     const doP = daLista(lanc); totais(doPeriodo(Financeiro.porGasto(lanc)), lanc);
-    const vis = doP.filter(passaFiltro).sort((a, b) => a.iso < b.iso ? 1 : a.iso > b.iso ? -1 : (b.linha == null ? 1e9 : b.linha) - (a.linha == null ? 1e9 : a.linha));
+    const ord = (a, b, data) => data(a) < data(b) ? 1 : data(a) > data(b) ? -1 : (b.linha == null ? 1e9 : b.linha) - (a.linha == null ? 1e9 : a.linha);
+    const vis = doP.filter(passaFiltro).sort((a, b) => ord(a, b, dataGasto)), fora = reservadasFora(lanc).filter(passaFiltro).sort((a, b) => ord(a, b, x => x.iso));
     if (!vis.length) lista.append(h('p', 'lc-nada', doP.length ? 'Nenhum lançamento com esses filtros.' : 'Nenhum lançamento em ' + Periodo.atual().rotulo + '.'));
-    vis.slice(0, MAX_LINHAS).forEach(l => lista.append(linhaDe(l)));
+    vis.slice(0, MAX_LINHAS).forEach(l => lista.append(linhaDe(l, 'gasto')));
     if (vis.length > MAX_LINHAS) lista.append(h('p', 'lc-nada', 'Mostrando ' + MAX_LINHAS + ' de ' + vis.length + ' (use a busca ou o período para ver os outros).'));
+    if (fora.length) {
+      const det = h('details', 'lc-reservadas'), total = fora.reduce((t, l) => t + l.valor, 0);
+      det.append(h('summary', null, 'Já reservado em outro período · ' + fora.length + (fora.length === 1 ? ' item' : ' itens') + ' · ' + Moeda.formatar(total)));
+      fora.slice(0, MAX_LINHAS).forEach(l => det.append(linhaDe(l, 'fora')));
+      det.open = reservadasAberto; det.addEventListener('toggle', () => { reservadasAberto = det.open; }); lista.append(det);
+    }
     btnSalvar.disabled = ocupado; btnSalvar.classList.toggle('enviando', ocupado);
     btnSalvar.textContent = ocupado ? 'Enviando…' : editando ? 'Salvar alterações' : 'Adicionar';
   }
@@ -342,7 +359,7 @@ Containers.registrar('lancamentos', ctx => {
   btnSalvar.onclick = salvar; btnCancelar.onclick = cancelar;
   [fValor, fDesc, fCat, fPessoa, fDestino, fParc].forEach(e => e.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); salvar(); } }));
   fBusca.oninput = () => { filtro.q = fBusca.value; render(); };
-  fFTipo.onchange = () => { filtro.tipo = fFTipo.value; render(); }; fFConta.onchange = () => { filtro.conta = fFConta.value; render(); };
+  fFTipo.onchange = () => { filtro.tipo = fFTipo.value; render(); }; fFQuem.onchange = () => { filtro.quem = fFQuem.value; render(); }; fFConta.onchange = () => { filtro.conta = fFConta.value; render(); };
 
   /* ---------- ⚙ ---------- */
   const mudar = (chave, valor) => { ctx.ajustar({ [chave]: valor }); render(); Painel.titulo(c().titulo); };
