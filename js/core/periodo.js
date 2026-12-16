@@ -54,7 +54,16 @@ const Periodo = (() => {
     rot.setAttribute('aria-live', 'polite');
     ant.onclick = () => mover(-1); prox.onclick = () => mover(1); hojeB.onclick = hoje;
     const nav = h('div', 'pg-nav'); nav.append(ant, rot, prox, hojeB);
-    raiz.append(seg, nav);
+    // ↻ relê da planilha, na hora, as fontes já usadas (ignora o cache de 10 min)
+    const atu = h('button', 'pg-hoje', '↻ Atualizar'); atu.type = 'button'; atu.title = 'Ler a planilha de novo';
+    atu.onclick = async () => {
+      atu.disabled = true; atu.textContent = 'Lendo…';
+      const ids = Fontes.lista().map(f => f.id).filter(id => id === 'transacoes' || Fontes.registrosEmCache(id));
+      const res = await Promise.allSettled(ids.map(id => Fontes.ler(id, { forcar: true })));
+      atu.disabled = false; atu.textContent = res.some(r => r.status === 'rejected') ? '⚠ Falhou' : '✓ Atualizado';
+      setTimeout(() => { atu.textContent = '↻ Atualizar'; }, 2500);
+    };
+    raiz.append(seg, nav, atu);
     const desenhar = () => { rot.textContent = atual().rotulo; hojeB.hidden = ehHoje(); botoes.forEach(b => { const on = b.dataset.tipo === est.tipo; b.classList.toggle('ativo', on); b.setAttribute('aria-pressed', String(on)); }); };
     document.addEventListener('periodo-mudou', desenhar); desenhar();
     return raiz;
