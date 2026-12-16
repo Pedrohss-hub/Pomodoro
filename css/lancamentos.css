@@ -1,5 +1,6 @@
 /* Lançamentos, Cartão e pessoas e Contas e cartões (js/containers/lancamentos.js, cartao.js, js/core/contas.js). */
   .lc-totais { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: .5rem; margin-bottom: .8rem; }
+  @media (max-width: 30rem) { .lc-totais:not(.rf-chips) > .lc-chip:last-child:nth-child(odd) { grid-column: 1 / -1; } }
   .lc-chip { display: grid; gap: .1rem; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: calc(.6rem * var(--raio)); background: var(--card); }
   .lc-chip-rot { font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--soft); }
   .lc-chip .valor { font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; }

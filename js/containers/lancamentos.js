@@ -188,6 +188,7 @@ Containers.registrar('lancamentos', ctx => {
     const s = Financeiro.somas(lista, todos), alvo = q('.lc-totais'); alvo.replaceChildren();
     const chip = (rot, v, cls, extra) => { const e = h('div', 'lc-chip ' + (cls || '')); e.append(h('span', 'lc-chip-rot', rot), Moeda.valor(v)); if (extra) e.append(h('span', 'lc-chip-extra', extra)); alvo.append(e); };
     chip('Entradas', s.entradas, 'entrada'); chip('Saídas', s.saidas, 'saida', s.previstas ? 'previsto: ' + Moeda.formatar(s.previstas) : '');
+    chip('Aporte líquido', s.aportes, 'aporte', [s.aportes < -0.005 && 'retirou mais do que aportou', s.aportesPrevistos && 'previsto: ' + Moeda.formatar(s.aportesPrevistos)].filter(Boolean).join(' · '));
     chip('Saldo', s.saldo, s.saldo < 0 ? 'negativo' : 'entrada'); chip('A receber', s.aReceber, 'receber');
   }
   function linhaDe(l, modo) {                                          // modo 'gasto': na lista do período em que conta; 'fora': na seção das já reservadas

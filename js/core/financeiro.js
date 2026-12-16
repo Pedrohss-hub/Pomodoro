@@ -140,6 +140,9 @@ const Financeiro = (() => {
       else if (l.tipo === 'saida') { if (previstoAgora(l)) s.previstas += l.valor; else s.saidas += l.valor; }
     });
     s.saldo = s.entradas - s.saidas;
+    // aporte líquido: aportes − retiradas (retirada = aporte negativo); não mexe no saldo. Previstos de data futura ficam à parte
+    s.aportes = 0; s.aportesPrevistos = 0;
+    lancamentos.forEach(l => { if (l.pessoa || l.tipo !== 'aporte') return; if (previstoAgora(l)) s.aportesPrevistos += l.valor; else s.aportes += l.valor; });
     const d = devidos(todos || lancamentos); s.aReceber = d.total; d.pessoas.forEach(p => { s.pessoas[p.nome] = p.saldo; });
     return s;
   }
