@@ -41,9 +41,11 @@ Containers.registrar('diario', ctx => {
 
   async function carregar(forcar) {
     aviso.textContent = 'Carregando…';
-    const c = await Fontes.ler('pd-contas', { forcar }), d = await Fontes.ler('pd-diario', { forcar });
+    // ler() dá erro quando a aba ainda não existe: sem este try a tela ficava presa em "Carregando…"
+    const ler = id => Fontes.ler(id, { forcar }).catch(e => ({ ok: false, erro: e.message }));
+    const c = await ler('pd-contas'), d = await ler('pd-diario');
     pronto = c.ok && d.ok;
-    if (!pronto) { aviso.textContent = c.erro || d.erro || 'Não consegui ler as abas.'; return desenhar(); }
+    if (!pronto) { aviso.textContent = 'Ainda não li as abas (' + (c.erro || d.erro) + '). Na primeira vez, toque em "Criar abas e contas iniciais".'; return desenhar(); }
     contas = c.registros.filter(r => r.nome).map(r => ({ linha: r.linha, nome: String(r.nome), tipo: r.tipo, grupo: r.grupo || '',
       fechamento: Number(r.fechamento) || 0, vencimento: Number(r.vencimento) || 0, ativa: !/^(não|nao|false|0)$/i.test(String(r.ativa)) }));
     lanc = d.registros.filter(r => r.id).map(r => ({ linha: r.linha, id: String(r.id), data: iso(r.data), descricao: String(r.descricao || ''),
@@ -72,7 +74,11 @@ Containers.registrar('diario', ctx => {
       const r = await Fontes.ler('pd-contas', { forcar: true });
       if (!r.ok) throw new Error(r.erro);
       const tem = new Set(r.registros.map(x => x.nome));
-      for (const c of C.planoInicial()) if (!tem.has(c.nome)) await gravarConta(c);
+      const faltam = C.planoInicial().filter(c => !tem.has(c.nome));
+      for (const [i, c] of faltam.entries()) {
+        aviso.textContent = 'Gravando conta ' + (i + 1) + ' de ' + faltam.length + '…';
+        await gravarConta(c);
+      }
     });
   }
 
