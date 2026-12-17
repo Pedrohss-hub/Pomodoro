@@ -1,0 +1,8 @@
+/* Lançar (partidas dobradas) */
+.pd-botoes, .pd-form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; margin: .6rem 0; }
+.pd-botoes [aria-pressed="true"] { outline: 2px solid currentColor; }
+.pd-campo { display: flex; flex-direction: column; gap: .2rem; min-width: 8rem; }
+.pd-campo[hidden] { display: none; }
+.pd-linha { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: .35rem 0; border-top: 1px solid rgba(128, 128, 128, .3); }
+.pd-linha span { flex: 1 1 14rem; }
+.pd-ocupado button { opacity: .5; pointer-events: none; }

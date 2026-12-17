@@ -1,6 +1,6 @@
 /* Service worker do Painel de Estudos
    Para forçar a atualização do app em todos os aparelhos, mude o número da VERSAO. */
-const VERSAO = '112';
+const VERSAO = '113';
 const CACHE = 'painel-estudos-' + VERSAO;
 
 const ARQUIVOS = [
@@ -15,6 +15,7 @@ const ARQUIVOS = [
   './css/graficos.css?v=9',
   './css/layout.css?v=15',
   './css/financeiro.css?v=5',
+  './css/diario.css?v=1',
   './css/agenda.css?v=10',
   './css/calendario.css?v=4',
   './css/aparencia.css?v=5',
@@ -41,6 +42,7 @@ const ARQUIVOS = [
   './js/core/armazem.js?v=1',
   './js/core/fontes.js?v=9',
   './js/core/financeiro.js?v=14',
+  './js/core/contabil.js?v=1',
   './js/core/invest.js?v=4',
   './js/core/planejar.js?v=1',
   './js/core/visoes.js?v=4',
@@ -77,7 +79,8 @@ const ARQUIVOS = [
   './js/containers/evolucao.js?v=1',
   './js/containers/anual.js?v=1',
   './js/containers/planejar.js?v=2',
-  './js/paginas.js?v=25',
+  './js/containers/diario.js?v=1',
+  './js/paginas.js?v=26',
   './js/sincronia.js?v=1',
   './js/aparencia.js?v=2'
 ];

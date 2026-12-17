@@ -26,6 +26,7 @@ const PAGINAS = [
   { id: 'financeiro', titulo: 'Financeiro', larga: true, abas: true, periodo: true, valores: true,
     // abas internas: um layout por aba (os nomes se mudam no Painel de layouts); a barra de período e o botão "ocultar valores" valem para a página toda
     layouts: [
+      { id: 'lancar', nome: 'Lançar', tipo: 'coluna', largura: 'ampla' },
       { id: 'resumo', nome: 'Resumo', tipo: 'coluna', largura: 'ampla' },
       { id: 'transacoes', nome: 'Transações', tipo: 'coluna', largura: 'ampla' },
       { id: 'cartao', nome: 'Cartão e pessoas', tipo: 'coluna', largura: 'ampla' },
@@ -40,6 +41,7 @@ const PAGINAS = [
       { id: 'invest', titulo: 'Investimentos', montar: corpo => Invest.montarSecao(corpo) }
     ],
     containers: [
+      { id: 'fin-diario', tipo: 'diario', layout: 'lancar', ordem: 1, titulo: 'Lançar' },
       { id: 'fin-resumo', tipo: 'resumofin', layout: 'resumo', ordem: 1, titulo: 'Resumo do período' },
       { id: 'fin-graficos', tipo: 'graficosfin', layout: 'resumo', ordem: 2, titulo: 'Gráficos' },
       { id: 'fin-transacoes', tipo: 'lancamentos', layout: 'transacoes', ordem: 1, titulo: 'Lançamentos' },
