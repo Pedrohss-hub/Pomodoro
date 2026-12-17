@@ -95,21 +95,26 @@ const Financeiro = (() => {
   /* o que cada pessoa ainda me deve, em duas partes: CARTÃO (gasto dela numa conta que é cartão de crédito) e EMPRÉSTIMO (dinheiro que dei: saída ou empréstimo
      com pessoa fora do cartão). Cada recebimento abate a parte que o Destino dele diz ("Cartão" ou "Empréstimo"), das compras mais antigas para as mais novas;
      sem Destino, abate o mais antigo de qualquer parte. Pagou a mais de uma parte: o excesso não aparece (só entra em "liquido", o dinheiro de verdade).
+     "liquido" e compras com Recebido = TRUE: o pagamento quita primeiro as abertas; o que sobrar é tratado como o pagamento das TRUE (que já não
+     contam como dívida), e só o que passar disso é dinheiro a mais. "Assumido" e "virou empréstimo" não são dinheiro e não entram nessa sobra.
      ateIso (opcional): ignora o que for depois dessa data. Recebimento de data futura não vale ainda. */
   const cent = v => Math.round(v * 100);
   const origemDe = l => typeof Contas !== 'undefined' && Contas.ehCartao(l.conta) ? 'cartao' : 'emprestimo';
   const destinoDe = l => { const n = norm(l.destino).replace(/^assum\w*\s*/, ''); return n.startsWith('cart') ? 'cartao' : n.startsWith('empr') ? 'emprestimo' : ''; };
   function devidos(lancamentos, ateIso) {
-    const grupos = new Map();
+    const grupos = new Map(), jaRecebido = new Map();               // jaRecebido: por pessoa, a soma das compras com Recebido = TRUE
     const de = nome => { const k = norm(nome); if (!grupos.has(k)) grupos.set(k, { nome, itens: [], pagamentos: [], deve: 0, pago: 0 }); return grupos.get(k); };
     (lancamentos || []).forEach(l => {
       if (!l.pessoa || (ateIso && l.iso > ateIso)) return;
       if (l.tipo === 'recebimento') { if (previstoAgora(l)) return; const g = de(l.pessoa); g.pagamentos.push(l); g.pago += cent(l.valor); }
       else if ((l.tipo === 'saida' || l.tipo === 'emprestimo') && !l.recebido) { const g = de(l.pessoa); g.itens.push(l); g.deve += cent(l.valor); }
+      else if ((l.tipo === 'saida' || l.tipo === 'emprestimo') && l.recebido) { const k = norm(l.pessoa); jaRecebido.set(k, (jaRecebido.get(k) || 0) + cent(l.valor)); }
     });
     const pessoas = []; let total = 0, liquido = 0;
-    grupos.forEach(g => {
-      liquido += g.deve - g.pago;
+    grupos.forEach((g, chave) => {
+      const dinheiro = g.pagamentos.filter(l => tipoRecebimento(l) === 'pagamento').reduce((s, l) => s + cent(l.valor), 0);
+      const abertas = Math.max(0, g.deve - (g.pago - dinheiro)), sobra = Math.max(0, dinheiro - abertas);
+      liquido += g.deve - g.pago + Math.min(sobra, jaRecebido.get(chave) || 0);
       const todos = g.itens.slice().sort((a, b) => a.iso < b.iso ? -1 : a.iso > b.iso ? 1 : (a.linha || 0) - (b.linha || 0)).map(l => ({ l, origem: origemDe(l), orig: cent(l.valor), rest: cent(l.valor) })).filter(x => x.orig > 0);
       const abater = (lista, valor) => { let sobra = valor; lista.forEach(x => { const a = Math.min(sobra, x.rest); x.rest -= a; sobra -= a; }); };
       const pagoEm = (d, filtro) => g.pagamentos.filter(l => destinoDe(l) === d && filtro(l)).reduce((s, l) => s + cent(l.valor), 0);
