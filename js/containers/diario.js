@@ -31,6 +31,8 @@ Containers.registrar('diario', ctx => {
   aviso.setAttribute('role', 'status');
   raiz.append(h('h2', null, ctx.def().titulo || 'Lançar'), aviso, botoes, form, lista, extra);
 
+  extra.hidden = true;   // sem título, o navegador mostraria um "Saiba mais" vazio
+
   const botao = (texto, fazer, classe = 'mini') => { const b = h('button', classe, texto); b.type = 'button'; b.onclick = fazer; return b; };
   const campo = (rotulo, el) => { const l = h('label', 'pd-campo'); el.setAttribute('aria-label', rotulo); l.append(h('span', null, rotulo), el); form.append(l); return el; };
   const entrada = (t, valor = '') => { const e = h('input'); e.type = t; e.value = valor; return e; };
@@ -167,5 +169,7 @@ Containers.registrar('diario', ctx => {
     });
   }
 
-  return { raiz, aparecer: () => { if (!ocupado) carregar(false); } };
+  // iniciar: o site abriu já nesta página; aparecer: você veio de outra página
+  const abrir = () => { if (!ocupado) carregar(false); };
+  return { raiz, iniciar: () => { if (ctx.visivel()) abrir(); }, aparecer: abrir };
 });
