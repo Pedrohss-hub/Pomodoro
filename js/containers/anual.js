@@ -1,15 +1,15 @@
 /* Contêiner "Resumo anual": uma linha por ano com Receita, Gasto, Aporte líquido, Patrimônio, Variação % contra o ano anterior, Rendimento da renda fixa e da renda variável,
    e as barras do patrimônio por ano. Tudo calculado no navegador:
-   - Receita, Gasto e Aporte vêm dos Lançamentos (gasto = só o SEU; aporte = lançamentos tipo Aporte; previstos de data futura ficam de fora).
+   - Receita, Gasto e Aporte vêm dos Lançamentos (competência: o gasto vale na data da compra; aporte = dinheiro → conta de investimento; previstos ficam de fora).
    - Patrimônio = o último fechamento registrado em cada ano (fonte Histórico, bloco Evolução). Ano sem fechamento fica com "–".
    - Rendimento = quanto a classe cresceu entre o fim do ano anterior e o fim do ano, menos o que você aportou nela. Precisa de fechamento nos dois anos.
      Quais classes são "renda variável" se escolhe em Configurações → Esta página → Investimentos.
-   Configuração: { titulo, lancamentos: 'transacoes', historico: 'historico', posicoes: 'posicoes' } (vazios usam essas fontes se existirem). Estilo: css/invest.css (iv-tabela). */
+   Configuração: { titulo, historico: 'historico', posicoes: 'posicoes' } (vazios usam essas fontes se existirem). Estilo: css/invest.css (iv-tabela). */
 Containers.registrar('anual', ctx => {
   const h = Util.h, PADRAO = { titulo: 'Desempenho anual', lancamentos: '', historico: '', posicoes: '' };
   const c = () => Object.assign({}, PADRAO, ctx.def());
   const pega = (v, id) => v || (Fontes.obter(id) ? id : '');
-  const lancId = () => pega(c().lancamentos, 'transacoes'), histId = () => pega(c().historico, 'historico'), posId = () => pega(c().posicoes, 'posicoes');
+  const lancId = () => 'pd-diario', histId = () => pega(c().historico, 'historico'), posId = () => pega(c().posicoes, 'posicoes');
   let msg = '', grafico = null;
   const fPct = new Intl.NumberFormat(undefined, { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const raiz = h('section', 'box iv-box');
@@ -22,10 +22,10 @@ Containers.registrar('anual', ctx => {
   const q = s => raiz.querySelector(s);
   function render() {
     q('.iv-titulo').textContent = c().titulo; q('.iv-msg').textContent = msg; const av = q('.iv-aviso'), tab = q('.iv-anual'), area = q('.iv-grafico'); tab.replaceChildren(); av.hidden = true;
-    const l = lancId() && Fontes.registrosEmCache(lancId()), hi = histId() && Fontes.registrosEmCache(histId()), po = posId() && Fontes.registrosEmCache(posId());
+    const l = Financeiro.emCache(), hi = histId() && Fontes.registrosEmCache(histId()), po = posId() && Fontes.registrosEmCache(posId());
     if (!l && !hi) { av.hidden = false; av.textContent = (!lancId() && !histId()) ? 'Crie a fonte dos lançamentos (aba Transações) e as fontes dos investimentos (aba Investimentos).' : (msg ? '' : 'Carregando…'); area.replaceChildren(); grafico = null; return; }
     const classes = po ? Invest.classes(po.registros) : {}, norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(), mapa = {}; Object.keys(classes).forEach(a => { mapa[norm(a)] = classes[a]; });
-    const linhas = Invest.anual(l ? Financeiro.normalizar(l.registros) : [], hi ? Invest.fechamentos(hi.registros) : [], { classeDe: d => mapa[norm(d)] || '', variaveis: Invest.config().variaveis });
+    const linhas = Invest.anual(l, hi ? Invest.fechamentos(hi.registros) : [], { classeDe: d => mapa[norm(d)] || '', variaveis: Invest.config().variaveis });
     if (!linhas.length) { av.hidden = false; av.textContent = 'Ainda não há lançamentos nem fechamentos para resumir.'; area.replaceChildren(); grafico = null; return; }
     const comPat = linhas.filter(x => x.patrimonio != null);
     if (comPat.length) { const d = { tipo: 'barras', rotulos: comPat.map(x => String(x.ano)), series: [{ nome: 'Patrimônio', valores: comPat.map(x => x.patrimonio) }], formato: 'moeda', valores: true, titulo: 'Patrimônio por ano' }; if (!grafico) { grafico = Desenho.grafico(d); area.replaceChildren(grafico.el); } else { grafico.atualizar(d); if (!area.contains(grafico.el)) area.replaceChildren(grafico.el); } }
@@ -39,12 +39,12 @@ Containers.registrar('anual', ctx => {
     tab.append(corpo);
   }
   async function carregar(forcar) {
-    try { for (const id of [lancId(), histId(), posId()]) if (id) await Fontes.ler(id, { forcar: !!forcar }); msg = ''; } catch (err) { msg = 'Não consegui ler: ' + ((err && err.message) || err); } render();
+    try { await Financeiro.ler(!!forcar); for (const id of [histId(), posId()]) if (id) await Fontes.ler(id, { forcar: !!forcar }); msg = ''; } catch (err) { msg = 'Não consegui ler: ' + ((err && err.message) || err); } render();
   }
   const CAMPOS = [{ chave: 'titulo', rotulo: 'Título', tipo: 'texto' }];
   q('.iv-engrenagem').onclick = () => Painel.abrir({ id: 'cfg:' + ctx.id, titulo: c().titulo, subtitulo: 'Resumo anual · as mudanças valem na hora', alvo: raiz, campos: CAMPOS, valores: c, aoMudar: (k, v) => { ctx.ajustar({ [k]: v }); render(); Painel.titulo(c().titulo); } });
   ['moeda-mudou', 'valores-ocultos', 'invest-mudou'].forEach(n => document.addEventListener(n, () => { if (raiz.isConnected) render(); }));
-  document.addEventListener('fonte-atualizada', ev => { if (raiz.isConnected && ev.detail && [lancId(), histId(), posId()].includes(ev.detail.id)) render(); });
+  document.addEventListener('fonte-atualizada', ev => { if (raiz.isConnected && ev.detail && ['pd-diario', 'pd-contas', histId(), posId()].includes(ev.detail.id)) render(); });
   document.addEventListener('fontes-mudou', () => { if (raiz.isConnected) { render(); carregar(); } });
   return { raiz, iniciar() { render(); if (ctx.visivel()) carregar(); }, aparecer() { carregar(); } };
 });

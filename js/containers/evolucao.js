@@ -77,7 +77,7 @@ Containers.registrar('evolucao', ctx => {
         await Fontes.ler(histId(), { forcar: true }); await Fontes.ler(posId(), { forcar: true });
         const hoje = Financeiro.hojeIso(), ja = Invest.fechamentos(Fontes.registrosEmCache(histId()).registros).some(x => x.iso === hoje);
         if (ja) throw new Error('Já existe um fechamento de hoje. Se precisar refazer, apague as linhas de hoje na aba Histórico.');
-        const lan = Fontes.registrosEmCache('transacoes'), cart = Invest.carteira(Fontes.registrosEmCache(posId()).registros, lan ? Financeiro.normalizar(lan.registros) : [], { taxa: Invest.config().taxa });
+        const lan = Financeiro.emCache(), cart = Invest.carteira(Fontes.registrosEmCache(posId()).registros, lan, { taxa: Invest.config().taxa });
         const itens = cart.itens.filter(i => i.atual > 0); if (!itens.length) throw new Error('Nenhum ativo com valor para registrar. Cadastre-os na Carteira.');
         let n = 0;
         try { for (const i of itens) { const reg = { data: hoje, ativo: i.ativo, valor: i.atual }; if (i.classe) reg.classe = i.classe; if (i.quantidade > 0) reg.quantidade = i.quantidade; if (i.preco != null) reg.preco = i.preco; await Fontes.gravar(histId(), reg); n++; } }

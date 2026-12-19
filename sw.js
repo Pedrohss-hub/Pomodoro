@@ -1,6 +1,6 @@
 /* Service worker do Painel de Estudos
    Para forçar a atualização do app em todos os aparelhos, mude o número da VERSAO. */
-const VERSAO = '111';
+const VERSAO = '117';
 const CACHE = 'painel-estudos-' + VERSAO;
 
 const ARQUIVOS = [
@@ -40,8 +40,9 @@ const ARQUIVOS = [
   './js/containers/graficos.js?v=22',
   './js/core/armazem.js?v=1',
   './js/core/fontes.js?v=9',
-  './js/core/financeiro.js?v=13',
-  './js/core/invest.js?v=4',
+  './js/core/contabil.js?v=2',
+  './js/core/financeiro.js?v=15',
+  './js/core/invest.js?v=5',
   './js/core/planejar.js?v=1',
   './js/core/visoes.js?v=4',
   './js/core/containers.js?v=7',
@@ -50,7 +51,6 @@ const ARQUIVOS = [
   './js/core/roteador.js?v=15',
   './js/core/periodo.js?v=3',
   './js/core/moeda.js?v=1',
-  './js/core/contas.js?v=1',
   './js/core/desenho.js?v=1',
   './js/core/controles.js?v=1',
   './js/core/fontes-ui.js?v=5',
@@ -68,16 +68,16 @@ const ARQUIVOS = [
   './js/containers/notas.js?v=6',
   './js/containers/conteudo.js?v=3',
   './js/containers/numeros.js?v=3',
-  './js/containers/lancamentos.js?v=15',
-  './js/containers/cartao.js?v=18',
-  './js/containers/graficosfin.js?v=1',
-  './js/containers/resumofin.js?v=6',
-  './js/containers/carteira.js?v=1',
-  './js/containers/alocacao.js?v=1',
-  './js/containers/evolucao.js?v=1',
-  './js/containers/anual.js?v=1',
+  './js/containers/lancamentos.js?v=16',
+  './js/containers/cartao.js?v=19',
+  './js/containers/graficosfin.js?v=2',
+  './js/containers/resumofin.js?v=7',
+  './js/containers/carteira.js?v=2',
+  './js/containers/alocacao.js?v=2',
+  './js/containers/evolucao.js?v=2',
+  './js/containers/anual.js?v=2',
   './js/containers/planejar.js?v=2',
-  './js/paginas.js?v=25',
+  './js/paginas.js?v=27',
   './js/sincronia.js?v=1',
   './js/aparencia.js?v=2'
 ];

@@ -5,6 +5,8 @@
    Como usar:
      Financeiro.criarFontes()                   cria as fontes "Contas" e "Diário" (a aba nasce pelo botão do ⚙ → Fonte de dados)
      await Financeiro.ler(forcar)               { ok, erro, contas, lanc } já normalizados (lanc: { linha, id, data, descricao, valor, de, para, parcelas, previsto, estorna, referencia, obs })
+     Financeiro.emCache()                       { contas, lanc } do que já foi lido, ou null (para telas que não esperam)
+     Financeiro.aportes(m, ate)                 [{ iso, valor (− na retirada), destino }] entre dinheiro e investimento
      Financeiro.somas(m, de, ate)               { entradas, saidas, saldo, previstas, aReceber } do período (m = { contas, lanc })
      Financeiro.carteira(m, ate)                { total (só Banco e Dinheiro), investido, reservado, aReceber, aDevolver, patrimonio }
      Financeiro.devidos(m, ate)                 { pessoas: [{ nome, saldo, cartao, emprestimo, itens, pagamentos }], total } o que cada pessoa deve (pagamentos abatem as compras mais antigas)
@@ -43,6 +45,11 @@ const Financeiro = (() => {
     const [c, d] = [await una('pd-contas'), await una('pd-diario')];
     if (!c.ok || !d.ok) return { ok: false, erro: c.erro || d.erro, contas: [], lanc: [] };
     return { ok: true, contas: normalizarContas(c.registros), lanc: normalizar(d.registros) };
+  }
+  // o que já está lido (sem ir à planilha): { contas, lanc } ou null
+  function emCache() {
+    const c = Fontes.registrosEmCache('pd-contas'), d = Fontes.registrosEmCache('pd-diario');
+    return c && d ? { contas: normalizarContas(c.registros), lanc: normalizar(d.registros) } : null;
   }
   const previstoAgora = l => l.previsto && l.data > hojeIso();
 
@@ -89,6 +96,16 @@ const Financeiro = (() => {
   function carteira(m, ate) {
     const b = C.balanco(m.contas, m.lanc, ate || hojeIso());
     return { total: b.carteira, investido: b.investido, reservado: b.reservado, aReceber: b.aReceber, aDevolver: b.aDevolver, patrimonio: b.ativo - b.passivo };
+  }
+  // aportes (dinheiro → investimento, valor +) e retiradas (investimento → dinheiro, valor −), cada um com o ativo (a conta de investimento) em `destino`
+  function aportes(m, ate) {
+    const mapa = mapaDe(m);
+    return m.lanc.filter(l => !l.previsto && (!ate || l.data <= ate)).flatMap(l => {
+      const de = mapa.get(l.de) || {}, para = mapa.get(l.para) || {};
+      if (de.grupo === 'Dinheiro' && para.grupo === 'Investimento') return [{ iso: l.data, valor: l.valor, destino: l.para }];
+      if (de.grupo === 'Investimento' && para.grupo === 'Dinheiro') return [{ iso: l.data, valor: -l.valor, destino: l.de }];
+      return [];
+    });
   }
   const faturas = (m, cartao, ate) => C.faturas(m.contas, m.lanc, cartao, ate);
 
@@ -151,6 +168,6 @@ const Financeiro = (() => {
     return { rotulos: [], series: [] };
   }
 
-  return { lerTabela, PRESETS, agregar, criarFontes, ler, normalizar, normalizarContas, somas, devidos, carteira, faturas, previstoAgora, paraNumero, hojeIso };
+  return { lerTabela, PRESETS, agregar, criarFontes, ler, emCache, aportes, normalizar, normalizarContas, somas, devidos, carteira, faturas, previstoAgora, paraNumero, hojeIso };
 })();
 if (typeof module !== 'undefined') module.exports = Financeiro;

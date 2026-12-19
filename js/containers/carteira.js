@@ -1,7 +1,7 @@
 /* Contêiner "Carteira de ativos": suas posições (ações, fundos, renda fixa…) com o resultado de cada uma.
    Colunas: Ativo, Qnt, Preço médio, Preço (a última cotação), Var % (preço contra o médio), Atual (qnt × preço), Var (em dinheiro) e "Fixa" (quanto esse dinheiro
    renderia na renda fixa, pela taxa de referência de Configurações: ver js/core/invest.js). Linha Total no fim; ativos zerados ficam apagados (ou escondidos).
-   Resultado em texto e cor (▲ verde, ▼ vermelho). Renda fixa e afins entram só com o SALDO atual (que você digita) e, se houver, os aportes (lançamentos tipo Aporte com o ativo em Destino).
+   Resultado em texto e cor (▲ verde, ▼ vermelho). Renda fixa e afins entram só com o SALDO atual (que você digita) e, se houver, os aportes (lançamentos de dinheiro para uma conta de investimento com o nome do ativo).
    Botão "Atualizar cotações": pede ao Apps Script (ação 'cotacoes', script v-generico-4 ou mais novo) o preço atual de cada ativo com quantidade e grava na linha do ativo.
    Preço manual sempre possível (editar o ativo). Sem internet fica o último preço, com a data.
    Configuração: { titulo, fonte: 'posicoes', lancamentos: id da fonte dos lançamentos (vazio = a fonte "transacoes", se existir), zerados: false, classe: '' }.
@@ -9,7 +9,7 @@
 Containers.registrar('carteira', ctx => {
   const h = Util.h, PADRAO = { titulo: 'Carteira de ativos', fonte: '', lancamentos: '', zerados: false, classe: '' };
   const c = () => Object.assign({}, PADRAO, ctx.def());
-  const fonteId = () => c().fonte || (Fontes.obter('posicoes') ? 'posicoes' : ''), lancId = () => c().lancamentos || (Fontes.obter('transacoes') ? 'transacoes' : '');
+  const fonteId = () => c().fonte || (Fontes.obter('posicoes') ? 'posicoes' : '');
   let msg = '', ocupado = false, editando = null, apagando = null, timer = 0, carregando = false, abrirForm = false;
   const fQtd = new Intl.NumberFormat(undefined, { maximumFractionDigits: 6 }), fPct = new Intl.NumberFormat(undefined, { style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const fData = new Intl.DateTimeFormat(undefined, { day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -35,8 +35,8 @@ Containers.registrar('carteira', ctx => {
   l1.append(campo('Ativo', fAtivo), campo('Classe', fClasse), campo('Quantidade', fQtdI)); l2.append(campo('Preço médio', fPm), campo('Preço atual', fPreco), campo('Saldo atual (renda fixa)', fSaldo)); ac.append(bSalvar, bCancelar);
   form.append(l1, l2, ac, dlClasse);
 
-  const dados = () => { const r = Fontes.registrosEmCache(fonteId()); if (!r) return null; const l = lancId() ? Fontes.registrosEmCache(lancId()) : null;
-    return Invest.carteira(r.registros, l ? Financeiro.normalizar(l.registros) : [], { taxa: Invest.config().taxa }); };
+  const dados = () => { const r = Fontes.registrosEmCache(fonteId()); if (!r) return null; const l = Financeiro.emCache();
+    return Invest.carteira(r.registros, l, { taxa: Invest.config().taxa }); };
   const sinal = (v, fmt) => v == null ? '–' : (v > 0 ? '▲ ' : v < 0 ? '▼ ' : '') + fmt(Math.abs(v));
   const corVar = v => v == null || v === 0 ? '' : v > 0 ? 'sobe' : 'desce';
 
@@ -94,7 +94,7 @@ Containers.registrar('carteira', ctx => {
   const erroTxt = e => /internet|conexão/i.test((e && e.message) || '') ? 'Sem conexão: nada foi alterado.' : (e && e.message) || 'erro desconhecido';
   async function carregar(forcar) {
     const id = fonteId(); if (!id) return render(); carregando = true; render();
-    try { await Fontes.ler(id, { forcar: !!forcar }); if (lancId()) await Fontes.ler(lancId(), {}); msg = ''; } catch (err) { msg = 'Não consegui ler: ' + erroTxt(err); }
+    try { await Fontes.ler(id, { forcar: !!forcar }); await Financeiro.ler(false); msg = ''; } catch (err) { msg = 'Não consegui ler: ' + erroTxt(err); }
     carregando = false; render();
   }
   async function executar(texto, trabalho) {                          // o trabalho pode devolver um texto: ele vira o aviso final
@@ -142,7 +142,7 @@ Containers.registrar('carteira', ctx => {
     { chave: 'zerados', rotulo: 'Mostrar ativos zerados', tipo: 'caixa' }];
   q('.iv-engrenagem').onclick = () => Painel.abrir({ id: 'cfg:' + ctx.id, titulo: c().titulo, subtitulo: 'Carteira · as mudanças valem na hora', alvo: raiz, campos: CAMPOS, valores: c, aoMudar: mudar });
   ['moeda-mudou', 'valores-ocultos', 'invest-mudou'].forEach(n => document.addEventListener(n, () => { if (raiz.isConnected) render(); }));
-  document.addEventListener('fonte-atualizada', ev => { if (raiz.isConnected && ev.detail && (ev.detail.id === fonteId() || ev.detail.id === lancId())) render(); });
+  document.addEventListener('fonte-atualizada', ev => { if (raiz.isConnected && ev.detail && (ev.detail.id === fonteId() || ['pd-diario', 'pd-contas'].includes(ev.detail.id))) render(); });
   document.addEventListener('fontes-mudou', () => { if (!raiz.isConnected) return; render(); if (fonteId() && !Fontes.registrosEmCache(fonteId())) carregar(); });
   return { raiz, iniciar() { render(); if (fonteId() && ctx.visivel()) carregar(); }, aparecer() { if (fonteId()) carregar(); else render(); } };
 });

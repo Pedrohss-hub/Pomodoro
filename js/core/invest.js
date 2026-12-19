@@ -77,7 +77,7 @@ const Invest = (() => {
   }
   function carteira(registros, lancamentos, op = {}) {
     const hoje = op.hoje || (typeof Financeiro !== 'undefined' ? Financeiro.hojeIso() : new Date().toISOString().slice(0, 10));
-    const aportes = (lancamentos || []).filter(l => l.tipo === 'aporte' && l.destino);
+    const aportes = lancamentos ? Financeiro.aportes(lancamentos, hoje) : [];   // lancamentos = { contas, lanc } de Financeiro.ler
     const itens = (registros || []).map(r => {
       const ativo = String(r.ativo == null ? '' : r.ativo).trim(); if (!ativo) return null;
       const qtd = num(r.quantidade), pm = num(r.precoMedio), preco = num(r.preco), saldo = num(r.saldo);
@@ -156,23 +156,21 @@ const Invest = (() => {
   function anual(lanc, fechs, op = {}) {
     const variaveis = new Set((op.variaveis || []).map(norm)), ehVar = c => variaveis.has(norm(c));
     const classeDe = op.classeDe || (() => '');
-    lanc = Financeiro.porGasto(lanc || []);
-    const anos = new Set(); (lanc || []).forEach(l => anos.add(Number(l.iso.slice(0, 4)))); (fechs || []).forEach(f => anos.add(Number(f.iso.slice(0, 4))));
+    const anos = new Set(); ((lanc && lanc.lanc) || []).forEach(l => anos.add(Number(l.data.slice(0, 4)))); (fechs || []).forEach(f => anos.add(Number(f.iso.slice(0, 4))));
     const ultimoAte = iso => { let r = null; (fechs || []).forEach(f => { if (f.iso <= iso) r = f; }); return r; };
     const hoje = (typeof Financeiro !== 'undefined' ? Financeiro.hojeIso() : isoDe(new Date()));
     return [...anos].filter(a => a > 1900).sort((a, b) => a - b).map(ano => {
-      const doAno = (lanc || []).filter(l => l.iso.startsWith(String(ano)) && !(l.previsto && l.iso > hoje));
-      const soma = f => doAno.filter(f).reduce((s, l) => s + l.valor, 0);
+      const s = lanc ? Financeiro.somas(lanc, ano + '-01-01', ano + '-12-31') : { entradas: 0, saidas: 0 };   // receita e gasto na data da compra
       const fimAno = ultimoAte(ano + '-12-31'), fimAnt = ultimoAte((ano - 1) + '-12-31');
       const pat = fimAno && fimAno.iso.startsWith(String(ano)) ? fimAno.total : null, patAnt = fimAnt && fimAnt.iso.startsWith(String(ano - 1)) ? fimAnt.total : null;
-      const aportes = doAno.filter(l => l.tipo === 'aporte');
+      const aportes = lanc ? Financeiro.aportes(lanc, hoje).filter(a => a.iso.startsWith(String(ano))) : [];
       let rendFixa = null, rendVar = null;
       if (pat != null && patAnt != null) {                      // rendimento = quanto a classe cresceu além do que você aportou nela
         const cres = (grupo) => Object.keys(Object.assign({}, fimAno.porClasse, fimAnt.porClasse)).filter(c => grupo(c)).reduce((s, c) => s + (fimAno.porClasse[c] || 0) - (fimAnt.porClasse[c] || 0), 0);
         const ap = grupo => aportes.filter(l => grupo(classeDe(l.destino))).reduce((s, l) => s + l.valor, 0);
         rendFixa = cres(c => !ehVar(c)) - ap(c => !ehVar(c)); rendVar = cres(ehVar) - ap(ehVar);
       }
-      return { ano, receita: soma(l => l.tipo === 'entrada' && !l.pessoa), gasto: soma(l => (l.tipo === 'saida' && !l.pessoa) || l.assumido), aporte: aportes.reduce((s, l) => s + l.valor, 0), patrimonio: pat,
+      return { ano, receita: s.entradas, gasto: s.saidas, aporte: aportes.reduce((s, l) => s + l.valor, 0), patrimonio: pat,
         variacao: pat != null && patAnt ? (pat - patAnt) / patAnt : null, rendFixa, rendVariavel: rendVar };
     });
   }

@@ -48,14 +48,9 @@ Containers.registrar('graficosfin', ctx => {
   }
   async function calcular(g, forcar) {
     if (g.origem === 'lancamentos') {
-      if (!g.fonte) return { aviso: 'Escolha a fonte dos lançamentos no ⚙.' };
-      if (!Fontes.obter(g.fonte)) return { aviso: 'A fonte escolhida não existe mais. Escolha outra no ⚙.' };
-      let reg = Fontes.registrosEmCache(g.fonte);
-      if (!reg || forcar) { await Fontes.ler(g.fonte, { forcar: !!forcar }); reg = Fontes.registrosEmCache(g.fonte); }
-      if (!reg) return { aviso: 'Ainda sem dados da fonte.' };
-      const faltando = (reg.meta && reg.meta.faltando) || [];
-      if (faltando.some(k => k === 'data' || k === 'valor')) return { aviso: 'Faltam colunas na aba: ' + faltando.join(', ') + '.' };
-      return { t: Financeiro.agregar(Financeiro.normalizar(reg.registros), g.preset || 'gasto-categoria', Periodo.atual(), { previstos: g.previstos }), nota: '' };
+      const r = await Financeiro.ler(!!forcar);   // as abas Contas e Diário
+      if (!r.ok) return { aviso: 'Ainda não li as abas Contas e Diário (' + r.erro + '). Abra Transações e toque em “Criar abas e contas iniciais”.' };
+      return { t: Financeiro.agregar({ contas: r.contas, lanc: r.lanc }, g.preset || 'gasto-categoria', Periodo.atual(), { previstos: g.previstos }), nota: '' };
     }
     if (!g.aba || !g.intervalo) return { aviso: 'Informe a aba e o intervalo no ⚙ (ex.: Resumo!A1:C13).' };
     const r = await lerTabela(g, forcar);
@@ -144,7 +139,6 @@ Containers.registrar('graficosfin', ctx => {
             corpo.append(cx('A primeira linha do intervalo é o cabeçalho (nome das séries)', g.cabecalho !== false, v => { g.cabecalho = v; aplicar(g); }));
             corpo.append(h('p', 'dica', 'Primeira coluna = rótulos; as outras = números (cada uma vira uma série). O site só lê; a conta é a da sua planilha.'));
           } else {
-            corpo.append(FontesUI.campo({ valor: () => g.fonte || '', get eu() { return g.titulo; }, nenhuma: 'Nenhuma (escolha uma)', aoEscolher: id => { g.fonte = id; aplicar(g, true); } }).montar());
             corpo.append(rot('Gráfico pronto', sel(Financeiro.PRESETS.map(p => [p.id, p.nome]), g.preset || 'gasto-categoria', v => { g.preset = v; const p = Financeiro.PRESETS.find(x => x.id === v); if (p) { g.tipo = p.tipo; g.formato = p.formato; } aplicar(g); desenhar(); }, 'Gráfico pronto')));
             corpo.append(cx('Incluir lançamentos previstos (data futura)', !!g.previstos, v => { g.previstos = v; aplicar(g); }));
           }
@@ -170,7 +164,7 @@ Containers.registrar('graficosfin', ctx => {
 
   const doPeriodo = g => g.origem === 'lancamentos';
   document.addEventListener('periodo-mudou', () => { if (raiz.isConnected) graficos.filter(doPeriodo).forEach(g => atualizarUm(g)); });
-  document.addEventListener('fonte-atualizada', ev => { if (raiz.isConnected && ev.detail) graficos.filter(g => doPeriodo(g) && g.fonte === ev.detail.id).forEach(g => atualizarUm(g)); });
+  document.addEventListener('fonte-atualizada', ev => { if (raiz.isConnected && ev.detail) graficos.filter(g => doPeriodo(g) && (g.origem === 'lancamentos' ? ['pd-diario', 'pd-contas'].includes(ev.detail.id) : g.fonte === ev.detail.id)).forEach(g => atualizarUm(g)); });
   document.addEventListener('fontes-mudou', () => { if (raiz.isConnected) graficos.filter(doPeriodo).forEach(g => atualizarUm(g)); });
   ['moeda-mudou', 'categorias-mudou', 'contas-mudou'].forEach(n => document.addEventListener(n, () => { if (raiz.isConnected) carregarTodos(); }));
 

@@ -36,7 +36,6 @@ const PAGINAS = [
     ],
     configuracoes: [
       { id: 'moeda', titulo: 'Moeda e valores', montar: corpo => Moeda.montarSecao(corpo) },
-      { id: 'contas', titulo: 'Contas e cartões', montar: corpo => Contas.montarSecao(corpo) },
       { id: 'invest', titulo: 'Investimentos', montar: corpo => Invest.montarSecao(corpo) }
     ],
     containers: [

@@ -19,8 +19,8 @@ Containers.registrar('alocacao', ctx => {
 
   function dados() {
     const r = Fontes.registrosEmCache(fonteId()); if (!r) return null;
-    const m = metasId() ? Fontes.registrosEmCache(metasId()) : null, lan = Fontes.registrosEmCache('transacoes');
-    const cart = Invest.carteira(r.registros, lan ? Financeiro.normalizar(lan.registros) : [], { taxa: Invest.config().taxa });
+    const m = metasId() ? Fontes.registrosEmCache(metasId()) : null, lan = Financeiro.emCache();
+    const cart = Invest.carteira(r.registros, lan, { taxa: Invest.config().taxa });
     return Invest.alocacao(cart.itens, m ? m.registros : [], { meta: Invest.config().meta });
   }
   function render() {
@@ -72,7 +72,7 @@ Containers.registrar('alocacao', ctx => {
   }
   async function carregar(forcar) {
     if (!fonteId()) return render();
-    try { await Fontes.ler(fonteId(), { forcar: !!forcar }); if (metasId()) await Fontes.ler(metasId(), { forcar: !!forcar }); if (Fontes.obter('transacoes')) await Fontes.ler('transacoes', {}); msg = ''; } catch (err) { msg = 'Não consegui ler: ' + erroTxt(err); }
+    try { await Fontes.ler(fonteId(), { forcar: !!forcar }); if (metasId()) await Fontes.ler(metasId(), { forcar: !!forcar }); await Financeiro.ler(false); msg = ''; } catch (err) { msg = 'Não consegui ler: ' + erroTxt(err); }
     render();
   }
   const mudar = (k, v) => { ctx.ajustar({ [k]: v }); render(); Painel.titulo(c().titulo); };
@@ -80,7 +80,7 @@ Containers.registrar('alocacao', ctx => {
     FontesUI.campo({ valor: () => fonteId(), get eu() { return c().titulo; }, nenhuma: 'Nenhuma (escolha uma)', aoEscolher: id => { ctx.ajustar({ fonte: id }); Painel.atualizar(); carregar(); } })];
   q('.iv-engrenagem').onclick = () => Painel.abrir({ id: 'cfg:' + ctx.id, titulo: c().titulo, subtitulo: 'Alocação · as mudanças valem na hora', alvo: raiz, campos: CAMPOS, valores: c, aoMudar: mudar });
   ['moeda-mudou', 'valores-ocultos', 'invest-mudou'].forEach(n => document.addEventListener(n, () => { if (raiz.isConnected) render(); }));
-  document.addEventListener('fonte-atualizada', ev => { if (raiz.isConnected && ev.detail && [fonteId(), metasId(), 'transacoes'].includes(ev.detail.id)) render(); });
+  document.addEventListener('fonte-atualizada', ev => { if (raiz.isConnected && ev.detail && [fonteId(), metasId(), 'pd-diario', 'pd-contas'].includes(ev.detail.id)) render(); });
   document.addEventListener('fontes-mudou', () => { if (!raiz.isConnected) return; render(); if (fonteId() && !Fontes.registrosEmCache(fonteId())) carregar(); });
   return { raiz, iniciar() { render(); if (fonteId() && ctx.visivel()) carregar(); }, aparecer() { if (fonteId()) carregar(); else render(); } };
 });
