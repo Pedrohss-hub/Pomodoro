@@ -8,25 +8,36 @@ Containers.registrar('cartao', ctx => {
   const h = Util.h, C = Contabil, PREFIXO = 'A receber: ', COM = { manterCache: true };
   const c = () => Object.assign({ titulo: 'Cartão e pessoas' }, ctx.def());
   let m = null, mesSel = null, cartaoSel = '', vista = 'tudo', painel = null, msg = '', ocupado = false, centrar = true;
-  const ESTADOS = { fechada: 'Fechada', aberta: 'Aberta', futura: 'Futura', vencida: 'Vencida', paga: 'Paga ✓' };
+  const ESTADOS = { fechada: 'Fechada', aberta: 'Aberta', futura: 'Futura', vencida: 'Vencida', paga: 'Paga ✓' }, cap = s2 => s2.charAt(0).toUpperCase() + s2.slice(1);
   const p2 = n => String(n).padStart(2, '0'), norm = s => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   const fMes = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }), fCurto = new Intl.DateTimeFormat(undefined, { month: 'short' }), fData = new Intl.DateTimeFormat(undefined, { day: '2-digit', month: '2-digit' });
   const dataDeIso = iso => { const [a, mes, d] = iso.split('-').map(Number); return new Date(a, mes - 1, d); };
-  const cap = s => s.charAt(0).toUpperCase() + s.slice(1), rotLongo = ch => cap(fMes.format(dataDeIso(ch + '-01')));
+  const rotLongo = ch => cap(fMes.format(dataDeIso(ch + '-01')));
   const fNum = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const novoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
   const noMes = (a, mes, d) => { const b = new Date(a, mes, 1); return new Date(b.getFullYear(), b.getMonth(), Math.min(d, new Date(b.getFullYear(), b.getMonth() + 1, 0).getDate())); };
   const paraIso = d => d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
 
-  const raiz = h('section', 'box ca-box'), topo = h('div', 'box-topo'), titulo = h('h2', 'ca-titulo'), acoesTopo = h('div', 'acoes-topo');
-  const engrenagem = h('button', 'mini ca-engrenagem', '⚙'); engrenagem.type = 'button'; engrenagem.title = engrenagem.ariaLabel = 'Configurar o cartão';
-  acoesTopo.append(engrenagem); topo.append(titulo, acoesTopo);
-  const msgEl = h('p', 'ca-msg'), avisoEl = h('p', 'ca-aviso'), corpo = h('div', 'ca-faturas'); msgEl.setAttribute('aria-live', 'polite');
-  raiz.append(topo, msgEl, avisoEl, corpo);
+  const mk = (tag, cls, ...filhos) => { const e = h(tag, cls); e.append(...filhos); return e; };
+  const matiz = nome => { let x = 0; for (const ch of String(nome)) x = (x * 31 + ch.charCodeAt(0)) % 360; return x; };
+  const addMes = (chave, n) => { const [a, mm] = chave.split('-').map(Number), d = new Date(a, mm - 1 + n, 1); return d.getFullYear() + '-' + p2(d.getMonth() + 1); };
+  const rotCurto = (chave, anoAtual) => { const a = Number(chave.slice(0, 4)); return cap(fCurto.format(dataDeIso(chave + '-01')).replace('.', '')) + (a !== anoAtual ? ' ' + String(a).slice(2) : ''); };
+  const soma = a => a.reduce((x, i) => x + i.valor, 0);
+  let quemSel = null;
+
+  const raiz = h('section', 'box ca-box');
+  raiz.innerHTML = `
+    <div class="box-topo"><h2 class="ca-titulo"></h2>
+      <div class="acoes-topo"><button type="button" class="mini ca-engrenagem" title="Configurar o cartão" aria-label="Configurar o cartão">⚙</button></div>
+    </div>
+    <p class="ca-aviso" hidden></p>
+    <div class="ca-faturas"></div>
+    <p class="ca-msg" aria-live="polite"></p>`;
+  const q = s2 => raiz.querySelector(s2), titulo = q('.ca-titulo'), engrenagem = q('.ca-engrenagem'), avisoEl = q('.ca-aviso'), corpo = q('.ca-faturas'), msgEl = q('.ca-msg');
   const botao = (txt, fn, cls) => { const b = h('button', cls || 'mini', txt); b.type = 'button'; b.disabled = ocupado; b.onclick = fn; return b; };
   const entrada = (t, v) => { const e = h('input'); e.type = t; e.value = v == null ? '' : v; return e; };
   const campo = (rot, el) => { el.setAttribute('aria-label', rot); const l = h('label', 'ca-gp-campo'); l.append(h('span', 'ca-gp-rot', rot), el); return l; };
-  const escolha = nomes => { const s = h('select'); nomes.forEach(n => s.append(new Option(n, n))); return s; };
+  const escolha = nomes => { const s2 = h('select'); nomes.forEach(n => s2.append(new Option(n, n))); return s2; };
 
   // dia que a fatura fecha e vence; estado pelo calendário (sem os dias: vale o mês)
   function ciclo(k, chave, hoje) {
@@ -36,65 +47,119 @@ Containers.registrar('cartao', ctx => {
     return { venc, fecha, estado: hoje > paraIso(venc) ? 'vencida' : hoje > paraIso(fecha) ? 'fechada' : hoje > paraIso(antes) ? 'aberta' : 'futura' };
   }
   const cartoes = () => m.contas.filter(k => k.tipo === 'Passivo' && k.ativa && (!cartaoSel || k.nome === cartaoSel));
-  // faturas por mês de vencimento + os itens (uma parcela de cada compra)
+  // faturas por mês de vencimento: totais, o que já foi pago e os itens (uma parcela de cada compra)
   function porMes() {
-    const meses = new Map(), mapa = new Map(m.contas.map(k => [k.nome, k])), reg = ch => { if (!meses.has(ch)) meses.set(ch, { chave: ch, total: 0, pago: 0, itens: [] }); return meses.get(ch); };
+    const meses = new Map(), mapa = new Map(m.contas.map(k => [k.nome, k])), reg = ch => { if (!meses.has(ch)) meses.set(ch, { chave: ch, total: 0, pago: 0, minha: 0, outras: 0, itens: [] }); return meses.get(ch); };
     cartoes().forEach(k => {
       C.faturas(m.contas, m.lanc, k.nome).forEach(f => { const x = reg(f.vencimento.slice(0, 7)); x.total += f.total; x.pago += f.pago; });
       m.lanc.filter(l => !l.previsto && l.de === k.nome).forEach(l => {
         const dest = mapa.get(l.para) || {}, pessoa = dest.grupo === 'A receber' ? dest.nome.replace(PREFIXO, '') : '', ps = C.parcelar(k, l);
-        ps.forEach((p, i) => reg(p.vencimento.slice(0, 7)).itens.push({ l, k, pessoa, valor: p.valor, parcela: ps.length > 1 ? (i + 1) + '/' + ps.length : '', venc: p.vencimento }));
+        ps.forEach((p, i) => { const x = reg(p.vencimento.slice(0, 7)); if (pessoa) x.outras += p.valor; else x.minha += p.valor;
+          x.itens.push({ l, k, pessoa, categoria: pessoa ? '' : l.para, valor: p.valor, parcela: ps.length > 1 ? (i + 1) + '/' + ps.length : '', venc: p.vencimento, iso: p.vencimento }); });
       });
     });
-    return [...meses.values()].sort((a, b) => a.chave < b.chave ? -1 : 1);
+    return meses;
   }
   const estadoDe = (f, hoje) => {
-    if (f.total > 0 && f.total - f.pago < 0.005) return 'paga';
-    const cs = cartoes().map(k => ciclo(k, f.chave, hoje)), ordem = ['fechada', 'aberta', 'futura', 'vencida'];
-    return ordem.find(e => cs.some(x => x.estado === e)) || 'aberta';
+    const cs = cartoes().map(k => ciclo(k, f.chave, hoje)), ordem = ['fechada', 'aberta', 'futura', 'vencida'], e = ordem.find(x => cs.some(y => y.estado === x)) || 'aberta';
+    return f.total > 0 && f.total - f.pago < 0.005 && (e === 'fechada' || e === 'vencida') ? 'paga' : e;
   };
 
   function desenhar() {
     titulo.textContent = c().titulo; msgEl.textContent = msg; corpo.replaceChildren(); avisoEl.hidden = true;
     if (!m) { avisoEl.hidden = false; avisoEl.textContent = msg ? '' : 'Carregando…'; return; }
-    const hoje = Financeiro.hojeIso(), ks = cartoes(), todos = m.contas.filter(k => k.tipo === 'Passivo' && k.ativa);
-    if (!todos.length) { corpo.append(h('p', 'ca-nada', 'Nenhum cartão cadastrado. Em Transações → “Contas e cartões”, crie uma conta do tipo Passivo com os dias de fechamento e vencimento.')); return; }
-    if (todos.length > 1) { const s = escolha(['Todos os cartões'].concat(todos.map(k => k.nome))); s.value = cartaoSel || 'Todos os cartões'; s.setAttribute('aria-label', 'Cartão'); s.onchange = () => { cartaoSel = s.value === 'Todos os cartões' ? '' : s.value; mesSel = null; centrar = true; desenhar(); }; corpo.append(s); }
-    const meses = porMes(); if (!meses.length) { corpo.append(h('p', 'ca-nada', 'Ainda não há compras no cartão.')); }
-    else {
-      const atual = hoje.slice(0, 7); if (!mesSel || !meses.some(x => x.chave === mesSel)) mesSel = (meses.find(x => x.chave >= atual) || meses[meses.length - 1]).chave;
-      const tira = h('div', 'ca-tira');
-      meses.forEach(f => {
-        const e = estadoDe(f, hoje), b = h('button', 'ca-chip-mes ' + e); b.type = 'button'; b.setAttribute('aria-pressed', String(f.chave === mesSel));
-        b.append(h('span', 'ca-pn', cap(fCurto.format(dataDeIso(f.chave + '-01')).replace('.', '')) + ' ' + f.chave.slice(2, 4)), Moeda.valor(f.total), h('span', 'ca-ps', ESTADOS[e]));
-        b.onclick = () => { mesSel = f.chave; painel = null; desenhar(); }; tira.append(b);
-      });
-      corpo.append(tira); fatura(corpo, meses.find(x => x.chave === mesSel), hoje, ks);
-      if (centrar) { const ch = tira.querySelector('[aria-pressed="true"]'); if (ch && tira.clientWidth) { tira.scrollLeft = ch.offsetLeft - (tira.clientWidth - ch.offsetWidth) / 2; centrar = false; } }
-    }
-    pessoas(corpo, meses.find(x => x.chave === mesSel));
-  }
-  function fatura(alvo, f, hoje, ks) {
-    const e = estadoDe(f, hoje), aberto = Math.max(0, f.total - f.pago), minha = f.itens.filter(i => !i.pessoa).reduce((s, i) => s + i.valor, 0), outras = f.itens.filter(i => i.pessoa).reduce((s, i) => s + i.valor, 0);
-    const hero = h('div', 'ca-hero'), topoH = h('div', 'ca-hero-topo'), datas = [];
-    topoH.append(h('span', 'ca-hero-mes', rotLongo(f.chave)), h('span', 'ca-pill ' + e, ESTADOS[e]));
-    const cs = ks.map(k => ciclo(k, f.chave, hoje)).filter(x => x.fecha);
-    if (cs.length && cs.every(x => paraIso(x.fecha) === paraIso(cs[0].fecha) && paraIso(x.venc) === paraIso(cs[0].venc))) datas.push('Fecha ' + fData.format(cs[0].fecha) + ' · vence ' + fData.format(cs[0].venc));
-    const reservado = Financeiro.carteira(m).reservado;
-    hero.append(topoH, h('div', 'ca-hero-total').appendChild(Moeda.valor(f.total)).parentNode, h('p', 'ca-hero-datas', datas.concat(['pago ' + Moeda.formatar(f.pago) + ' · em aberto ' + Moeda.formatar(aberto)]).join(' · ')),
-      h('p', 'ca-sub', 'Minha parte ' + Moeda.formatar(minha) + ' · de outras pessoas ' + Moeda.formatar(outras) + (reservado ? ' · reservado ' + Moeda.formatar(reservado) : '')));
-    const acs = h('div', 'ca-hero-acao'); acs.append(botao('Reservei', () => { painel = { tipo: 'reservei', f }; desenhar(); }), botao('Paguei', () => { painel = { tipo: 'paguei', f }; desenhar(); }));
-    hero.append(acs); alvo.append(hero);
-    if (painel && painel.f && painel.f.chave === f.chave) alvo.append(formFatura(painel.tipo, f, aberto, hoje, ks));
-    const seg = h('div', 'ca-seg'); [['tudo', 'Tudo'], ['minhas', 'Minhas'], ['outras', 'De outras pessoas']].forEach(([v, r]) => { const b = h('button', null, r); b.type = 'button'; b.setAttribute('aria-pressed', String(vista === v)); b.onclick = () => { vista = v; desenhar(); }; seg.append(b); });
-    const lista = h('div', 'ca-lista');
-    f.itens.filter(i => vista === 'tudo' || (vista === 'minhas') === !i.pessoa).sort((a, b) => a.l.data < b.l.data ? 1 : -1).forEach(i => {
-      const el = h('div', 'ca-item'); el.append(h('span', 'ca-data', fData.format(dataDeIso(i.l.data))), h('span', 'ca-desc', (i.l.descricao || '(sem descrição)') + (i.parcela ? ' · parcela ' + i.parcela : '') + (i.pessoa ? ' · de ' + i.pessoa : '') + (ks.length > 1 ? ' · ' + i.k.nome : '')), Moeda.valor(i.valor)); lista.append(el);
+    const hoje = Financeiro.hojeIso(), todos = m.contas.filter(k => k.tipo === 'Passivo' && k.ativa);
+    if (!todos.length) { avisoEl.hidden = false; avisoEl.textContent = 'Nenhum cartão cadastrado. Em Transações → “Contas e cartões”, crie uma conta do tipo Passivo com os dias de fechamento e vencimento.'; return; }
+    const mapaMes = porMes(), atual = hoje.slice(0, 7), anoAtual = Number(hoje.slice(0, 4)), chaves = [...mapaMes.keys()].sort();
+    const ini = chaves.length && chaves[0] < addMes(atual, -2) ? chaves[0] : addMes(atual, -2), fim = chaves.length && chaves[chaves.length - 1] > addMes(atual, 3) ? chaves[chaves.length - 1] : addMes(atual, 3);
+    const lista = []; for (let k = ini; k <= fim && lista.length < 120; k = addMes(k, 1)) lista.push(k);
+    const meses = lista.slice(-36), vazio = ch => ({ chave: ch, total: 0, pago: 0, minha: 0, outras: 0, itens: [] }), dados = ch => mapaMes.get(ch) || vazio(ch);
+    if (!mesSel || !meses.includes(mesSel)) { mesSel = meses.find(k => estadoDe(dados(k), hoje) === 'fechada') || meses.find(k => estadoDe(dados(k), hoje) === 'aberta') || (meses.includes(atual) ? atual : meses[0]); centrar = true; }
+
+    const cab = mk('div', 'ca-cab', mk('h3', 'ca-sub', 'Faturas'));
+    if (todos.length > 1) { const s2 = escolha(['Todos os cartões'].concat(todos.map(k => k.nome))); s2.value = cartaoSel || 'Todos os cartões'; s2.setAttribute('aria-label', 'Cartão'); s2.onchange = () => { cartaoSel = s2.value === 'Todos os cartões' ? '' : s2.value; mesSel = null; quemSel = null; desenhar(); }; cab.append(s2); }
+    corpo.append(cab);
+    const tira = mk('div', 'ca-tira'); tira.setAttribute('role', 'group'); tira.setAttribute('aria-label', 'Fatura do mês');
+    meses.forEach(k => {
+      const f = dados(k), ev = estadoDe(f, hoje), b = mk('button', 'ca-chip-mes ' + ev); b.type = 'button'; b.setAttribute('aria-pressed', String(k === mesSel));
+      b.append(mk('span', 'm', rotCurto(k, anoAtual)), mk('span', 't', f.total ? Moeda.valor(f.total) : '—'), mk('span', 'e', ESTADOS[ev]));
+      b.onclick = () => { mesSel = k; centrar = false; painel = null; desenhar(); }; tira.append(b);
     });
-    if (!lista.firstChild) lista.append(h('p', 'ca-nada', 'Nenhum item nesta fatura.'));
-    alvo.append(seg, lista);
+    corpo.append(tira);
+
+    const f = dados(mesSel), ev = estadoDe(f, hoje), aberto = Math.max(0, f.total - f.pago), tot = f.minha + f.outras, cs = cartoes().map(k => ciclo(k, mesSel, hoje)).filter(x => x.fecha);
+    const hero = mk('div', 'ca-hero ' + ev);
+    hero.append(mk('div', 'ca-hero-topo', mk('h3', 'ca-hero-mes', rotLongo(mesSel)), mk('span', 'ca-pill', ESTADOS[ev])), mk('p', 'ca-hero-total', Moeda.valor(f.total)));
+    const datas = [];
+    if (cs.length) { const x = cs[0]; datas.push((paraIso(x.fecha) < hoje ? 'Fechou ' : 'Fecha ') + fData.format(x.fecha));
+      const dias = Math.round((x.venc - dataDeIso(hoje)) / 86400000); datas.push((dias < 0 ? 'venceu ' : 'vence ') + fData.format(x.venc) + (dias >= 0 && dias <= 31 ? (dias === 0 ? ' (hoje)' : ' (em ' + dias + (dias === 1 ? ' dia)' : ' dias)')) : '')); }
+    hero.append(mk('p', 'ca-hero-datas', datas.join(' · ')));
+    const acao = mk('div', 'ca-hero-acao');
+    if (f.total) { acao.append(mk('p', 'ca-hero-alerta', f.pago ? 'Pago ' + Moeda.formatar(f.pago) + ' · em aberto ' + Moeda.formatar(aberto) : 'Em aberto ' + Moeda.formatar(aberto)));
+      if (aberto > 0.005) acao.append(botao('Reservei', () => { painel = { tipo: 'reservei' }; desenhar(); }), botao('Paguei', () => { painel = { tipo: 'paguei' }; desenhar(); })); }
+    hero.append(acao);
+    const barra = mk('div', 'ca-barra'), b1 = h('i', 'minha'), b2 = h('i', 'outras'); b1.style.width = (tot ? f.minha / tot * 100 : 0) + '%'; b2.style.width = (tot ? f.outras / tot * 100 : 0) + '%'; barra.append(b1, b2);
+    hero.append(barra, mk('div', 'ca-leg', mk('span', 'minha', 'Eu ', Moeda.valor(f.minha)), mk('span', 'outras', 'De outras pessoas ', Moeda.valor(f.outras))));
+    corpo.append(hero);
+    if (painel && (painel.tipo === 'reservei' || painel.tipo === 'paguei')) corpo.append(formFatura(painel.tipo, f, aberto, hoje, cartoes()));
+    quemUsou(f);
+
+    const seg = mk('div', 'ca-seg'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Mostrar');
+    [['tudo', 'Tudo'], ['minhas', 'Minhas'], ['outras', 'De outras pessoas']].forEach(([k, r]) => { const b = h('button', null, r); b.type = 'button'; b.setAttribute('aria-pressed', String(vista === k)); b.onclick = () => { vista = k; desenhar(); }; seg.append(b); });
+    corpo.append(seg);
+    const ul = mk('div', 'ca-lista');
+    f.itens.filter(i => vista === 'tudo' || (vista === 'minhas') === !i.pessoa).sort((a, b) => a.l.data < b.l.data ? -1 : 1).forEach(i => {
+      const sub = mk('span', 'ca-sub2'); if (i.pessoa) sub.append(mk('span', 'ca-chip', i.pessoa)); if (i.parcela) sub.append('parcela ' + i.parcela);
+      if (cartoes().length > 1) sub.append(mk('span', 'ca-tag', i.k.nome));
+      ul.append(mk('div', 'ca-item' + (i.pessoa ? ' outra' : ''), mk('span', 'ca-data', fData.format(dataDeIso(i.l.data))), mk('span', 'ca-desc', mk('span', 'ca-d', i.l.descricao || '(sem descrição)'), sub), Moeda.valor(i.valor)));
+    });
+    if (!ul.firstChild) ul.append(h('p', 'ca-nada', f.itens.length ? 'Nada neste filtro.' : 'Nenhum lançamento nesta fatura.'));
+    corpo.append(ul);
+    if (centrar) { const ch = tira.querySelector('[aria-pressed="true"]'); if (ch && tira.clientWidth) { tira.scrollLeft = ch.offsetLeft - (tira.clientWidth - ch.offsetWidth) / 2; centrar = false; } }
   }
-  // Reservei / Paguei: valor (no todo ou em parte), data e de onde sai
+
+  // um card para mim ("Eu") e um para cada pessoa: o valor dela NESTA fatura e, nas pessoas, quanto ainda devem no total. Tocar abre o detalhe.
+  function quemUsou(f) {
+    const dev = Financeiro.devidos(m), devPor = new Map(dev.pessoas.map(p => [norm(p.nome), p])), total = f.minha + f.outras, outras = new Map();
+    if (!f.itens.length && !dev.pessoas.length) return;
+    f.itens.filter(i => i.pessoa).forEach(i => { const k = norm(i.pessoa); if (!outras.has(k)) outras.set(k, { chave: k, nome: i.pessoa, itens: [] }); outras.get(k).itens.push(i); });
+    dev.pessoas.forEach(p => { const k = norm(p.nome); if (!outras.has(k)) outras.set(k, { chave: k, nome: p.nome, itens: [] }); });
+    const quem = [{ chave: 'eu', nome: 'Eu', itens: f.itens.filter(i => !i.pessoa) }].concat([...outras.values()].sort((a, b) => (devPor.has(a.chave) ? 0 : 1) - (devPor.has(b.chave) ? 0 : 1) || a.nome.localeCompare(b.nome)));
+    if (!quem.some(x => x.chave === quemSel)) quemSel = null;
+    corpo.append(mk('div', 'ca-cab', mk('h3', 'ca-sub', 'Quem usou a fatura'), dev.total > 0 ? mk('span', 'ca-sub-tot', 'A receber ', Moeda.valor(dev.total)) : ''));
+    const grade = mk('div', 'ca-pgrid');
+    quem.forEach(x => {
+      const eu = x.chave === 'eu', p = devPor.get(x.chave), t = soma(x.itens), av = mk('span', 'ca-av', eu ? 'Eu' : x.nome.trim().charAt(0).toUpperCase()); av.style.setProperty('--hue', matiz(x.nome));
+      const sub = eu ? mk('span', 'ca-ps', (total ? Math.round(t / total * 100) : 0) + '% da fatura · ' + x.itens.length + (x.itens.length === 1 ? ' item' : ' itens')) : mk('span', 'ca-ps', ...(p ? ['deve ', Moeda.valor(p.saldo)] : ['Quitado']));
+      const b = mk('button', 'ca-pcard' + (!eu && !p ? ' quitada' : ''), av, mk('span', 'ca-pn', eu ? 'Eu' : x.nome), mk('span', 'ca-pt', t ? Moeda.valor(t) : mk('span', null, '—')), sub);
+      b.type = 'button'; b.setAttribute('aria-pressed', String(quemSel === x.chave)); b.onclick = () => { quemSel = quemSel === x.chave ? null : x.chave; painel = null; desenhar(); }; grade.append(b);
+    });
+    corpo.append(grade);
+    const x = quem.find(y => y.chave === quemSel); if (!x) return;
+    const pn = mk('div', 'ca-painel'), pc = mk('div', 'ca-painel-corpo');
+    if (x.chave === 'eu') {                                         // eu: por categoria, parcelas e os meus itens
+      const t = soma(x.itens); pn.append(mk('div', 'ca-painel-topo', mk('strong', 'ca-painel-nome', 'Eu'), mk('span', 'ca-painel-tot', rotLongo(mesSel) + ' · ', Moeda.valor(t))), pc);
+      if (x.itens.length) {
+        const cats = new Map(); x.itens.forEach(i => cats.set(i.categoria || 'Sem categoria', (cats.get(i.categoria || 'Sem categoria') || 0) + i.valor));
+        pc.append(mk('div', 'ca-grupo-cab', mk('span', null, 'Por categoria')));
+        [...cats].sort((a, b) => b[1] - a[1]).forEach(([nome, v]) => { const i = h('i'); i.style.width = (t ? v / t * 100 : 0) + '%'; pc.append(mk('div', 'ca-cat', mk('span', 'ca-cat-n', nome), mk('span', 'ca-cat-b', i), Moeda.valor(v))); });
+        const nestas = x.itens.filter(i => i.parcela), depois = [...porMes().values()].filter(g => g.chave > mesSel).flatMap(g => g.itens).filter(i => !i.pessoa && i.parcela);
+        if (nestas.length || depois.length) { pc.append(mk('div', 'ca-grupo-cab', mk('span', null, 'Parcelas')));
+          if (nestas.length) pc.append(mk('p', 'ca-dica', 'Nesta fatura: ' + nestas.length + (nestas.length === 1 ? ' parcela, ' : ' parcelas, '), Moeda.valor(soma(nestas)), '.'));
+          if (depois.length) pc.append(mk('p', 'ca-dica', 'Ainda vêm depois: ' + depois.length + (depois.length === 1 ? ' parcela, ' : ' parcelas, '), Moeda.valor(soma(depois)), '.')); }
+      } else pc.append(h('p', 'ca-nada', 'Nada meu nesta fatura.'));
+      return corpo.append(pn);
+    }
+    const p = devPor.get(x.chave), topo = mk('div', 'ca-painel-topo', mk('strong', 'ca-painel-nome', x.nome), p ? mk('span', 'ca-painel-tot', 'deve ', Moeda.valor(p.saldo)) : mk('span', 'ca-painel-tot', 'quitado ✓'));
+    if (p) { topo.append(botao('Recebi', () => { painel = { tipo: 'recebi', p }; desenhar(); }), botao('Assumi', () => { painel = { tipo: 'assumi', p }; desenhar(); })); }
+    pn.append(topo); if (p && painel && painel.p && painel.p.conta === p.conta) pn.append(formPessoa(painel.tipo, p)); pn.append(pc);
+    const tabela = lista => { const tab = h('table', 'ca-tab'), tb = h('tbody');
+      lista.forEach(({ l, restante, parcial }) => tb.append(mk('tr', null, mk('td', 'dt', fData.format(dataDeIso(l.data))), mk('td', 'd', (l.descricao || '(sem descrição)') + (l.parcelas > 1 ? ' · ' + l.parcelas + 'x' : '') + (parcial ? ' · pago em parte' : '')), mk('td', 'v', Moeda.valor(restante)))));
+      tab.append(tb); return tab; };
+    if (!p) pc.append(mk('div', 'ca-grupo-cab', mk('span', null, 'Nesta fatura · ' + rotLongo(mesSel)), mk('span', 'ca-grupo-tot', Moeda.valor(soma(x.itens)))), tabela(x.itens.map(i => ({ l: i.l, restante: i.valor, parcial: false }))));
+    else pc.append(mk('div', 'ca-grupo-cab', mk('span', null, 'O que ainda deve'), mk('span', 'ca-grupo-tot', Moeda.valor(p.saldo))), tabela(p.itens));
+    corpo.append(pn);
+  }
   function formFatura(tipo, f, aberto, hoje, ks) {
     const el = h('div', 'ca-painel ca-guardar-painel'), reservado = Financeiro.carteira(m).reservado, dinheiro = m.contas.filter(k => k.tipo === 'Ativo' && k.grupo === 'Dinheiro' && k.ativa).map(k => k.nome);
     const valor = entrada('text', fNum.format(tipo === 'paguei' ? aberto : Math.max(0, aberto - reservado))), data = entrada('date', hoje), cartao = escolha(ks.map(k => k.nome));
@@ -103,22 +168,9 @@ Containers.registrar('cartao', ctx => {
     if (ks.length > 1) el.append(campo('Cartão', cartao));
     el.append(botao('Salvar', () => {
       const v = Financeiro.paraNumero(valor.value); if (!(v > 0) || !data.value) { msg = 'Informe o valor e a data.'; return desenhar(); }
-      const rot = rotLongo(f.chave), alvoNome = tipo === 'reservei' ? 'Reservado fatura' : cartao.value;
-      gravar([{ de: de.value, para: alvoNome, valor: v, data: data.value, descricao: (tipo === 'reservei' ? 'Reservei para a fatura de ' : 'Fatura de ') + rot }]);
+      gravar([{ de: de.value, para: tipo === 'reservei' ? 'Reservado fatura' : cartao.value, valor: v, data: data.value, descricao: (tipo === 'reservei' ? 'Reservei para a fatura de ' : 'Fatura de ') + rotLongo(f.chave) }]);
     }, 'ca-gp-ok mini'), botao('Cancelar', () => { painel = null; desenhar(); }));
     return el;
-  }
-  function pessoas(alvo, f) {
-    const sec = h('div', 'ca-pgrid'), dev = Financeiro.devidos(m), deste = nome => f ? f.itens.filter(i => i.pessoa === nome).reduce((s, i) => s + i.valor, 0) : 0;
-    const eu = h('div', 'ca-pcard'); eu.append(h('span', 'ca-pn', 'Eu'), Moeda.valor(f ? f.itens.filter(i => !i.pessoa).reduce((s, i) => s + i.valor, 0) : 0)); sec.append(eu);
-    dev.pessoas.forEach(p => {
-      const card = h('div', 'ca-pcard'); card.append(h('span', 'ca-pn', p.nome), h('span', 'ca-ps', 'deve ' + Moeda.formatar(p.saldo) + (deste(p.nome) ? ' · nesta fatura ' + Moeda.formatar(deste(p.nome)) : '')),
-        botao('Recebi', () => { painel = { tipo: 'recebi', p }; desenhar(); }, 'mini ca-recebi'), botao('Assumi', () => { painel = { tipo: 'assumi', p }; desenhar(); }, 'mini'));
-      sec.append(card);
-      if (painel && painel.p && painel.p.conta === p.conta) sec.append(formPessoa(painel.tipo, p));
-    });
-    alvo.append(h('h3', 'ca-sub2', 'Quem usou a fatura'), sec);
-    if (!dev.pessoas.length) alvo.append(h('p', 'ca-nada', 'Ninguém te deve nada agora.'));
   }
   function formPessoa(tipo, p) {
     const el = h('div', 'ca-painel'), dinheiro = m.contas.filter(k => k.tipo === 'Ativo' && k.grupo === 'Dinheiro' && k.ativa).map(k => k.nome);
