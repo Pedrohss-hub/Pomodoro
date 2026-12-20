@@ -9,7 +9,9 @@
      Financeiro.aportes(m, ate)                 [{ iso, valor (− na retirada), destino }] entre dinheiro e investimento
      Financeiro.somas(m, de, ate)               { entradas, saidas, saldo, previstas, aReceber } do período (m = { contas, lanc })
      Financeiro.carteira(m, ate)                { total (só Banco e Dinheiro), investido, reservado, aReceber, aDevolver, patrimonio }
-     Financeiro.devidos(m, ate)                 { pessoas: [{ nome, saldo, cartao, emprestimo, itens, pagamentos }], total } o que cada pessoa deve (pagamentos abatem as compras mais antigas)
+     Financeiro.devidos(m, ate)                 { pessoas: [{ nome, conta, contaEmp, saldo, cartao: { saldo, itens }, emprestimo: { saldo, itens }, itens, pagamentos }], total }
+                                                o que cada pessoa deve, em duas dívidas (cartão = conta "A receber: Nome", empréstimo = "Empréstimo: Nome"); pagamentos abatem o mais antigo de cada uma
+     Financeiro.pessoaDe(nomeDaConta)           o nome da pessoa de uma conta "A receber: …" ou "Empréstimo: …" (vazio se não for)
      Financeiro.faturas(m, cartao, ate)         [{ vencimento, total, pago, aberto }]
      Financeiro.agregar(m, preset, periodo, { previstos })   { rotulos, series, categorias? } para o preset
    Carregue depois de fontes.js e contabil.js, antes dos contêineres. */
@@ -109,20 +111,36 @@ const Financeiro = (() => {
   }
   const faturas = (m, cartao, ate) => C.faturas(m.contas, m.lanc, cartao, ate);
 
-  /* o que cada pessoa deve: o que foi para a conta "A receber: Nome" (compra no cartão ou dinheiro que dei) menos o que saiu dela (pagou ou eu assumi),
-     abatendo sempre da compra mais antiga. Pagou a mais: aparece em carteira().aDevolver. */
+  /* o que cada pessoa deve: DUAS dívidas separadas, cada uma numa conta de Ativo do grupo "A receber":
+       "A receber: Nome"  = o que ela usou no meu cartão (compra no cartão que é dela);
+       "Empréstimo: Nome" = dinheiro que eu dei a ela.
+     Em cada conta, o que saiu dela (ela pagou, eu assumi ou passou para empréstimo) abate sempre o item mais antigo.
+     Pagou a mais: aparece em carteira().aDevolver. */
+  const PREF_CARTAO = 'A receber: ', PREF_EMP = 'Empréstimo: ';
+  const pessoaDe = nome => { const n = String(nome == null ? '' : nome); return n.startsWith(PREF_EMP) ? n.slice(PREF_EMP.length) : n.startsWith(PREF_CARTAO) ? n.slice(PREF_CARTAO.length) : ''; };
   function devidos(m, ate) {
-    const mapa = mapaDe(m), pessoas = []; let total = 0;
-    m.contas.filter(c => c.grupo === 'A receber').forEach(c => {
+    // itens ainda em aberto de UMA conta de pessoa (o mais antigo é abatido primeiro) e o que saiu dela
+    const dividas = c => {
       const mov = m.lanc.filter(l => !l.previsto && (!ate || l.data <= ate) && (l.de === c.nome || l.para === c.nome)).sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : (a.linha || 0) - (b.linha || 0));
-      const itens = mov.filter(l => l.para === c.nome).map(l => ({ l, origem: (mapa.get(l.de) || {}).tipo === 'Passivo' ? 'cartao' : 'emprestimo', orig: cent(l.valor), rest: cent(l.valor) }));
-      const pagamentos = mov.filter(l => l.de === c.nome);
+      const itens = mov.filter(l => l.para === c.nome).map(l => ({ l, orig: cent(l.valor), rest: cent(l.valor) })), pagamentos = mov.filter(l => l.de === c.nome);
       let sobra = pagamentos.reduce((s, l) => s + cent(l.valor), 0);
       itens.forEach(x => { const a = Math.min(sobra, x.rest); x.rest -= a; sobra -= a; });
-      const abertos = itens.filter(x => x.rest > 0), saldo = abertos.reduce((s, x) => s + x.rest, 0); if (!(saldo > 0)) return;
-      const mapaItem = x => ({ l: x.l, origem: x.origem, restante: x.rest / 100, parcial: x.rest < x.orig });
-      const parte = o => { const it = abertos.filter(x => x.origem === o); return { saldo: it.reduce((s, x) => s + x.rest, 0) / 100, itens: it.map(mapaItem) }; };
-      pessoas.push({ nome: c.nome.replace('A receber: ', ''), conta: c.nome, saldo: saldo / 100, cartao: parte('cartao'), emprestimo: parte('emprestimo'), itens: abertos.map(mapaItem), pagamentos: pagamentos.slice().reverse() });
+      return { abertos: itens.filter(x => x.rest > 0), pagamentos };
+    };
+    const quem = new Map();
+    m.contas.filter(c => c.grupo === 'A receber').forEach(c => {
+      const nome = pessoaDe(c.nome) || c.nome, chave = norm(nome), emp = c.nome.startsWith(PREF_EMP);
+      if (!quem.has(chave)) quem.set(chave, { nome });
+      Object.assign(quem.get(chave), emp ? { contaEmp: c.nome, dEmp: dividas(c) } : { conta: c.nome, dCartao: dividas(c) });
+    });
+    const pessoas = []; let total = 0;
+    const parte = (d, origem) => { const it = d ? d.abertos : []; return { saldo: it.reduce((s, x) => s + x.rest, 0) / 100, itens: it.map(x => ({ l: x.l, origem, restante: x.rest / 100, parcial: x.rest < x.orig })) }; };
+    const porData = (a, b) => a.l.data < b.l.data ? -1 : a.l.data > b.l.data ? 1 : 0;
+    quem.forEach(q => {
+      const cartao = parte(q.dCartao, 'cartao'), emprestimo = parte(q.dEmp, 'emprestimo'), saldo = cent(cartao.saldo) + cent(emprestimo.saldo); if (!(saldo > 0)) return;
+      const pagamentos = (q.dCartao ? q.dCartao.pagamentos : []).concat(q.dEmp ? q.dEmp.pagamentos : []).sort((a, b) => a.data < b.data ? 1 : a.data > b.data ? -1 : 0);
+      pessoas.push({ nome: q.nome, conta: q.conta || PREF_CARTAO + q.nome, contaEmp: q.contaEmp || PREF_EMP + q.nome, saldo: saldo / 100, cartao, emprestimo,
+        itens: cartao.itens.concat(emprestimo.itens).sort(porData), pagamentos });
       total += saldo;
     });
     pessoas.sort((a, b) => a.nome.localeCompare(b.nome));
@@ -168,6 +186,6 @@ const Financeiro = (() => {
     return { rotulos: [], series: [] };
   }
 
-  return { lerTabela, PRESETS, agregar, criarFontes, ler, emCache, aportes, normalizar, normalizarContas, somas, devidos, carteira, faturas, previstoAgora, paraNumero, hojeIso };
+  return { lerTabela, PRESETS, agregar, criarFontes, ler, emCache, aportes, normalizar, normalizarContas, somas, devidos, carteira, faturas, previstoAgora, paraNumero, hojeIso, pessoaDe, PREF_CARTAO, PREF_EMP };
 })();
 if (typeof module !== 'undefined') module.exports = Financeiro;

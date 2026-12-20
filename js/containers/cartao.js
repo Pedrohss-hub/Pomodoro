@@ -2,10 +2,12 @@
    Tela: (1) faixa de meses (cada mês = uma fatura, com total e estado: Aberta, Fechada, Futura, Vencida ou Paga ✓; "Paga" é calculado: os pagamentos quitam as faturas
    mais antigas primeiro); (2) a fatura escolhida (total, pago, em aberto, quando fecha e vence, minha parte × de outras pessoas) e os itens dela (Tudo / Minhas / De outras pessoas);
    (3) "Reservei" (separa dinheiro para a fatura, no todo ou em parte, sem sair da sua conta: vai para "Reservado fatura") e "Paguei" (quita no todo ou em parte, do reservado ou do banco);
-   (4) "Quem usou": cada pessoa com o que deve agora; "Recebi" (ela me pagou) e "Assumi" (eu cubro: vira despesa minha). Compra parcelada aparece uma parcela por fatura.
+   (4) "Quem usou": cada pessoa com o que deve agora, em DUAS dívidas separadas: Cartão (conta "A receber: Nome") e Empréstimo ("Empréstimo: Nome").
+   "Recebi" (ela me pagou; já vem o cartão, que abate a fatura mais antiga, ou escolha o empréstimo; "Recebi tudo" quita as duas) e "Assumi" (eu cubro, no todo ou em parte:
+   "Ajudei" vira despesa minha; "Vira empréstimo" passa do cartão para o empréstimo e ela continua devendo). Compra parcelada aparece uma parcela por fatura.
    Configuração: { titulo }. Esta tela NÃO depende da barra de período: o mês é escolhido na faixa. Estilo: css/lancamentos.css (classes ca-*). Carregue depois de lancamentos.js. */
 Containers.registrar('cartao', ctx => {
-  const h = Util.h, C = Contabil, PREFIXO = 'A receber: ', COM = { manterCache: true };
+  const h = Util.h, C = Contabil, COM = { manterCache: true };
   const c = () => Object.assign({ titulo: 'Cartão e pessoas' }, ctx.def());
   let m = null, mesSel = null, cartaoSel = '', vista = 'tudo', painel = null, msg = '', ocupado = false, centrar = true;
   const ESTADOS = { fechada: 'Fechada', aberta: 'Aberta', futura: 'Futura', vencida: 'Vencida', paga: 'Paga ✓' }, cap = s2 => s2.charAt(0).toUpperCase() + s2.slice(1);
@@ -53,7 +55,7 @@ Containers.registrar('cartao', ctx => {
     cartoes().forEach(k => {
       C.faturas(m.contas, m.lanc, k.nome).forEach(f => { const x = reg(f.vencimento.slice(0, 7)); x.total += f.total; x.pago += f.pago; });
       m.lanc.filter(l => !l.previsto && l.de === k.nome).forEach(l => {
-        const dest = mapa.get(l.para) || {}, pessoa = dest.grupo === 'A receber' ? dest.nome.replace(PREFIXO, '') : '', ps = C.parcelar(k, l);
+        const dest = mapa.get(l.para) || {}, pessoa = dest.grupo === 'A receber' ? Financeiro.pessoaDe(dest.nome) || dest.nome : '', ps = C.parcelar(k, l);
         ps.forEach((p, i) => { const x = reg(p.vencimento.slice(0, 7)); if (pessoa) x.outras += p.valor; else x.minha += p.valor;
           x.itens.push({ l, k, pessoa, categoria: pessoa ? '' : l.para, valor: p.valor, parcela: ps.length > 1 ? (i + 1) + '/' + ps.length : '', venc: p.vencimento, iso: p.vencimento }); });
       });
@@ -151,13 +153,16 @@ Containers.registrar('cartao', ctx => {
       return corpo.append(pn);
     }
     const p = devPor.get(x.chave), topo = mk('div', 'ca-painel-topo', mk('strong', 'ca-painel-nome', x.nome), p ? mk('span', 'ca-painel-tot', 'deve ', Moeda.valor(p.saldo)) : mk('span', 'ca-painel-tot', 'quitado ✓'));
-    if (p) { topo.append(botao('Recebi', () => { painel = { tipo: 'recebi', p }; desenhar(); }), botao('Assumi', () => { painel = { tipo: 'assumi', p }; desenhar(); })); }
-    pn.append(topo); if (p && painel && painel.p && painel.p.conta === p.conta) pn.append(formPessoa(painel.tipo, p)); pn.append(pc);
+    if (p) { topo.append(botao('Recebi', () => { painel = { tipo: 'recebi', p }; desenhar(); }), botao('Recebi tudo', () => { painel = { tipo: 'recebi', p, tudo: true }; desenhar(); }), botao('Assumi', () => { painel = { tipo: 'assumi', p }; desenhar(); })); }
+    pn.append(topo); if (p && painel && painel.p && painel.p.conta === p.conta) pn.append(formPessoa(painel.tipo, p, painel.tudo)); pn.append(pc);
     const tabela = lista => { const tab = h('table', 'ca-tab'), tb = h('tbody');
       lista.forEach(({ l, restante, parcial }) => tb.append(mk('tr', null, mk('td', 'dt', fData.format(dataDeIso(l.data))), mk('td', 'd', (l.descricao || '(sem descrição)') + (l.parcelas > 1 ? ' · ' + l.parcelas + 'x' : '') + (parcial ? ' · pago em parte' : '')), mk('td', 'v', Moeda.valor(restante)))));
       tab.append(tb); return tab; };
     if (!p) pc.append(mk('div', 'ca-grupo-cab', mk('span', null, 'Nesta fatura · ' + rotLongo(mesSel)), mk('span', 'ca-grupo-tot', Moeda.valor(soma(x.itens)))), tabela(x.itens.map(i => ({ l: i.l, restante: i.valor, parcial: false }))));
-    else pc.append(mk('div', 'ca-grupo-cab', mk('span', null, 'O que ainda deve'), mk('span', 'ca-grupo-tot', Moeda.valor(p.saldo))), tabela(p.itens));
+    else {                                                         // as duas dívidas, cada uma com seu total (o mais antigo é abatido primeiro)
+      if (p.cartao.saldo > 0) pc.append(mk('div', 'ca-grupo-cab', mk('span', null, 'Cartão'), mk('span', 'ca-grupo-tot', Moeda.valor(p.cartao.saldo))), tabela(p.cartao.itens));
+      if (p.emprestimo.saldo > 0) pc.append(mk('div', 'ca-grupo-cab', mk('span', null, 'Empréstimo'), mk('span', 'ca-tag emp', 'dinheiro que dei'), mk('span', 'ca-grupo-tot', Moeda.valor(p.emprestimo.saldo))), tabela(p.emprestimo.itens));
+    }
     corpo.append(pn);
   }
   function formFatura(tipo, f, aberto, hoje, ks) {
@@ -172,15 +177,37 @@ Containers.registrar('cartao', ctx => {
     }, 'ca-gp-ok mini'), botao('Cancelar', () => { painel = null; desenhar(); }));
     return el;
   }
-  function formPessoa(tipo, p) {
+  // Recebi / Assumi de uma pessoa. Duas dívidas (cartão e empréstimo): escolhe qual; o valor pode ser só uma parte. "tudo" = Recebi tudo (uma linha por dívida)
+  function formPessoa(tipo, p, tudo) {
     const el = h('div', 'ca-painel'), dinheiro = m.contas.filter(k => k.tipo === 'Ativo' && k.grupo === 'Dinheiro' && k.ativa).map(k => k.nome);
-    const valor = entrada('text', fNum.format(p.saldo)), data = entrada('date', Financeiro.hojeIso()), conta = escolha(dinheiro);
-    el.append(h('p', 'ca-gp-tit', tipo === 'recebi' ? p.nome + ' me pagou' : 'Assumi a dívida de ' + p.nome + ' (vira despesa minha)'), campo('Valor', valor), campo('Data', data));
+    const devs = [['cartao', 'Cartão'], ['emprestimo', 'Empréstimo']].filter(([k]) => p[k].saldo > 0), rot = Object.fromEntries(devs);
+    const origem = h('select'), modo = h('select'), valor = entrada('text', ''), data = entrada('date', Financeiro.hojeIso()), conta = escolha(dinheiro), dica = h('p', 'ca-dica');
+    devs.forEach(([k, r]) => origem.append(new Option(r + ' · deve ' + Moeda.formatar(p[k].saldo), k)));
+    const contaDe = k => k === 'cartao' ? p.conta : p.contaEmp;
+    const dicar = () => { dica.textContent = tudo ? 'Quita as duas dívidas de uma vez.' : tipo === 'recebi' ? 'Pode ser só uma parte. Cartão: abate a fatura mais antiga primeiro.' : modo.value === 'emprestimo' ? 'Não é gasto: sai do cartão e vira empréstimo, ela continua devendo.' : 'Pode ser só uma parte. Vira gasto meu (Assumidos).'; };
+    const atualizar = () => {                                       // valor e jeitos de assumir seguem a dívida escolhida
+      const k = origem.value; valor.value = tudo ? fNum.format(p.saldo) : fNum.format(p[k].saldo); valor.readOnly = !!tudo;
+      modo.replaceChildren(new Option('Ajudei: vira despesa minha e some da dívida', 'ajudei'));
+      if (k === 'cartao') modo.append(new Option('Vira empréstimo: ela continua devendo', 'emprestimo'));
+      dicar();
+    };
+    origem.onchange = atualizar; modo.onchange = dicar; origem.setAttribute('aria-label', 'Qual dívida'); modo.setAttribute('aria-label', 'O que fazer com o valor assumido');
+    el.append(h('p', 'ca-gp-tit', tipo === 'recebi' ? p.nome + (tudo ? ' me pagou tudo' : ' me pagou') : 'Assumi uma parte da dívida de ' + p.nome));
+    el.append(dica);
+    if (!tudo && devs.length > 1) el.append(campo('Qual dívida', origem));
+    if (tipo === 'assumi') el.append(campo('O que fazer', modo));
+    el.append(campo('Valor', valor), campo('Data', data));
     if (tipo === 'recebi') el.append(campo('Entrou em', conta));
+    atualizar();
     el.append(botao('Salvar', () => {
-      const v = Financeiro.paraNumero(valor.value); if (!(v > 0) || !data.value) { msg = 'Informe o valor e a data.'; return desenhar(); }
-      gravar([{ de: p.conta, para: tipo === 'recebi' ? conta.value : 'Assumidos', valor: v, data: data.value, descricao: tipo === 'recebi' ? 'Pagamento de ' + p.nome : 'Assumi a dívida de ' + p.nome }]);
-    }, 'ca-gp-ok mini'), botao('Cancelar', () => { painel = null; desenhar(); }));
+      const v = Financeiro.paraNumero(valor.value), k = origem.value, aviso = t => { msg = t; msgEl.textContent = t; };
+      if (!(v > 0) || !data.value) return aviso('Informe o valor e a data.');
+      if (!tudo && v > p[k].saldo + 0.004) return aviso('Passa do que ela deve aqui (' + Moeda.formatar(p[k].saldo) + ').');
+      if (tipo === 'recebi') return gravar(devs.filter(([x]) => tudo || x === k).map(([x, r]) => ({ de: contaDe(x), para: conta.value, valor: tudo ? p[x].saldo : v, data: data.value,
+        descricao: 'Pagamento de ' + p.nome + (devs.length > 1 ? ' (' + r.toLowerCase() + ')' : '') })));
+      if (modo.value === 'emprestimo') return gravar([{ de: p.conta, para: p.contaEmp, valor: v, data: data.value, descricao: 'Parte de ' + p.nome + ' passou a empréstimo' }]);
+      gravar([{ de: contaDe(k), para: 'Assumidos', valor: v, data: data.value, descricao: 'Assumi a parte de ' + p.nome + (devs.length > 1 ? ' (' + rot[k].toLowerCase() + ')' : '') }]);
+    }, 'ca-gp-ok mini'), botao('Cancelar', () => { painel = null; msg = ''; desenhar(); }));
     return el;
   }
 
@@ -190,13 +217,14 @@ Containers.registrar('cartao', ctx => {
     if (r.ok) { m = { contas: r.contas, lanc: r.lanc }; msg = ''; } else if (!m) msg = 'Ainda não li as abas (' + r.erro + '). Abra Transações e toque em “Criar abas e contas iniciais”.'; else msg = 'Não consegui ler: ' + r.erro;
     desenhar();
   }
-  // grava uma ou mais linhas no Diário; cria a conta "Reservado fatura" ou "Assumidos" se ainda não existir
+  // grava uma ou mais linhas no Diário; cria as contas que ainda não existem: "Reservado fatura", "Assumidos" e "Empréstimo: Nome"
+  const contaNova = nome => nome === 'Assumidos' ? C.conta(nome, 'Despesa') : nome === 'Reservado fatura' ? C.conta(nome, 'Ativo', 'Reservado') : nome.startsWith(Financeiro.PREF_EMP) ? C.conta(nome, 'Ativo', 'A receber') : null;
   async function gravar(linhas) {
     if (ocupado) return; ocupado = true; msg = 'Gravando…'; desenhar();
     try {
-      const faltam = [];
-      linhas.forEach(l => [[l.para, l.para === 'Assumidos' ? C.conta('Assumidos', 'Despesa') : C.conta('Reservado fatura', 'Ativo', 'Reservado')]].forEach(([n, k]) => { if (!m.contas.some(x => x.nome === n) && ['Assumidos', 'Reservado fatura'].includes(n)) faltam.push(k); }));
-      for (const k of faltam) await Fontes.gravar('pd-contas', k, COM);
+      const faltam = new Map();
+      linhas.forEach(l => [l.de, l.para].forEach(n => { const k = contaNova(n); if (k && !m.contas.some(x => x.nome === n)) faltam.set(n, k); }));
+      for (const k of faltam.values()) await Fontes.gravar('pd-contas', k, COM);
       for (const l of linhas) await Fontes.gravar('pd-diario', Object.assign({ id: novoId() }, l), COM);
       msg = ''; painel = null;
     } catch (err) { msg = (err && err.message) || 'erro ao gravar'; }

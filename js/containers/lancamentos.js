@@ -1,13 +1,15 @@
 /* Contêiner "Lançamentos" (partidas dobradas): cada linha tira um valor da conta "De" e põe na conta "Para" (aba "Diário"; contas na aba "Contas").
    - Botões de operação (Gastei, Recebi, Emprestei, Me pagaram, Assumi, Investi, Reservei p/ fatura, Paguei a fatura, Transferi, Outro): o site escolhe as contas certas.
-     Gastei/Recebi aceitam uma categoria nova (vira conta de Despesa/Receita); Emprestei/Me pagaram aceitam um nome novo (vira "A receber: Nome").
+     Gastei/Recebi aceitam uma categoria nova (vira conta de Despesa/Receita); Emprestei/Me pagaram aceitam um nome novo. Cada pessoa tem DUAS dívidas: "A receber: Nome" (cartão) e "Empréstimo: Nome" (dinheiro que dei);
+     Emprestei usa a de empréstimo; Me pagaram e Assumi pedem "Qual dívida" (já vem a do cartão, que é a mais antiga). Passar do cartão para o empréstimo: operação Outro.
    - Compra no cartão vale na data da compra, em uma linha só; as parcelas servem para montar as faturas. Previsto = ainda não aconteceu (fora dos saldos até confirmar).
    - Reservei p/ fatura: o dinheiro continua seu, separado em "Reservado fatura" (fora da carteira); Paguei a fatura pode sair dele.
    - Lista do período (js/core/periodo.js) com busca e filtros; cada linha tem ✓ (confirmar previsto), R$ (receber da pessoa), ✎ (editar), ⇄ (estornar: lançamento contrário) e ✕ (apagar: aperte duas vezes).
    - Totais do período: entradas, saídas, saldo; a receber e reservado são os de agora. Tudo é calculado por js/core/financeiro.js e contabil.js.
    Configuração: { titulo }. A primeira vez: botão "Criar abas e contas iniciais". Estilo: css/lancamentos.css. Carregue depois de containers.js, fontes.js, periodo.js, moeda.js, contabil.js e financeiro.js. */
 Containers.registrar('lancamentos', ctx => {
-  const h = Util.h, C = Contabil, PREFIXO = 'A receber: ', MAX_LINHAS = 150, COM = { manterCache: true };
+  const h = Util.h, C = Contabil, PC = Financeiro.PREF_CARTAO, PE = Financeiro.PREF_EMP, MAX_LINHAS = 150, COM = { manterCache: true };
+  const ePessoa = nome => !!Financeiro.pessoaDe(nome);
   const c = () => Object.assign({ titulo: 'Lançamentos' }, ctx.def());
   let m = null, op = 'Gastei', msg = '', ocupado = false, carregando = false, editando = null, apagando = null, timerApagar = 0;
   const filtro = { q: '', op: '', conta: '', quem: '' };
@@ -37,6 +39,7 @@ Containers.registrar('lancamentos', ctx => {
     if (de.tipo === 'Receita') return r('Recebi', l.de, '+', 'entrada');
     if (para.tipo === 'Despesa') return pessoa(de) ? r('Assumi', l.para, '−', 'saida') : r('Gastei', l.para, '−', 'saida');
     if (de.tipo === 'Despesa') return r('Reembolso', l.de, '+', 'entrada');
+    if (pessoa(de) && pessoa(para)) return r('Virou empréstimo', '', '', 'transferencia');
     if (pessoa(para)) return r('Emprestei', '', '', 'emprestimo');
     if (pessoa(de)) return r('Me pagaram', '', '', 'recebimento');
     if (para.tipo === 'Passivo') return r('Paguei a fatura', '', '', 'transferencia');
@@ -61,13 +64,15 @@ Containers.registrar('lancamentos', ctx => {
   fValor.addEventListener('change', () => { const n = Financeiro.paraNumero(fValor.value); if (Number.isFinite(n) && n >= 0) fValor.value = fNum.format(n); });
   const wValor = rotulado('Valor', fValor, 'lc-valor-c lc-grande obrig'), wData = rotulado('Data', fData_, 'obrig'), wParc = rotulado('Parcelas', fParc, 'lc-parc');
   const wPrev = h('label', 'lc-prev'); wPrev.append(fPrev, h('span', null, 'Ainda vai acontecer (previsto)'));
+  const fOrig = mk('select', null, { 'aria-label': 'Qual dívida' }); fOrig.append(new Option('Cartão', 'cartao'), new Option('Empréstimo', 'emprestimo'));
+  const wOrig = rotulado('Qual dívida', fOrig); wOrig.hidden = true;
   const tipos = h('div', 'lc-tipos'); tipos.setAttribute('role', 'group'); tipos.setAttribute('aria-label', 'Operação');
-  Object.keys(OPS).forEach(nome => { const b = h('button', null, nome); b.type = 'button'; b.dataset.op = nome; b.onclick = () => { if (!editando) { op = nome; montarLados(); } }; tipos.append(b); });
+  Object.keys(OPS).forEach(nome => { const b = h('button', null, nome); b.type = 'button'; b.dataset.op = nome; b.onclick = () => { if (!editando) { op = nome; fOrig.value = 'cartao'; montarLados(); } }; tipos.append(b); });
   const btnSalvar = h('button', 'lc-salvar', 'Adicionar'), btnCancelar = h('button', 'mini', 'Cancelar edição'); btnSalvar.type = btnCancelar.type = 'button'; btnCancelar.hidden = true;
   const acoes = h('div', 'lc-acoes'); acoes.append(btnSalvar, btnCancelar);
   const topo = h('div', 'lc-topo'); topo.append(tipos, acoes);
   const linhaA = h('div', 'lc-linha'), linhaB = h('div', 'lc-linha'), linhaC = h('div', 'lc-linha'), aviso = h('p', 'lc-fatura'), listas = h('div');
-  linhaA.append(wValor, rotulado('Descrição', fDesc, 'lc-desc-c')); linhaC.append(wParc, wPrev);
+  linhaA.append(wValor, rotulado('Descrição', fDesc, 'lc-desc-c')); linhaC.append(wOrig, wParc, wPrev);
   form.append(topo, linhaA, linhaB, linhaC, aviso, listas);
   let lados = null;     // { de, para }: cada um { el, ler() }
 
@@ -86,12 +91,13 @@ Containers.registrar('lancamentos', ctx => {
         ler = () => ({ nome: el.value });
       } else {
         const dl = h('datalist'); dl.id = 'lc-dl-' + ctx.id + rotulo; el = mk('input', null, { type: 'text', maxLength: 40, autocomplete: 'off', placeholder: spec === 'pessoa' ? 'Nome da pessoa' : 'Categoria' }); el.setAttribute('list', dl.id);
-        const nomes = spec === 'pessoa' ? ativas.filter(k => k.grupo === 'A receber').map(k => k.nome.replace(PREFIXO, '')) : ativas.filter(k => k.tipo === spec).map(k => k.nome);
+        const nomes = spec === 'pessoa' ? [...new Set(ativas.filter(k => k.grupo === 'A receber').map(k => Financeiro.pessoaDe(k.nome) || k.nome))] : ativas.filter(k => k.tipo === spec).map(k => k.nome);
         nomes.forEach(n => { const op_ = h('option'); op_.value = n; dl.append(op_); }); listas.append(dl);
-        if (inicial) el.value = spec === 'pessoa' ? inicial.replace(PREFIXO, '') : inicial;
+        if (inicial) el.value = spec === 'pessoa' ? Financeiro.pessoaDe(inicial) || inicial : inicial;
+        if (spec === 'pessoa' && usaDivida()) el.addEventListener('input', escolherDivida);
         ler = () => {
           const n = el.value.trim(); if (!n && spec === 'pessoa') throw new Error('Informe a pessoa.');
-          const nome = spec === 'pessoa' ? PREFIXO + n : n || (spec === 'Despesa' ? 'Sem categoria' : 'Outras receitas'), ja = achar(nome);
+          const nome = spec === 'pessoa' ? contaDe(n) : n || (spec === 'Despesa' ? 'Sem categoria' : 'Outras receitas'), ja = achar(nome);
           if (ja) { if (spec !== 'pessoa' && ja.tipo !== spec) throw new Error('“' + nome + '” já é uma conta de outro tipo.'); return { nome: ja.nome }; }
           return { nome, criar: spec === 'pessoa' ? C.conta(nome, 'Ativo', 'A receber') : C.conta(nome, spec) };
         };
@@ -102,19 +108,31 @@ Containers.registrar('lancamentos', ctx => {
     atualizarAvisos();
   }
   const ehCartao = nome => { const k = achar(nome); return !!k && k.tipo === 'Passivo'; };
+  // conta da pessoa: Emprestei vai para a dívida de empréstimo; Me pagaram e Assumi usam a dívida escolhida em "Qual dívida"
+  const usaDivida = () => op === 'Me pagaram' || op === 'Assumi';
+  const contaDe = n => (op === 'Emprestei' || (usaDivida() && fOrig.value === 'emprestimo') ? PE : PC) + n;
+  const dividaDe = nome => Financeiro.devidos(m).pessoas.find(x => norm(x.nome) === norm(nome));
+  // já escolhe a dívida: a do cartão (a fatura mais antiga) e, se ela só deve empréstimo, a de empréstimo
+  function escolherDivida() {
+    const p = dividaDe(lados.de.el.value);
+    if (p && !editando) fOrig.value = p.cartao.saldo > 0 || p.emprestimo.saldo <= 0 ? 'cartao' : 'emprestimo';
+    atualizarAvisos();
+  }
   function atualizarAvisos() {
     if (!lados) return;
     const de = lados.de.el.value, comParcelas = ['Gastei', 'Emprestei', 'Outro'].includes(op) && ehCartao(de);
     wParc.hidden = !comParcelas; wPrev.hidden = !(fData_.value > Financeiro.hojeIso() || fPrev.checked);
     let txt = '';
     if (comParcelas && fData_.value) { const v = C.vencimentos(achar(de), fData_.value, 1)[0]; if (v) txt = 'Cai na fatura que vence em ' + fData.format(dataDeIso(v)) + '.'; }
-    if (op === 'Me pagaram' && lados.de.el.value.trim()) {
-      const p = Financeiro.devidos(m).pessoas.find(x => norm(x.nome) === norm(lados.de.el.value));
-      txt = p ? p.nome + ' deve ' + Moeda.formatar(p.saldo) + ' agora.' : 'Ninguém com esse nome te deve nada agora.';
+    const p = usaDivida() && lados.de.el.value.trim() ? dividaDe(lados.de.el.value) : null, dois = !!p && p.cartao.saldo > 0 && p.emprestimo.saldo > 0;
+    wOrig.hidden = !usaDivida() || !!(!dois && !editando);
+    if (usaDivida() && lados.de.el.value.trim()) {
+      const so = p ? (fOrig.value === 'emprestimo' ? p.emprestimo.saldo : p.cartao.saldo) : 0;
+      txt = p ? p.nome + ' deve ' + Moeda.formatar(p.saldo) + ' agora' + (dois ? ' (cartão ' + Moeda.formatar(p.cartao.saldo) + ' · empréstimo ' + Moeda.formatar(p.emprestimo.saldo) + ')' : '') + (dois || editando ? '. Esta linha mexe só na dívida do ' + (fOrig.value === 'emprestimo' ? 'empréstimo' : 'cartão') + ': ' + Moeda.formatar(so) + '.' : '.') : 'Ninguém com esse nome te deve nada agora.';
     }
     aviso.textContent = txt; aviso.hidden = !txt;
   }
-  fData_.onchange = atualizarAvisos; fPrev.onchange = atualizarAvisos;
+  fData_.onchange = atualizarAvisos; fPrev.onchange = atualizarAvisos; fOrig.onchange = atualizarAvisos;
   const hoje = () => { fData_.value = Financeiro.hojeIso(); };
 
   /* ---------- desenho ---------- */
@@ -138,7 +156,7 @@ Containers.registrar('lancamentos', ctx => {
     if (l.pendente) ac.append(h('i', 'lc-gira'));
     else {
       if (l.previsto) ac.append(bt('✓', 'Confirmar: já aconteceu', () => mudar(l, { previsto: false }, 'Confirmando…')));
-      if (d.o === 'Emprestei' && Financeiro.devidos(m).pessoas.some(p => p.conta === l.para)) ac.append(bt('R$', 'Registrar um recebimento', () => receberDe(l.para)));
+      if (d.o === 'Emprestei' && dividaEm(l.para)) ac.append(bt('R$', 'Registrar um recebimento', () => receberDe(l.para)));
       ac.append(bt('✎', 'Editar', () => editar(l)));
       if (!l.estorna && !m.lanc.some(x => x.estorna === l.id)) ac.append(bt('⇄', 'Estornar: criar o lançamento contrário', () => estornar(l)));
       const pedindo = apagando === l.id; ac.append(bt(pedindo ? 'Apagar?' : '✕', pedindo ? 'Confirmar: apagar este lançamento' : 'Apagar', () => apagar(l), pedindo ? 'perigo' : ''));
@@ -150,8 +168,8 @@ Containers.registrar('lancamentos', ctx => {
     const d = descrever(l);
     if (filtro.op && d.o !== filtro.op) return false;
     if (filtro.conta && l.de !== filtro.conta && l.para !== filtro.conta) return false;
-    if (filtro.quem === 'meus' && (l.de.startsWith(PREFIXO) && d.o !== 'Assumi' || l.para.startsWith(PREFIXO))) return false;
-    if (filtro.quem === 'outras' && !(l.de.startsWith(PREFIXO) || l.para.startsWith(PREFIXO))) return false;
+    if (filtro.quem === 'meus' && (ePessoa(l.de) && d.o !== 'Assumi' || ePessoa(l.para))) return false;
+    if (filtro.quem === 'outras' && !(ePessoa(l.de) || ePessoa(l.para))) return false;
     return !filtro.q || norm([l.descricao, l.de, l.para, l.obs, d.o].join(' ')).includes(norm(filtro.q));
   };
   function render() {
@@ -171,7 +189,7 @@ Containers.registrar('lancamentos', ctx => {
   const botao = (txt, fn, cls) => { const b = h('button', cls || 'mini', txt); b.type = 'button'; b.onclick = fn; return b; };
   const fBusca = mk('input', null, { type: 'search', placeholder: 'Buscar…', 'aria-label': 'Buscar lançamentos' }), fFOp = mk('select', null, { 'aria-label': 'Filtrar por operação' });
   const fFQuem = mk('select', null, { 'aria-label': 'Filtrar por pessoa' }), fFConta = mk('select', null, { 'aria-label': 'Filtrar por conta' });
-  fFOp.append(new Option('Todas as operações', '')); Object.keys(OPS).concat('Reembolso').forEach(n => fFOp.append(new Option(n, n)));
+  fFOp.append(new Option('Todas as operações', '')); Object.keys(OPS).concat('Reembolso', 'Virou empréstimo').forEach(n => fFOp.append(new Option(n, n)));
   [['', 'De todos'], ['meus', 'Só meus'], ['outras', 'De outras pessoas']].forEach(([v, r]) => fFQuem.append(new Option(r, v)));
   filtros.append(fBusca, fFOp, fFQuem, fFConta);
   fBusca.oninput = () => { filtro.q = fBusca.value; render(); }; fFOp.onchange = () => { filtro.op = fFOp.value; render(); };
@@ -259,13 +277,21 @@ Containers.registrar('lancamentos', ctx => {
   function editar(l) {
     editando = l; apagando = null; op = ['Reembolso'].includes(descrever(l).o) ? 'Outro' : descrever(l).o;
     fData_.value = l.data; fValor.value = fNum.format(l.valor); fDesc.value = l.descricao; fParc.value = String(l.parcelas || 1); fPrev.checked = l.previsto;
-    montarLados({ de: l.de, para: l.para }); btnCancelar.hidden = false; msg = ''; render();
+    fOrig.value = l.de.startsWith(PE) ? 'emprestimo' : 'cartao'; montarLados({ de: l.de, para: l.para }); btnCancelar.hidden = false; msg = ''; render();
     form.scrollIntoView && form.scrollIntoView({ behavior: 'smooth', block: 'center' }); fValor.focus();
+  }
+  // a dívida em aberto que está nesta conta de pessoa: { p, origem, saldo } ou null
+  function dividaEm(conta) {
+    for (const p of Financeiro.devidos(m).pessoas) {
+      if (p.contaEmp === conta && p.emprestimo.saldo > 0) return { p, origem: 'emprestimo', saldo: p.emprestimo.saldo };
+      if (p.conta === conta && p.cartao.saldo > 0) return { p, origem: 'cartao', saldo: p.cartao.saldo };
+    }
+    return null;
   }
   function receberDe(conta) {
     if (editando) cancelar();
-    const p = Financeiro.devidos(m).pessoas.find(x => x.conta === conta);
-    op = 'Me pagaram'; hoje(); fValor.value = p ? fNum.format(p.saldo) : ''; montarLados({ de: conta });
+    const d = dividaEm(conta);
+    op = 'Me pagaram'; hoje(); fOrig.value = d && d.origem === 'emprestimo' ? 'emprestimo' : 'cartao'; fValor.value = d ? fNum.format(d.saldo) : ''; montarLados({ de: conta });
     form.scrollIntoView && form.scrollIntoView({ behavior: 'smooth', block: 'center' }); fValor.focus(); fValor.select();
   }
   function cancelar() { editando = null; btnCancelar.hidden = true; limparForm(); }
