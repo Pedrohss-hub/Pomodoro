@@ -58,7 +58,7 @@ const Periodo = (() => {
     const atu = h('button', 'pg-hoje', '↻ Atualizar'); atu.type = 'button'; atu.title = 'Ler a planilha de novo';
     atu.onclick = async () => {
       atu.disabled = true; atu.textContent = 'Lendo…';
-      const ids = Fontes.lista().map(f => f.id).filter(id => id === 'transacoes' || Fontes.registrosEmCache(id));
+      const ids = Fontes.lista().map(f => f.id).filter(id => ['pd-contas', 'pd-diario'].includes(id) || Fontes.registrosEmCache(id));
       const res = await Promise.allSettled(ids.map(id => Fontes.ler(id, { forcar: true })));
       atu.disabled = false; atu.textContent = res.some(r => r.status === 'rejected') ? '⚠ Falhou' : '✓ Atualizado';
       setTimeout(() => { atu.textContent = '↻ Atualizar'; }, 2500);

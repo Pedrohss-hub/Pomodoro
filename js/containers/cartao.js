@@ -382,6 +382,8 @@ Containers.registrar('cartao', ctx => {
     if (painel || reservando) { msgEl.textContent = msg; return; }
     desenhar();
   });
+  // quando uma leitura termina (↻ Atualizar, outro aparelho), mostra o que chegou; durante a nossa própria gravação não mexe
+  document.addEventListener('fonte-atualizada', ev => { if (raiz.isConnected && ev.detail && ['pd-diario', 'pd-contas'].includes(ev.detail.id) && !Financeiro.statusFila().gravando) carregar(false); });
   engrenagem.onclick = () => Painel.abrir({ id: 'cfg:' + ctx.id, titulo: c().titulo, subtitulo: 'Cartão e pessoas · as mudanças valem na hora', alvo: raiz, campos: [{ chave: 'titulo', rotulo: 'Título', tipo: 'texto' }], valores: c, aoMudar: (k, v) => { ctx.ajustar({ [k]: v }); desenhar(); Painel.titulo(c().titulo); } });
   ['moeda-mudou', 'valores-ocultos'].forEach(n => document.addEventListener(n, () => { if (raiz.isConnected) desenhar(); }));
   Financeiro.criarFontes(); desenhar();

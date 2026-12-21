@@ -307,6 +307,8 @@ Containers.registrar('lancamentos', ctx => {
 
   /* ---------- ⚙ ---------- */
   const CAMPOS = [{ chave: 'titulo', rotulo: 'Título', tipo: 'texto' }];
+  // quando uma leitura termina (↻ Atualizar, outro aparelho), mostra o que chegou; durante a nossa própria gravação não mexe
+  document.addEventListener('fonte-atualizada', ev => { if (raiz.isConnected && ev.detail && ['pd-diario', 'pd-contas'].includes(ev.detail.id) && !Financeiro.statusFila().gravando) { if (!ocupado) carregar(false, true); }; });
   engrenagem.onclick = () => Painel.abrir({ id: 'cfg:' + ctx.id, titulo: c().titulo, subtitulo: 'Lançamentos · as mudanças valem na hora', alvo: raiz, campos: CAMPOS, valores: c, aoMudar: (k, v) => { ctx.ajustar({ [k]: v }); render(); Painel.titulo(c().titulo); } });
 
   document.addEventListener('periodo-mudou', () => { if (raiz.isConnected && m) render(); });

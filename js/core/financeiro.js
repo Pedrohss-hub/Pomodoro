@@ -36,7 +36,11 @@ const Financeiro = (() => {
       def('previsto', 'Previsto', 'simnao'), def('estorna', 'Estorna', 'texto'), def('referencia', 'Referência', 'texto'), def('obs', 'Observação', 'texto')] }
   };
   function criarFontes() {
-    Object.entries(FONTES).forEach(([id, f]) => { if (!Fontes.obter(id)) Fontes.criar({ id, nome: f.nome, modo: 'auto', aba: f.nome, campos: f.campos.map(c => Object.assign({}, c)) }); });
+    Object.entries(FONTES).forEach(([id, f]) => {
+      const campos = f.campos.map(c => Object.assign({}, c)), atual = Fontes.obter(id), forma = lista => JSON.stringify((lista || []).map(c => [c.chave, c.cabecalho, c.tipo]));
+      if (!atual) Fontes.criar({ id, nome: f.nome, modo: 'auto', aba: f.nome, campos });
+      else if (forma(atual.campos) !== forma(campos)) Fontes.ajustar(id, { campos });   // fonte criada por uma versão antiga: acerta as colunas (a aba não é tocada)
+    });
   }
   const texto = v => String(v == null ? '' : v).trim();
   const normalizarContas = reg => (reg || []).filter(r => texto(r.nome)).map(r => ({ linha: r.linha == null ? null : r.linha, nome: texto(r.nome), tipo: texto(r.tipo),
