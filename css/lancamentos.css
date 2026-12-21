@@ -221,6 +221,13 @@
 .ca-cobre-dica { margin: .35rem 0 0; font-size: .78rem; color: var(--soft); }
 .ca-tag.cob { color: var(--ok, #2E7D32); } .ca-tag.parte { color: var(--aviso, #B35A00); } .ca-tag.res { color: var(--destaque, var(--ink)); }
 .ca-dica-i { font-size: .72rem; }
+.ca-tab tr.paga { opacity: .55; }
+.ca-quit { margin-top: .7rem; font-size: .85rem; }
+.ca-quit summary { cursor: pointer; font-weight: 700; padding: .2rem 0; }
+/* formulário (Recebi, Assumi) dentro do painel da pessoa: cresce com os campos em vez de ter altura fixa */
+.ca-painel .ca-painel { flex: none; height: auto; margin: .5rem 0; border-width: 1px; }
+.ca-painel:has(> .ca-painel) { height: auto; }
+.ca-painel:has(> .ca-painel) > .ca-painel-corpo { flex: none; max-height: 16rem; }
 
 /* cartão: pessoa que já quitou (fica no fim da lista, mais discreta, com selo verde) */
 .ca-pcard.quitada .ca-pn, .ca-pcard.quitada .ca-pt { opacity: .6; }
