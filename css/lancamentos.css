@@ -211,6 +211,17 @@
 .ca-gp-ok { border-color: var(--destaque, var(--ink)); background: var(--destaque, var(--ink)); color: var(--sobre, #fff); font-weight: 700; }
 .ca-gp-ok:disabled { opacity: .6; }
 
+/* cartão: "Você tem X de Y" (o reservado frente ao que falta pagar) e etiquetas de cobertura nos itens */
+.ca-cobre { margin-top: .7rem; padding-top: .6rem; border-top: 1px dashed var(--line); }
+.ca-cobre-tit { margin: 0; font-size: .9rem; }
+.ca-cobre-tit strong { font-variant-numeric: tabular-nums; }
+.ca-cobre-sub { color: var(--soft); }
+.ca-cobre-barra { height: .5rem; margin-top: .4rem; border-radius: 999px; background: color-mix(in srgb, var(--ink) 6%, transparent); overflow: hidden; }
+.ca-cobre-barra i { display: block; height: 100%; border-radius: 999px; background: var(--ok, #2E7D32); }
+.ca-cobre-dica { margin: .35rem 0 0; font-size: .78rem; color: var(--soft); }
+.ca-tag.cob { color: var(--ok, #2E7D32); } .ca-tag.parte { color: var(--aviso, #B35A00); } .ca-tag.res { color: var(--destaque, var(--ink)); }
+.ca-dica-i { font-size: .72rem; }
+
 /* cartão: pessoa que já quitou (fica no fim da lista, mais discreta, com selo verde) */
 .ca-pcard.quitada .ca-pn, .ca-pcard.quitada .ca-pt { opacity: .6; }
 .ca-pcard.quitada .ca-ps { color: var(--ok, #2E7D32); font-weight: 700; }

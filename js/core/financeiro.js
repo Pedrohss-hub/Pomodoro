@@ -13,6 +13,9 @@
                                                 o que cada pessoa deve, em duas dívidas (cartão = conta "A receber: Nome", empréstimo = "Empréstimo: Nome"); pagamentos abatem o mais antigo de cada uma
      Financeiro.pessoaDe(nomeDaConta)           o nome da pessoa de uma conta "A receber: …" ou "Empréstimo: …" (vazio se não for)
      Financeiro.faturas(m, cartao, ate)         [{ vencimento, total, pago, aberto }]
+     Financeiro.cobertura(m, ate)               o quanto do "Reservado fatura" cobre cada parcela em aberto: { reservado, aberto, coberto, cobreAte, cobreTudo, itens, faturas, compras }
+     Financeiro.reservasDaCompra(m, id)         as reservas por compra que ainda valem (para o Desfazer)
+     Financeiro.enviar(linhas, contasNovas)     põe na fila de gravação (aparece na hora); statusFila() = { pendentes, gravando, erro }; evento "fin-fila" no document
      Financeiro.agregar(m, preset, periodo, { previstos })   { rotulos, series, categorias? } para o preset
    Carregue depois de fontes.js e contabil.js, antes dos contêineres. */
 const Financeiro = (() => {
@@ -42,17 +45,60 @@ const Financeiro = (() => {
     descricao: texto(r.descricao), valor: Number(r.valor), de: texto(r.de), para: texto(r.para), parcelas: Math.max(1, Math.floor(Number(r.parcelas)) || 1),
     previsto: simnao(r.previsto), estorna: texto(r.estorna), referencia: texto(r.referencia), obs: texto(r.obs) }));
   // ler() dá erro se a aba ainda não existe: devolve ok = false em vez de travar a tela
-  async function ler(forcar) {
+  async function lerPlanilha(forcar) {
     const una = id => Fontes.ler(id, { forcar }).catch(e => ({ ok: false, erro: e.message }));
     const [c, d] = [await una('pd-contas'), await una('pd-diario')];
     if (!c.ok || !d.ok) return { ok: false, erro: c.erro || d.erro, contas: [], lanc: [] };
     return { ok: true, contas: normalizarContas(c.registros), lanc: normalizar(d.registros) };
   }
+  async function ler(forcar) { const r = await lerPlanilha(forcar); return r.ok ? Object.assign(r, comPendentes(r)) : r; }
   // o que já está lido (sem ir à planilha): { contas, lanc } ou null
   function emCache() {
     const c = Fontes.registrosEmCache('pd-contas'), d = Fontes.registrosEmCache('pd-diario');
-    return c && d ? { contas: normalizarContas(c.registros), lanc: normalizar(d.registros) } : null;
+    return c && d ? comPendentes({ contas: normalizarContas(c.registros), lanc: normalizar(d.registros) }) : null;
   }
+
+  /* ---------- fila de gravação ----------
+     Financeiro.enviar(linhas, contasNovas) põe as linhas do Diário (e contas que ainda não existem) na fila: elas aparecem NA HORA em ler() e emCache()
+     (com pendente: true) e são gravadas uma por vez, em segundo plano. Quando a fila esvazia, relê a planilha. Se uma gravação falhar, as linhas
+     dela somem e statusFila().erro diz o motivo. Quem mostra telas escuta o evento "fin-fila" no document. */
+  const COM = { manterCache: true };
+  const novoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  const campos = l => ({ id: l.id, data: l.data, descricao: l.descricao, valor: l.valor, de: l.de, para: l.para, parcelas: l.parcelas > 1 ? l.parcelas : '', previsto: l.previsto || '', estorna: l.estorna, referencia: l.referencia, obs: l.obs });
+  const limpar = o => { const r = {}; Object.entries(o).forEach(([k, v]) => { if (v !== '' && v !== false && v != null) r[k] = v; }); return r; };
+  const fila = [], feitos = [];                                    // feitos: já gravadas, mas a planilha ainda não foi relida
+  let gravandoFila = false, erroFila = '';
+  const avisarFila = () => document.dispatchEvent(new CustomEvent('fin-fila'));
+  const todos = () => feitos.concat(fila);
+  function comPendentes(m) {
+    const ids = new Set(m.lanc.map(l => l.id)), nomes = new Set(m.contas.map(k => k.nome)), j = todos();
+    const lanc = j.flatMap(x => x.linhas).filter(l => !ids.has(l.id)), contas = j.flatMap(x => x.contas).filter(k => !nomes.has(k.nome));
+    return lanc.length || contas.length ? { contas: m.contas.concat(contas), lanc: m.lanc.concat(lanc) } : m;
+  }
+  const erroTxt = err => err && err.tipo === 'rede' || /internet|conexão/i.test((err && err.message) || '') ? 'Sem conexão: não gravei. Tente de novo quando voltar.' : (err && err.message) || 'erro desconhecido';
+  function enviar(linhas, contas) {
+    fila.push({ linhas: linhas.map(l => Object.assign({ linha: null, parcelas: 1, previsto: false, estorna: '', referencia: '', obs: '', pendente: true }, l)), contas: (contas || []).map(k => Object.assign({ linha: null }, k)) });
+    erroFila = ''; avisarFila(); if (!gravandoFila) processarFila();
+  }
+  async function processarFila() {
+    gravandoFila = true;
+    try {
+      do {
+        while (fila.length) {
+          const job = fila[0];
+          try {
+            for (const k of job.contas) await Fontes.gravar('pd-contas', k, COM);
+            for (const l of job.linhas) await Fontes.gravar('pd-diario', limpar(campos(l)), COM);
+            feitos.push(fila.shift());
+          } catch (err) { fila.shift(); erroFila = erroTxt(err); }
+          avisarFila();
+        }
+        try { await lerPlanilha(true); feitos.length = 0; } catch (e) { /* a próxima leitura tenta de novo */ }
+      } while (fila.length);
+    } finally { gravandoFila = false; avisarFila(); }
+  }
+  const statusFila = () => ({ pendentes: fila.length, gravando: gravandoFila, erro: erroFila });
+  const limparErroFila = () => { erroFila = ''; };
   const previstoAgora = l => l.previsto && l.data > hojeIso();
 
   function paraNumero(v) {
@@ -110,6 +156,8 @@ const Financeiro = (() => {
     });
   }
   const faturas = (m, cartao, ate) => C.faturas(m.contas, m.lanc, cartao, ate);
+  const cobertura = (m, ate) => C.cobertura(m.contas, m.lanc, ate || hojeIso());                  // quanto do reservado cobre cada parcela em aberto (ver contabil.js)
+  const reservasDaCompra = (m, id) => C.reservasDaCompra(m.contas, m.lanc, id);
 
   /* o que cada pessoa deve: DUAS dívidas separadas, cada uma numa conta de Ativo do grupo "A receber":
        "A receber: Nome"  = o que ela usou no meu cartão (compra no cartão que é dela);
@@ -186,6 +234,6 @@ const Financeiro = (() => {
     return { rotulos: [], series: [] };
   }
 
-  return { lerTabela, PRESETS, agregar, criarFontes, ler, emCache, aportes, normalizar, normalizarContas, somas, devidos, carteira, faturas, previstoAgora, paraNumero, hojeIso, pessoaDe, PREF_CARTAO, PREF_EMP };
+  return { lerTabela, PRESETS, agregar, criarFontes, ler, emCache, aportes, normalizar, normalizarContas, somas, devidos, carteira, faturas, cobertura, reservasDaCompra, REF_RESERVA: C.REF_RESERVA, enviar, statusFila, limparErroFila, novoId, campos, limpar, previstoAgora, paraNumero, hojeIso, pessoaDe, PREF_CARTAO, PREF_EMP };
 })();
 if (typeof module !== 'undefined') module.exports = Financeiro;

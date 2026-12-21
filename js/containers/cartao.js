@@ -5,19 +5,20 @@
    (4) "Quem usou": cada pessoa com o que deve agora, em DUAS dívidas separadas: Cartão (conta "A receber: Nome") e Empréstimo ("Empréstimo: Nome").
    "Recebi" (ela me pagou; já vem o cartão, que abate a fatura mais antiga, ou escolha o empréstimo; "Recebi tudo" quita as duas) e "Assumi" (eu cubro, no todo ou em parte:
    "Ajudei" vira despesa minha; "Vira empréstimo" passa do cartão para o empréstimo e ela continua devendo). Compra parcelada aparece uma parcela por fatura.
+   "Você tem X de Y" (na fatura): o que está reservado frente ao que falta pagar (parcelas atuais e futuras); o reservado cobre as parcelas da mais antiga para a mais nova.
+   Nos itens: etiqueta "coberta" / "em parte"; "Reservei" por compra (quantas parcelas, data) e "Desfazer". Tudo que se grava entra numa fila e aparece na hora (Financeiro.enviar).
    Configuração: { titulo }. Esta tela NÃO depende da barra de período: o mês é escolhido na faixa. Estilo: css/lancamentos.css (classes ca-*). Carregue depois de lancamentos.js. */
 Containers.registrar('cartao', ctx => {
-  const h = Util.h, C = Contabil, COM = { manterCache: true };
+  const h = Util.h, C = Contabil;
   const c = () => Object.assign({ titulo: 'Cartão e pessoas' }, ctx.def());
-  let m = null, mesSel = null, cartaoSel = '', vista = 'tudo', painel = null, msg = '', ocupado = false, centrar = true;
+  let m = null, mesSel = null, cartaoSel = '', vista = 'tudo', painel = null, msg = '', centrar = true, reservando = null, cob = null;
   const ESTADOS = { fechada: 'Fechada', aberta: 'Aberta', futura: 'Futura', vencida: 'Vencida', paga: 'Paga ✓' }, cap = s2 => s2.charAt(0).toUpperCase() + s2.slice(1);
   const p2 = n => String(n).padStart(2, '0'), norm = s => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   const fMes = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }), fCurto = new Intl.DateTimeFormat(undefined, { month: 'short' }), fData = new Intl.DateTimeFormat(undefined, { day: '2-digit', month: '2-digit' });
   const dataDeIso = iso => { const [a, mes, d] = iso.split('-').map(Number); return new Date(a, mes - 1, d); };
   const rotLongo = ch => cap(fMes.format(dataDeIso(ch + '-01')));
   const fNum = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const novoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-  const noMes = (a, mes, d) => { const b = new Date(a, mes, 1); return new Date(b.getFullYear(), b.getMonth(), Math.min(d, new Date(b.getFullYear(), b.getMonth() + 1, 0).getDate())); };
+    const noMes = (a, mes, d) => { const b = new Date(a, mes, 1); return new Date(b.getFullYear(), b.getMonth(), Math.min(d, new Date(b.getFullYear(), b.getMonth() + 1, 0).getDate())); };
   const paraIso = d => d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
 
   const mk = (tag, cls, ...filhos) => { const e = h(tag, cls); e.append(...filhos); return e; };
@@ -36,7 +37,7 @@ Containers.registrar('cartao', ctx => {
     <div class="ca-faturas"></div>
     <p class="ca-msg" aria-live="polite"></p>`;
   const q = s2 => raiz.querySelector(s2), titulo = q('.ca-titulo'), engrenagem = q('.ca-engrenagem'), avisoEl = q('.ca-aviso'), corpo = q('.ca-faturas'), msgEl = q('.ca-msg');
-  const botao = (txt, fn, cls) => { const b = h('button', cls || 'mini', txt); b.type = 'button'; b.disabled = ocupado; b.onclick = fn; return b; };
+  const botao = (txt, fn, cls) => { const b = h('button', cls || 'mini', txt); b.type = 'button'; b.onclick = fn; return b; };
   const entrada = (t, v) => { const e = h('input'); e.type = t; e.value = v == null ? '' : v; return e; };
   const campo = (rot, el) => { el.setAttribute('aria-label', rot); const l = h('label', 'ca-gp-campo'); l.append(h('span', 'ca-gp-rot', rot), el); return l; };
   const escolha = nomes => { const s2 = h('select'); nomes.forEach(n => s2.append(new Option(n, n))); return s2; };
@@ -57,7 +58,7 @@ Containers.registrar('cartao', ctx => {
       m.lanc.filter(l => !l.previsto && l.de === k.nome).forEach(l => {
         const dest = mapa.get(l.para) || {}, pessoa = dest.grupo === 'A receber' ? Financeiro.pessoaDe(dest.nome) || dest.nome : '', ps = C.parcelar(k, l);
         ps.forEach((p, i) => { const x = reg(p.vencimento.slice(0, 7)); if (pessoa) x.outras += p.valor; else x.minha += p.valor;
-          x.itens.push({ l, k, pessoa, categoria: pessoa ? '' : l.para, valor: p.valor, parcela: ps.length > 1 ? (i + 1) + '/' + ps.length : '', venc: p.vencimento, iso: p.vencimento }); });
+          x.itens.push({ l, k, pessoa, idx: i, categoria: pessoa ? '' : l.para, valor: p.valor, parcela: ps.length > 1 ? (i + 1) + '/' + ps.length : '', venc: p.vencimento, iso: p.vencimento }); });
       });
     });
     return meses;
@@ -72,6 +73,7 @@ Containers.registrar('cartao', ctx => {
     if (!m) { avisoEl.hidden = false; avisoEl.textContent = msg ? '' : 'Carregando…'; return; }
     const hoje = Financeiro.hojeIso(), todos = m.contas.filter(k => k.tipo === 'Passivo' && k.ativa);
     if (!todos.length) { avisoEl.hidden = false; avisoEl.textContent = 'Nenhum cartão cadastrado. Em Transações → “Contas e cartões”, crie uma conta do tipo Passivo com os dias de fechamento e vencimento.'; return; }
+    cob = Financeiro.cobertura(m, hoje);
     const mapaMes = porMes(), atual = hoje.slice(0, 7), anoAtual = Number(hoje.slice(0, 4)), chaves = [...mapaMes.keys()].sort();
     const ini = chaves.length && chaves[0] < addMes(atual, -2) ? chaves[0] : addMes(atual, -2), fim = chaves.length && chaves[chaves.length - 1] > addMes(atual, 3) ? chaves[chaves.length - 1] : addMes(atual, 3);
     const lista = []; for (let k = ini; k <= fim && lista.length < 120; k = addMes(k, 1)) lista.push(k);
@@ -98,8 +100,9 @@ Containers.registrar('cartao', ctx => {
     hero.append(mk('p', 'ca-hero-datas', datas.join(' · ')));
     const acao = mk('div', 'ca-hero-acao');
     if (f.total) { acao.append(mk('p', 'ca-hero-alerta', f.pago ? 'Pago ' + Moeda.formatar(f.pago) + ' · em aberto ' + Moeda.formatar(aberto) : 'Em aberto ' + Moeda.formatar(aberto)));
-      if (aberto > 0.005) acao.append(botao('Reservei', () => { painel = { tipo: 'reservei' }; desenhar(); }), botao('Paguei', () => { painel = { tipo: 'paguei' }; desenhar(); })); }
+      if (aberto > 0.005) acao.append(botao('Reservei', () => { painel = { tipo: 'reservei' }; reservando = null; desenhar(); }), botao('Paguei', () => { painel = { tipo: 'paguei' }; reservando = null; desenhar(); })); }
     hero.append(acao);
+    const cobre = blocoCobre(f); if (cobre) hero.append(cobre);
     const barra = mk('div', 'ca-barra'), b1 = h('i', 'minha'), b2 = h('i', 'outras'); b1.style.width = (tot ? f.minha / tot * 100 : 0) + '%'; b2.style.width = (tot ? f.outras / tot * 100 : 0) + '%'; barra.append(b1, b2);
     hero.append(barra, mk('div', 'ca-leg', mk('span', 'minha', 'Eu ', Moeda.valor(f.minha)), mk('span', 'outras', 'De outras pessoas ', Moeda.valor(f.outras))));
     corpo.append(hero);
@@ -113,7 +116,9 @@ Containers.registrar('cartao', ctx => {
     f.itens.filter(i => vista === 'tudo' || (vista === 'minhas') === !i.pessoa).sort((a, b) => a.l.data < b.l.data ? -1 : 1).forEach(i => {
       const sub = mk('span', 'ca-sub2'); if (i.pessoa) sub.append(mk('span', 'ca-chip', i.pessoa)); if (i.parcela) sub.append('parcela ' + i.parcela);
       if (cartoes().length > 1) sub.append(mk('span', 'ca-tag', i.k.nome));
+      etiquetas(i, sub);
       ul.append(mk('div', 'ca-item' + (i.pessoa ? ' outra' : ''), mk('span', 'ca-data', fData.format(dataDeIso(i.l.data))), mk('span', 'ca-desc', mk('span', 'ca-d', i.l.descricao || '(sem descrição)'), sub), Moeda.valor(i.valor)));
+      if (reservando && reservando.id === i.l.id && reservando.idx === i.idx) ul.append(formReservei(i, hoje));
     });
     if (!ul.firstChild) ul.append(h('p', 'ca-nada', f.itens.length ? 'Nada neste filtro.' : 'Nenhum lançamento nesta fatura.'));
     corpo.append(ul);
@@ -165,6 +170,68 @@ Containers.registrar('cartao', ctx => {
     }
     corpo.append(pn);
   }
+  // "Você tem X de Y": o reservado frente ao que falta pagar (parcelas atuais e futuras); mais antiga primeiro
+  function blocoCobre(f) {
+    if (!(cob.aberto > 0.004 || cob.reservado > 0.004)) return null;
+    const pct = cob.aberto > 0 ? Math.min(100, cob.coberto / cob.aberto * 100) : 100, i = h('i'); i.style.width = pct + '%';
+    const barra = mk('div', 'ca-cobre-barra'); barra.setAttribute('role', 'img'); barra.setAttribute('aria-label', Math.round(pct) + '% do que falta pagar está coberto'); barra.append(i);
+    const dicas = [];
+    if (!cob.aberto) dicas.push('Nada em aberto.');
+    else if (cob.cobreTudo) dicas.push('Cobre todas as faturas em aberto.');
+    else if (cob.cobreAte) dicas.push('Cobre até a fatura de ' + rotLongo(cob.cobreAte.slice(0, 7)) + '.');
+    else dicas.push('Ainda não cobre uma fatura inteira.');
+    const dela = [...cob.faturas].filter(([v]) => v.slice(0, 7) === f.chave).reduce((t, [, x]) => ({ aberto: t.aberto + x.aberto, coberto: t.coberto + x.coberto }), { aberto: 0, coberto: 0 });
+    if (dela.aberto > 0.004) dicas.push(dela.coberto >= dela.aberto - 0.004 ? 'Esta fatura está coberta ✓' : dela.coberto > 0.004 ? 'Esta fatura: coberto ' + Moeda.formatar(dela.coberto) + ' de ' + Moeda.formatar(dela.aberto) : 'Esta fatura: nada coberto ainda');
+    return mk('div', 'ca-cobre', mk('p', 'ca-cobre-tit', 'Você tem ', mk('strong', null, Moeda.valor(cob.reservado)), ' de ', Moeda.valor(cob.aberto), mk('span', 'ca-cobre-sub', ' em aberto')), barra, mk('p', 'ca-cobre-dica', dicas.join(' · ')));
+  }
+  // etiquetas de um item: coberta / em parte, parcelas cobertas da compra, reservado para a compra, Reservei e Desfazer (só nos meus itens)
+  function etiquetas(i, sub) {
+    const ci = cob.itens.get(i.l.id + '#' + i.idx), cc = cob.compras.get(i.l.id);
+    if (!ci) return;
+    if (ci.coberto >= ci.aberto - 0.004) sub.append(mk('span', 'ca-tag cob', 'coberta'));
+    else if (ci.coberto > 0.004) sub.append(mk('span', 'ca-tag parte', 'em parte · ' + Moeda.formatar(ci.coberto)));
+    if (cc && cc.abertas > 1 && cc.cobertas > 0) sub.append(mk('span', 'ca-dica-i', cc.cobertas + ' de ' + cc.abertas + ' parcelas em aberto cobertas'));
+    if (i.pessoa) return;                                           // o que é de outra pessoa ela me paga: reservo só o que é meu
+    const rs = Financeiro.reservasDaCompra(m, i.l.id);
+    if (rs.length) sub.append(mk('span', 'ca-tag res', 'reservado ' + Moeda.formatar(rs.reduce((t, l) => t + l.valor, 0))), botao('Desfazer', () => desfazerReserva(rs[rs.length - 1]), 'mini ca-guardar'));
+    if (cc && cc.aberto - cc.coberto > 0.004) sub.append(botao('Reservei', () => { reservando = reservando && reservando.id === i.l.id && reservando.idx === i.idx ? null : { id: i.l.id, idx: i.idx }; painel = null; desenhar(); }, 'mini ca-guardar'));
+  }
+  // desfaz a última reserva da compra: lançamento contrário (nada é apagado)
+  function desfazerReserva(l) {
+    const e = C.estorno(l, Financeiro.novoId(), Financeiro.hojeIso()); e.referencia = l.referencia;
+    gravar([e]);
+  }
+  // "Reservei" de uma compra: quantas parcelas (das que ainda não estão cobertas, da mais antiga), de onde saiu o dinheiro e quando
+  function formReservei(i, hoje) {
+    const dinheiro = m.contas.filter(k => k.tipo === 'Ativo' && k.grupo === 'Dinheiro' && k.ativa).map(k => k.nome), id = i.l.id;
+    const fila = C.parcelar(i.k, i.l).map((p, ix) => { const ci = cob.itens.get(id + '#' + ix); return { ix, falta: ci ? Math.round((ci.aberto - ci.coberto) * 100) / 100 : 0 }; }).filter(x => x.falta > 0.004);
+    const el = mk('div', 'ca-guardar-painel'), n = entrada('number', fila.length), d = entrada('date', hoje), resumo = h('small', 'ca-dica'), de = escolha(dinheiro);
+    n.min = 1; n.max = fila.length; n.inputMode = 'numeric'; n.setAttribute('aria-label', 'Quantas parcelas'); d.max = hoje; d.setAttribute('aria-label', 'Data em que reservei');
+    const temCompra = !!i.l.data && i.l.data <= hoje;                 // a data da compra é a escolha mais comum, então já vem marcada
+    let opcao = temCompra ? 'compra' : 'hoje';
+    const campoData = mk('label', 'ca-gp-campo', mk('span', 'ca-gp-rot', 'Data em que reservei'), d); campoData.hidden = true;
+    const opcoes = mk('div', 'ca-gp-opcoes'); opcoes.setAttribute('role', 'group'); opcoes.setAttribute('aria-label', 'Quando reservei');
+    [...(temCompra ? [['compra', 'Data da compra · ' + fData.format(dataDeIso(i.l.data))]] : []), ['hoje', 'Hoje'], ['outra', 'Outra data']].forEach(([k, txt]) => {
+      const b = h('button', null, txt); b.type = 'button'; b.dataset.k = k; b.setAttribute('aria-pressed', String(k === opcao));
+      b.onclick = () => { opcao = k; opcoes.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.k === k))); campoData.hidden = k !== 'outra'; if (k === 'outra') d.focus(); };
+      opcoes.append(b);
+    });
+    const qtd = () => Math.max(1, Math.min(fila.length, Math.floor(Number(n.value)) || 1));
+    const valor = () => Math.round(fila.slice(0, qtd()).reduce((t, x) => t + x.falta, 0) * 100) / 100;
+    const atualizar = () => { const k = qtd(); resumo.textContent = (fila.length > 1 ? k + ' de ' + fila.length + ' parcelas (da ' + (fila[0].ix + 1) + '/' + i.l.parcelas + ' em diante) · ' : '') + Moeda.formatar(valor()); };
+    const passo = (txt, delta, rot) => { const b = h('button', 'ca-passo-b', txt); b.type = 'button'; b.setAttribute('aria-label', rot); b.onclick = () => { n.value = Math.max(1, Math.min(fila.length, qtd() + delta)); atualizar(); }; return b; };
+    n.oninput = atualizar; atualizar();
+    el.append(h('strong', 'ca-gp-tit', 'Reservei o dinheiro desta compra'));
+    if (fila.length > 1) el.append(mk('div', 'ca-gp-campo', mk('span', 'ca-gp-rot', 'Quantas parcelas'), mk('div', 'ca-passo', passo('−', -1, 'Uma parcela a menos'), n, passo('+', 1, 'Uma parcela a mais'))));
+    el.append(mk('div', 'ca-gp-campo', mk('span', 'ca-gp-rot', 'Quando reservei'), opcoes), campoData);
+    if (dinheiro.length > 1) el.append(campo('Separei de', de));
+    el.append(resumo, mk('div', 'ca-gp-acoes', botao('Confirmar', () => {
+      const dt = opcao === 'compra' ? i.l.data : opcao === 'hoje' ? hoje : d.value;
+      if (!dt) { msg = 'Informe a data.'; return desenhar(); }
+      gravar([{ de: de.value, para: 'Reservado fatura', valor: valor(), data: dt, descricao: 'Reservei: ' + (i.l.descricao || 'compra') + (fila.length > 1 ? ' (' + qtd() + ' de ' + fila.length + ' parcelas)' : ''), referencia: Financeiro.REF_RESERVA + id }]);
+    }, 'ca-gp-ok mini'), botao('Cancelar', () => { reservando = null; desenhar(); })));
+    return el;
+  }
   function formFatura(tipo, f, aberto, hoje, ks) {
     const el = h('div', 'ca-painel ca-guardar-painel'), reservado = Financeiro.carteira(m).reservado, dinheiro = m.contas.filter(k => k.tipo === 'Ativo' && k.grupo === 'Dinheiro' && k.ativa).map(k => k.nome);
     const valor = entrada('text', fNum.format(tipo === 'paguei' ? aberto : Math.max(0, aberto - reservado))), data = entrada('date', hoje), cartao = escolha(ks.map(k => k.nome));
@@ -214,23 +281,27 @@ Containers.registrar('cartao', ctx => {
   /* ---------- ler e gravar ---------- */
   async function carregar(forcar) {
     const r = await Financeiro.ler(!!forcar);
-    if (r.ok) { m = { contas: r.contas, lanc: r.lanc }; msg = ''; } else if (!m) msg = 'Ainda não li as abas (' + r.erro + '). Abra Transações e toque em “Criar abas e contas iniciais”.'; else msg = 'Não consegui ler: ' + r.erro;
+    if (r.ok) { m = { contas: r.contas, lanc: r.lanc }; msg = statusFila(); } else if (!m) msg = 'Ainda não li as abas (' + r.erro + '). Abra Transações e toque em “Criar abas e contas iniciais”.'; else msg = 'Não consegui ler: ' + r.erro;
     desenhar();
   }
   // grava uma ou mais linhas no Diário; cria as contas que ainda não existem: "Reservado fatura", "Assumidos" e "Empréstimo: Nome"
   const contaNova = nome => nome === 'Assumidos' ? C.conta(nome, 'Despesa') : nome === 'Reservado fatura' ? C.conta(nome, 'Ativo', 'Reservado') : nome.startsWith(Financeiro.PREF_EMP) ? C.conta(nome, 'Ativo', 'A receber') : null;
-  async function gravar(linhas) {
-    if (ocupado) return; ocupado = true; msg = 'Gravando…'; desenhar();
-    try {
-      const faltam = new Map();
-      linhas.forEach(l => [l.de, l.para].forEach(n => { const k = contaNova(n); if (k && !m.contas.some(x => x.nome === n)) faltam.set(n, k); }));
-      for (const k of faltam.values()) await Fontes.gravar('pd-contas', k, COM);
-      for (const l of linhas) await Fontes.gravar('pd-diario', Object.assign({ id: novoId() }, l), COM);
-      msg = ''; painel = null;
-    } catch (err) { msg = (err && err.message) || 'erro ao gravar'; }
-    ocupado = false; await carregar(true);
+  // as linhas entram na fila: aparecem na hora e são gravadas uma por vez, em segundo plano (Financeiro.enviar)
+  function gravar(linhas) {
+    const faltam = new Map();
+    linhas.forEach(l => [l.de, l.para].forEach(n => { const k = contaNova(n); if (k && !m.contas.some(x => x.nome === n)) faltam.set(n, k); }));
+    Financeiro.enviar(linhas.map(l => Object.assign({ id: Financeiro.novoId() }, l)), [...faltam.values()]);
+    painel = null; reservando = null; m = Financeiro.emCache() || m; msg = statusFila(); desenhar();
   }
-
+  const statusFila = () => { const e = Financeiro.statusFila(); return e.erro || (e.pendentes ? 'Gravando' + (e.pendentes > 1 ? ' (mais ' + (e.pendentes - 1) + ' na fila)' : '') + '…' : ''); };
+  // a fila andou: atualiza o que está na tela. Com um formulário aberto só troca os dados e o aviso, para não apagar o que se está digitando
+  document.addEventListener('fin-fila', () => {
+    if (!raiz.isConnected) return;
+    const c = Financeiro.emCache(); if (c) m = c;
+    msg = statusFila();
+    if (painel || reservando) { msgEl.textContent = msg; return; }
+    desenhar();
+  });
   engrenagem.onclick = () => Painel.abrir({ id: 'cfg:' + ctx.id, titulo: c().titulo, subtitulo: 'Cartão e pessoas · as mudanças valem na hora', alvo: raiz, campos: [{ chave: 'titulo', rotulo: 'Título', tipo: 'texto' }], valores: c, aoMudar: (k, v) => { ctx.ajustar({ [k]: v }); desenhar(); Painel.titulo(c().titulo); } });
   ['moeda-mudou', 'valores-ocultos'].forEach(n => document.addEventListener(n, () => { if (raiz.isConnected) desenhar(); }));
   Financeiro.criarFontes(); desenhar();

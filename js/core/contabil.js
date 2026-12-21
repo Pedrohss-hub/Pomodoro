@@ -86,14 +86,16 @@ const Contabil = (() => {
     return vencimentos(cartao, l.data, n).map((v, i) => ({ vencimento: v, valor: (base + (i === 0 ? total - base * n : 0)) / 100 }));
   }
 
-  // faturas do cartão: [{ vencimento, total, pago, aberto }]
-  function faturas(contas, lanc, nome, ate) {
+  // parcelas de um cartão com o que já foi pago (os pagamentos quitam as mais antigas; estorno vai primeiro na própria compra):
+  // [{ id (da compra), i (0, 1, 2…), n (quantas parcelas), v (vencimento), total, pago }] em centavos
+  function abatidos(contas, lanc, nome, ate) {
     const cartao = contas.find(c => c.nome === nome);
     if (!cartao || cartao.tipo !== 'Passivo') throw new Error('Não é cartão: ' + nome);
     const usados = validos(lanc, ate), itens = [], creditos = [];
     usados.forEach(l => {
       if (l.de === nome) {
-        parcelar(cartao, l).forEach(p => itens.push({ id: l.id, v: p.vencimento, total: cent(p.valor), pago: 0 }));
+        const ps = parcelar(cartao, l);
+        ps.forEach((p, i) => itens.push({ id: l.id, i, n: ps.length, v: p.vencimento, total: cent(p.valor), pago: 0 }));
       }
       if (l.para === nome) creditos.push(l);
     });
@@ -103,16 +105,75 @@ const Contabil = (() => {
       i.pago += a;
       return resto - a;
     }, valor);
-    // primeiro os estornos (na própria compra), depois o resto (nas faturas mais antigas)
     const soltos = creditos.filter(l => !l.estorna).map(l => cent(l.valor));
     creditos.filter(l => l.estorna).forEach(l => soltos.push(abater(itens.filter(i => i.id === l.estorna), cent(l.valor))));
     soltos.forEach(v => abater(itens, v));
+    return itens;
+  }
+
+  // faturas do cartão: [{ vencimento, total, pago, aberto }]
+  function faturas(contas, lanc, nome, ate) {
     const mapa = new Map();
-    itens.forEach(i => {
+    abatidos(contas, lanc, nome, ate).forEach(i => {
       const f = mapa.get(i.v) || { vencimento: i.v, total: 0, pago: 0 };
       f.total += i.total; f.pago += i.pago; mapa.set(i.v, f);
     });
     return [...mapa.values()].map(f => ({ vencimento: f.vencimento, total: f.total / 100, pago: f.pago / 100, aberto: (f.total - f.pago) / 100 }));
+  }
+
+  /* "Reservei": dinheiro separado em contas do grupo Reservado. Duas formas, as duas valem juntas:
+       - da fatura: sem referência; entra no saldo geral e cobre as parcelas em aberto da mais antiga para a mais nova;
+       - por compra: referência "reserva:<ID da compra>"; cobre primeiro as parcelas daquela compra (da mais antiga para a mais nova).
+     O que foi reservado para uma compra e depois usado para pagar fatura some sozinho (nunca passa do saldo reservado nem do que falta pagar). */
+  const REF_RESERVA = 'reserva:';
+  const reservada = (mapa, nome) => { const c = mapa.get(nome); return !!c && c.tipo === 'Ativo' && c.grupo === 'Reservado'; };
+  // reservas por compra que ainda valem (não foram estornadas), da mais antiga para a mais nova
+  function reservasDaCompra(contas, lanc, id) {
+    const mapa = new Map(contas.map(c => [c.nome, c])), ref = REF_RESERVA + id;
+    const desfeitas = new Set(lanc.filter(l => l.estorna && l.referencia === ref).map(l => l.estorna));
+    return lanc.filter(l => !l.previsto && l.referencia === ref && !l.estorna && reservada(mapa, l.para) && !desfeitas.has(l.id)).sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : 0);
+  }
+  // quanto do reservado cobre cada parcela em aberto de todos os cartões ativos. Valores em reais.
+  // { reservado, aberto, coberto, cobreAte (vencimento da última fatura inteira coberta, ou null), cobreTudo,
+  //   itens: Map('ID#i' → { aberto, coberto }), faturas: Map(vencimento → { aberto, coberto }),
+  //   compras: Map(ID → { aberto, coberto, abertas (parcelas), cobertas (parcelas inteiras), n }) }
+  function cobertura(contas, lanc, ate) {
+    const mapa = new Map(contas.map(c => [c.nome, c])), abertos = [];
+    contas.filter(c => c.tipo === 'Passivo' && c.ativa).forEach(k => abatidos(contas, lanc, k.nome, ate).forEach(i => {
+      if (i.total > i.pago) abertos.push(Object.assign({ rest: i.total - i.pago, coberto: 0 }, i));
+    }));
+    abertos.sort((a, b) => a.v < b.v ? -1 : a.v > b.v ? 1 : 0);
+    const s = emCentavos(contas, lanc, { ate });
+    let sobra = Math.max(0, contas.filter(c => reservada(mapa, c.nome)).reduce((t, c) => t + s.get(c.nome), 0));
+    const reservado = sobra, etiq = new Map();
+    validos(lanc, ate).forEach(l => {
+      if (!(l.referencia || '').startsWith(REF_RESERVA)) return;
+      const id = l.referencia.slice(REF_RESERVA.length);
+      if (!l.estorna && reservada(mapa, l.para)) etiq.set(id, (etiq.get(id) || 0) + cent(l.valor));
+      else if (l.estorna && reservada(mapa, l.de)) etiq.set(id, (etiq.get(id) || 0) - cent(l.valor));
+    });
+    const porCompra = new Map();
+    abertos.forEach(i => { if (!porCompra.has(i.id)) porCompra.set(i.id, []); porCompra.get(i.id).push(i); });
+    const dar = (i, quanto) => { const a = Math.min(quanto, i.rest - i.coberto, sobra); i.coberto += a; sobra -= a; return a; };
+    // 1) o que foi reservado para uma compra cobre aquela compra; 2) o resto do saldo cobre da mais antiga para a mais nova
+    [...porCompra.entries()].filter(([id]) => (etiq.get(id) || 0) > 0).sort((a, b) => a[1][0].v < b[1][0].v ? -1 : a[1][0].v > b[1][0].v ? 1 : 0)
+      .forEach(([id, its]) => { let t = etiq.get(id); its.forEach(i => { t -= dar(i, t); }); });
+    abertos.forEach(i => dar(i, i.rest));
+    const itens = new Map(), fats = new Map(), compras = new Map();
+    let aberto = 0, coberto = 0;
+    abertos.forEach(i => {
+      itens.set(i.id + '#' + i.i, { aberto: i.rest / 100, coberto: i.coberto / 100 });
+      const f = fats.get(i.v) || { aberto: 0, coberto: 0 }; f.aberto += i.rest; f.coberto += i.coberto; fats.set(i.v, f);
+      const c = compras.get(i.id) || { aberto: 0, coberto: 0, abertas: 0, cobertas: 0, n: i.n };
+      c.aberto += i.rest; c.coberto += i.coberto; c.abertas++; if (i.coberto >= i.rest) c.cobertas++; compras.set(i.id, c);
+      aberto += i.rest; coberto += i.coberto;
+    });
+    let cobreAte = null, cobreTudo = fats.size > 0;
+    for (const [v, f] of [...fats.entries()].sort((a, b) => a[0] < b[0] ? -1 : 1)) { if (f.coberto >= f.aberto) cobreAte = v; else { cobreTudo = false; break; } }
+    const reais = o => ({ aberto: o.aberto / 100, coberto: o.coberto / 100 });
+    compras.forEach((c, id) => compras.set(id, Object.assign(c, reais(c))));
+    fats.forEach((f, v) => fats.set(v, reais(f)));
+    return { reservado: reservado / 100, aberto: aberto / 100, coberto: coberto / 100, cobreAte, cobreTudo, itens, faturas: fats, compras };
   }
 
   // lançamento contrário (para corrigir sem apagar)
@@ -136,6 +197,6 @@ const Contabil = (() => {
     return erros;
   }
 
-  return { TIPOS, GRUPOS, COLUNAS, conta, planoInicial, saldos, balanco, resultado, vencimentos, parcelar, faturas, estorno, validar };
+  return { TIPOS, GRUPOS, COLUNAS, conta, planoInicial, saldos, balanco, resultado, vencimentos, parcelar, faturas, cobertura, reservasDaCompra, REF_RESERVA, estorno, validar };
 })();
 if (typeof module !== 'undefined') module.exports = Contabil;

@@ -16,7 +16,7 @@ Containers.registrar('lancamentos', ctx => {
   const norm = s => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const fData = new Intl.DateTimeFormat(undefined, { day: '2-digit', month: '2-digit' });
   const dataDeIso = iso => { const [a, mes, d] = iso.split('-').map(Number); return new Date(a, mes - 1, d); };
-  const novoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  const novoId = Financeiro.novoId;
   const fNum = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const achar = nome => m && m.contas.find(k => norm(k.nome) === norm(nome));
   const mapa = () => new Map(((m && m.contas) || []).map(k => [k.nome, k]));
@@ -215,7 +215,7 @@ Containers.registrar('lancamentos', ctx => {
   /* ---------- ler e gravar ---------- */
   async function carregar(forcar, manterMsg) {                      // devolve se leu
     const antes = msg; carregando = true; render(); const r = await Financeiro.ler(!!forcar); carregando = false;
-    if (r.ok) { m = { contas: r.contas, lanc: r.lanc }; msg = manterMsg ? antes : ''; if (lados && !editando) montarLados({ de: lados.de.el.value, para: lados.para.el.value }); }
+    if (r.ok) { m = { contas: r.contas, lanc: r.lanc }; msg = manterMsg ? antes : statusFila(); if (lados && !editando) montarLados({ de: lados.de.el.value, para: lados.para.el.value }); }
     else if (!m) msg = 'Ainda não li as abas (' + r.erro + '). Na primeira vez, toque em “Criar abas e contas iniciais”.';
     else msg = manterMsg ? antes : 'Não consegui ler: ' + r.erro;
     render(); return r.ok;
@@ -231,8 +231,7 @@ Containers.registrar('lancamentos', ctx => {
   }
   const comLanc = (x, fn) => ({ contas: x.contas, lanc: fn(x.lanc.slice()) });
   const gravarConta = k => Fontes.gravar('pd-contas', k, COM);
-  const campos = l => ({ id: l.id, data: l.data, descricao: l.descricao, valor: l.valor, de: l.de, para: l.para, parcelas: l.parcelas > 1 ? l.parcelas : '', previsto: l.previsto || '', estorna: l.estorna, referencia: l.referencia, obs: l.obs });
-  const limpar = o => { const r = {}; Object.entries(o).forEach(([k, v]) => { if (v !== '' && v !== false && v != null) r[k] = v; }); return r; };
+  const campos = Financeiro.campos, limpar = Financeiro.limpar;
 
   function preparar() {
     return executar('Criando abas e contas…', null, async () => {
@@ -254,7 +253,7 @@ Containers.registrar('lancamentos', ctx => {
     fValor.value = fDesc.value = ''; fParc.value = '1'; fPrev.checked = false; hoje(); op = 'Gastei'; lados = null; limparErros(); render();
   }
   function salvar() {
-    if (ocupado || !m) return;
+    if (!m || (ocupado && editando)) return;                         // lançamento novo vai para a fila de gravação e não espera o anterior
     let f; try { f = lerForm(); } catch (err) { msg = err.message; return render(); }
     const novas = [f.de.criar, f.para.criar].filter(Boolean).filter((k, i, a) => a.findIndex(x => x.nome === k.nome) === i);
     const l = { id: editando ? editando.id : novoId(), linha: editando ? editando.linha : null, data: f.data, descricao: f.descricao || (editando ? '' : op), valor: f.valor, de: f.de.nome || f.de.criar.nome, para: f.para.nome || f.para.criar.nome,
@@ -262,17 +261,20 @@ Containers.registrar('lancamentos', ctx => {
     const erro = C.validar(m.contas.concat(novas), m.lanc.filter(x => !editando || x.id !== l.id).concat(l)).find(e => e.id === l.id);
     if (erro) { msg = 'Não deu: ' + erro.erro + '.'; return render(); }
     const antes = editando; editando = null; btnCancelar.hidden = true; limparForm(); fValor.focus();
-    executar(antes ? 'Salvando…' : 'Enviando…', x => ({ contas: x.contas.concat(novas), lanc: antes ? x.lanc.map(y => y.id === l.id ? l : y) : x.lanc.concat(l) }), async () => {
+    if (!antes) { Financeiro.enviar([l], novas); m = Financeiro.emCache() || m; msg = statusFila(); return render(); }
+    executar('Salvando…', x => ({ contas: x.contas.concat(novas), lanc: antes ? x.lanc.map(y => y.id === l.id ? l : y) : x.lanc.concat(l) }), async () => {
       for (const k of novas) await gravarConta(k);
       if (antes) await Fontes.atualizar('pd-diario', l.linha, campos(l), COM); else await Fontes.gravar('pd-diario', limpar(campos(l)), COM);
     });
   }
+  const statusFila = () => { const e = Financeiro.statusFila(); return e.erro || (e.pendentes ? 'Gravando' + (e.pendentes > 1 ? ' (mais ' + (e.pendentes - 1) + ' na fila)' : '') + '…' : ''); };
+  document.addEventListener('fin-fila', () => { if (!raiz.isConnected || !m) return; const c = Financeiro.emCache(); if (c && !ocupado) m = c; msg = statusFila(); render(); });
   function mudar(l, mud, texto) {
     executar(texto, x => comLanc(x, ls => ls.map(y => y.id === l.id ? Object.assign({}, y, mud) : y)), () => Fontes.atualizar('pd-diario', l.linha, mud, COM));
   }
   function estornar(l) {
     const e = C.estorno(l, novoId(), Financeiro.hojeIso()); e.parcelas = 1; e.previsto = false; e.referencia = ''; e.obs = '';
-    executar('Estornando…', x => comLanc(x, ls => ls.concat(Object.assign({ linha: null, pendente: true }, e))), () => Fontes.gravar('pd-diario', limpar(campos(e)), COM));
+    Financeiro.enviar([e], []); m = Financeiro.emCache() || m; msg = statusFila(); render();
   }
   function editar(l) {
     editando = l; apagando = null; op = ['Reembolso'].includes(descrever(l).o) ? 'Outro' : descrever(l).o;
