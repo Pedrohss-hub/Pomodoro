@@ -86,12 +86,24 @@ const Contabil = (() => {
     return vencimentos(cartao, l.data, n).map((v, i) => ({ vencimento: v, valor: (base + (i === 0 ? total - base * n : 0)) / 100 }));
   }
 
-  // parcelas de um cartão com o que já foi pago (os pagamentos quitam as mais antigas; estorno vai primeiro na própria compra):
+  /* Pagamento com referência "fatura:AAAA-MM" (mês do vencimento) abate primeiro aquela fatura; a sobra e os pagamentos sem referência quitam as mais antigas. */
+  const REF_FATURA = 'fatura:';
+  // pagamento estornado e o seu estorno se anulam: os dois ficam fora das faturas
+  function anulados(lanc, nome) {
+    const porId = new Map(lanc.map(l => [l.id, l])), fora = new Set();
+    lanc.forEach(l => {
+      const p = l.estorna && porId.get(l.estorna);
+      if (p && !l.previsto && !p.previsto && l.de === nome && p.para === nome && !fora.has(p.id) && cent(p.valor) === cent(l.valor)) { fora.add(p.id); fora.add(l.id); }
+    });
+    return fora;
+  }
+
+  // parcelas de um cartão com o que já foi pago (estorno de compra vai primeiro na própria compra):
   // [{ id (da compra), i (0, 1, 2…), n (quantas parcelas), v (vencimento), total, pago }] em centavos
   function abatidos(contas, lanc, nome, ate) {
     const cartao = contas.find(c => c.nome === nome);
     if (!cartao || cartao.tipo !== 'Passivo') throw new Error('Não é cartão: ' + nome);
-    const usados = validos(lanc, ate), itens = [], creditos = [];
+    const fora = anulados(validos(lanc, ate), nome), usados = validos(lanc, ate).filter(l => !fora.has(l.id)), itens = [], creditos = [];
     usados.forEach(l => {
       if (l.de === nome) {
         const ps = parcelar(cartao, l);
@@ -105,8 +117,12 @@ const Contabil = (() => {
       i.pago += a;
       return resto - a;
     }, valor);
-    const soltos = creditos.filter(l => !l.estorna).map(l => cent(l.valor));
+    const soltos = [];
     creditos.filter(l => l.estorna).forEach(l => soltos.push(abater(itens.filter(i => i.id === l.estorna), cent(l.valor))));
+    creditos.filter(l => !l.estorna).forEach(l => {
+      const r = l.referencia || '', daFatura = r.startsWith(REF_FATURA) ? itens.filter(i => i.v.slice(0, 7) === r.slice(REF_FATURA.length)) : [];
+      soltos.push(abater(daFatura, cent(l.valor)));
+    });
     soltos.forEach(v => abater(itens, v));
     return itens;
   }
@@ -197,6 +213,6 @@ const Contabil = (() => {
     return erros;
   }
 
-  return { TIPOS, GRUPOS, COLUNAS, conta, planoInicial, saldos, balanco, resultado, vencimentos, parcelar, faturas, cobertura, reservasDaCompra, REF_RESERVA, estorno, validar };
+  return { TIPOS, GRUPOS, COLUNAS, conta, planoInicial, saldos, balanco, resultado, vencimentos, parcelar, faturas, cobertura, reservasDaCompra, REF_RESERVA, REF_FATURA, anulados, estorno, validar };
 })();
 if (typeof module !== 'undefined') module.exports = Contabil;

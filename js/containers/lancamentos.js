@@ -4,6 +4,7 @@
      Emprestei usa a de empréstimo; Me pagaram e Assumi pedem "Qual dívida" (já vem a do cartão, que é a mais antiga). Passar do cartão para o empréstimo: operação Outro.
    - Compra no cartão vale na data da compra, em uma linha só; as parcelas servem para montar as faturas. Previsto = ainda não aconteceu (fora dos saldos até confirmar).
    - Reservei p/ fatura: o dinheiro continua seu, separado em "Reservado fatura" (fora da carteira); Paguei a fatura pode sair dele.
+     Em "Paguei a fatura", o campo "Qual fatura" já vem na mais antiga em aberto e dá para trocar ao editar.
    - Lista do período (js/core/periodo.js) com busca e filtros; cada linha tem ✓ (confirmar previsto), R$ (receber da pessoa), ✎ (editar), ⇄ (estornar: lançamento contrário) e ✕ (apagar: aperte duas vezes).
    - Totais do período: entradas, saídas, saldo; a receber e reservado são os de agora. Tudo é calculado por js/core/financeiro.js e contabil.js.
    Configuração: { titulo }. A primeira vez: botão "Criar abas e contas iniciais". Estilo: css/lancamentos.css. Carregue depois de containers.js, fontes.js, periodo.js, moeda.js, contabil.js e financeiro.js. */
@@ -73,6 +74,22 @@ Containers.registrar('lancamentos', ctx => {
   const topo = h('div', 'lc-topo'); topo.append(tipos, acoes);
   const linhaA = h('div', 'lc-linha'), linhaB = h('div', 'lc-linha'), linhaC = h('div', 'lc-linha'), aviso = h('p', 'lc-fatura'), listas = h('div');
   linhaA.append(wValor, rotulado('Descrição', fDesc, 'lc-desc-c')); linhaC.append(wOrig, wParc, wPrev);
+  // "Qual fatura": só em "Paguei a fatura"; grava "fatura:AAAA-MM" na Referência
+  const fFat = h('select'), wFat = rotulado('Qual fatura', fFat), fMes = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
+  fFat.setAttribute('aria-label', 'Qual fatura'); linhaC.prepend(wFat);
+  function atualizarFaturas(cartao) {
+    wFat.hidden = op !== 'Paguei a fatura' || !ehCartao(cartao);
+    if (wFat.hidden || fFat.dataset.cartao === cartao) return;
+    const lista = C.faturas(m.contas, m.lanc, achar(cartao).nome), atual = editando ? editando.referencia || '' : null;
+    const item = (ch, txt) => new Option(fMes.format(dataDeIso(ch + '-01')) + txt, C.REF_FATURA + ch);
+    fFat.replaceChildren(new Option('Sem indicar (a mais antiga em aberto)', ''), ...lista.map(f => item(f.vencimento.slice(0, 7), f.aberto > 0 ? ' · falta ' + Moeda.formatar(f.aberto) : ' · paga')));
+    if (atual && ![...fFat.options].some(x => x.value === atual)) fFat.append(item(atual.slice(C.REF_FATURA.length), ''));
+    const velha = lista.find(f => f.aberto > 0);
+    fFat.value = atual !== null ? atual : velha ? C.REF_FATURA + velha.vencimento.slice(0, 7) : '';
+    fFat.dataset.cartao = cartao;
+  }
+  // referência a gravar: a fatura escolhida; se deixou de ser pagamento de fatura, a indicação sai
+  const referenciaDoForm = () => op === 'Paguei a fatura' ? (wFat.hidden ? '' : fFat.value) : editando && descrever(editando).o !== 'Paguei a fatura' ? editando.referencia : '';
   form.append(topo, linhaA, linhaB, linhaC, aviso, listas);
   let lados = null;     // { de, para }: cada um { el, ler() }
 
@@ -82,7 +99,7 @@ Containers.registrar('lancamentos', ctx => {
 
   // monta os dois lados da operação escolhida; `ini` ({ de, para }) preenche na edição
   function montarLados(ini = {}) {
-    limparErros(); linhaB.replaceChildren(wData); listas.replaceChildren();
+    limparErros(); delete fFat.dataset.cartao; linhaB.replaceChildren(wData); listas.replaceChildren();
     tipos.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.op === op)));
     const o = OPS[op], ativas = m.contas.filter(k => k.ativa), lado = (rotulo, spec, inicial) => {
       let el, ler;
@@ -121,7 +138,7 @@ Containers.registrar('lancamentos', ctx => {
   function atualizarAvisos() {
     if (!lados) return;
     const de = lados.de.el.value, comParcelas = ['Gastei', 'Emprestei', 'Outro'].includes(op) && ehCartao(de);
-    wParc.hidden = !comParcelas; wPrev.hidden = !(fData_.value > Financeiro.hojeIso() || fPrev.checked);
+    wParc.hidden = !comParcelas; atualizarFaturas(lados.para.el.value); wPrev.hidden = !(fData_.value > Financeiro.hojeIso() || fPrev.checked);
     let txt = '';
     if (comParcelas && fData_.value) { const v = C.vencimentos(achar(de), fData_.value, 1)[0]; if (v) txt = 'Cai na fatura que vence em ' + fData.format(dataDeIso(v)) + '.'; }
     const p = usaDivida() && lados.de.el.value.trim() ? dividaDe(lados.de.el.value) : null, dois = !!p && p.cartao.saldo > 0 && p.emprestimo.saldo > 0;
@@ -266,7 +283,7 @@ Containers.registrar('lancamentos', ctx => {
     let f; try { f = lerForm(); } catch (err) { msg = err.message; return render(); }
     const novas = [f.de.criar, f.para.criar].filter(Boolean).filter((k, i, a) => a.findIndex(x => x.nome === k.nome) === i);
     const l = { id: editando ? editando.id : novoId(), linha: editando ? editando.linha : null, data: f.data, descricao: f.descricao || (editando ? '' : op), valor: f.valor, de: f.de.nome || f.de.criar.nome, para: f.para.nome || f.para.criar.nome,
-      parcelas: f.parcelas, previsto: f.previsto, estorna: editando ? editando.estorna : '', referencia: editando ? editando.referencia : '', obs: editando ? editando.obs : '', pendente: true };
+      parcelas: f.parcelas, previsto: f.previsto, estorna: editando ? editando.estorna : '', referencia: referenciaDoForm(), obs: editando ? editando.obs : '', pendente: true };
     const erro = C.validar(m.contas.concat(novas), m.lanc.filter(x => !editando || x.id !== l.id).concat(l)).find(e => e.id === l.id);
     if (erro) { msg = 'Não deu: ' + erro.erro + '.'; return render(); }
     const antes = editando; editando = null; btnCancelar.hidden = true; limparForm(); fValor.focus();

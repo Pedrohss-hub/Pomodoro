@@ -1,6 +1,6 @@
 /* Contêiner "Cartão e pessoas": as FATURAS do cartão de crédito e o que as outras pessoas me devem. Tudo calculado das contas (js/core/financeiro.js e contabil.js).
-   Tela: (1) faixa de meses (cada mês = uma fatura, com total e estado: Aberta, Fechada, Futura, Vencida ou Paga ✓; "Paga" é calculado: os pagamentos quitam as faturas
-   mais antigas primeiro); (2) a fatura escolhida (total, pago, em aberto, quando fecha e vence, minha parte × de outras pessoas) e os itens dela (Tudo / Minhas / De outras pessoas);
+   Tela: (1) faixa de meses (cada mês = uma fatura, com total e estado: Aberta, Fechada, Futura, Vencida ou Paga ✓; "Paga" é calculado: cada pagamento quita a fatura que indica;
+   sobras e pagamentos sem indicação quitam as mais antigas); (2) a fatura escolhida (total, pago, em aberto, quando fecha e vence, minha parte × de outras pessoas) e os itens dela (Tudo / Minhas / De outras pessoas);
    (3) "Reservei" (separa dinheiro para a fatura, no todo ou em parte, sem sair da sua conta: vai para "Reservado fatura") e "Paguei" (quita no todo ou em parte, do reservado ou do banco);
    (4) "Quem usou": cada pessoa com o que deve agora, em DUAS dívidas separadas: Cartão (conta "A receber: Nome") e Empréstimo ("Empréstimo: Nome").
    "Recebi" (ela me pagou; já vem o cartão, que abate a fatura mais antiga, ou escolha o empréstimo; "Recebi tudo" quita as duas) e "Assumi" (eu cubro, no todo ou em parte:
@@ -57,7 +57,8 @@ Containers.registrar('cartao', ctx => {
     const meses = new Map(), mapa = new Map(m.contas.map(k => [k.nome, k])), reg = ch => { if (!meses.has(ch)) meses.set(ch, { chave: ch, total: 0, pago: 0, minha: 0, outras: 0, itens: [] }); return meses.get(ch); };
     cartoes().forEach(k => {
       C.faturas(m.contas, m.lanc, k.nome).forEach(f => { const x = reg(f.vencimento.slice(0, 7)); x.total += f.total; x.pago += f.pago; });
-      m.lanc.filter(l => !l.previsto && l.de === k.nome).forEach(l => {
+      const fora = C.anulados(m.lanc, k.nome);
+      m.lanc.filter(l => !l.previsto && l.de === k.nome && !fora.has(l.id)).forEach(l => {
         const dest = mapa.get(l.para) || {}, pessoa = dest.grupo === 'A receber' ? Financeiro.pessoaDe(dest.nome) || dest.nome : '', ps = C.parcelar(k, l);
         ps.forEach((p, i) => { const x = reg(p.vencimento.slice(0, 7)); if (pessoa) x.outras += p.valor; else x.minha += p.valor;
           x.itens.push({ l, k, pessoa, idx: i, categoria: pessoa ? '' : l.para, valor: p.valor, parcela: ps.length > 1 ? (i + 1) + '/' + ps.length : '', venc: p.vencimento, iso: p.vencimento }); });
@@ -323,7 +324,7 @@ Containers.registrar('cartao', ctx => {
     if (ks.length > 1) el.append(campo('Cartão', cartao));
     el.append(botao('Salvar', () => {
       const v = Financeiro.paraNumero(valor.value); if (!(v > 0) || !data.value) { msg = 'Informe o valor e a data.'; return desenhar(); }
-      gravar([{ de: de.value, para: tipo === 'reservei' ? 'Reservado fatura' : cartao.value, valor: v, data: data.value, descricao: (tipo === 'reservei' ? 'Reservei para a fatura de ' : 'Fatura de ') + rotLongo(f.chave) }]);
+      gravar([{ de: de.value, para: tipo === 'reservei' ? 'Reservado fatura' : cartao.value, valor: v, data: data.value, descricao: (tipo === 'reservei' ? 'Reservei para a fatura de ' : 'Fatura de ') + rotLongo(f.chave), referencia: tipo === 'paguei' ? C.REF_FATURA + f.chave : '' }]);
     }, 'ca-gp-ok mini'), botao('Cancelar', () => { painel = null; desenhar(); }));
     return el;
   }
