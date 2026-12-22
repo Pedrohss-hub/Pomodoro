@@ -229,8 +229,9 @@ const Financeiro = (() => {
     if (preset === 'saldo-mes') return { rotulos: meses, series: [{ nome: 'Saldo', valores: entrada.map((v, i) => v - gasto[i]) }] };
     if (preset === 'faturas') {   // cada parcela cai no mês do vencimento da fatura; "minha parte" = foi para despesa, "outras" = foi para "a receber"
       const n = per.tipo === 'ano' ? 12 : 6, ms = Array.from({ length: n }, (_, i) => new Date(per.inicio.getFullYear(), per.inicio.getMonth() + i, 1)), minha = new Array(n).fill(0), outras = new Array(n).fill(0);
+      const fora = new Set(m.contas.filter(k => k.tipo === 'Passivo').flatMap(k => [...C.anulados(m.lanc, k.nome)]));   // pagamento estornado não é compra
       m.lanc.filter(vale).forEach(l => {
-        const cartao = mapa.get(l.de), dest = mapa.get(l.para); if (!cartao || cartao.tipo !== 'Passivo' || !dest) return;
+        const cartao = mapa.get(l.de), dest = mapa.get(l.para); if (!cartao || cartao.tipo !== 'Passivo' || !dest || fora.has(l.id)) return;
         C.parcelar(cartao, l).forEach(p => { const i = ms.findIndex(d => d.getFullYear() + '-' + p2(d.getMonth() + 1) === p.vencimento.slice(0, 7)); if (i >= 0) (dest.grupo === 'A receber' ? outras : minha)[i] += p.valor; });
       });
       return { rotulos: ms.map(d => fMesAno.format(d)), series: [{ nome: 'Minha parte', papel: 'minha', valores: minha }, { nome: 'Outras pessoas', papel: 'outras', valores: outras }] };
