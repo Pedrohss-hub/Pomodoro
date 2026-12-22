@@ -56,14 +56,18 @@ const Periodo = (() => {
     const nav = h('div', 'pg-nav'); nav.append(ant, rot, prox, hojeB);
     // ↻ relê da planilha, na hora, as fontes já usadas (ignora o cache de 10 min)
     const atu = h('button', 'pg-hoje', '↻ Atualizar'); atu.type = 'button'; atu.title = 'Ler a planilha de novo';
+    atu.style.whiteSpace = 'normal'; atu.style.maxWidth = '100%';   // o aviso com o nome da aba não pode sair da tela
     atu.onclick = async () => {
       atu.disabled = true; atu.textContent = 'Lendo…';
       const ids = Fontes.lista().map(f => f.id).filter(id => ['pd-contas', 'pd-diario'].includes(id) || Fontes.registrosEmCache(id));
       const res = await Promise.allSettled(ids.map(id => Fontes.ler(id, { forcar: true })));
-      atu.disabled = false; atu.textContent = res.some(r => r.status === 'rejected') ? '⚠ Falhou' : '✓ Atualizado';
-      setTimeout(() => { atu.textContent = '↻ Atualizar'; }, 2500);
+      // se alguma leitura falhar, diz qual aba da planilha e o motivo
+      const falhas = res.map((r, i) => r.status === 'rejected' ? { aba: (Fontes.obter(ids[i]) || {}).aba || ids[i], motivo: (r.reason && r.reason.message) || String(r.reason) } : null).filter(Boolean);
+      atu.disabled = false; atu.textContent = falhas.length ? '⚠ Falhou: ' + falhas.map(f => f.aba).join(', ') : '✓ Atualizado';
+      atu.title = falhas.length ? falhas.map(f => f.aba + ': ' + f.motivo).join('\n') : 'Ler a planilha de novo';
+      setTimeout(() => { atu.textContent = '↻ Atualizar'; }, falhas.length ? 10000 : 2500);
     };
-    raiz.append(seg, nav, atu);
+    raiz.style.flexWrap = 'wrap'; raiz.style.maxWidth = '100%'; raiz.append(seg, nav, atu);
     const desenhar = () => { rot.textContent = atual().rotulo; hojeB.hidden = ehHoje(); botoes.forEach(b => { const on = b.dataset.tipo === est.tipo; b.classList.toggle('ativo', on); b.setAttribute('aria-pressed', String(on)); }); };
     document.addEventListener('periodo-mudou', desenhar); desenhar();
     return raiz;
