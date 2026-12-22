@@ -149,14 +149,16 @@ const Contabil = (() => {
     const desfeitas = new Set(lanc.filter(l => l.estorna && l.referencia === ref).map(l => l.estorna));
     return lanc.filter(l => !l.previsto && l.referencia === ref && !l.estorna && reservada(mapa, l.para) && !desfeitas.has(l.id)).sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : 0);
   }
-  // quanto do reservado cobre cada parcela em aberto de todos os cartões ativos. Valores em reais.
+  // quanto do reservado cobre cada parcela em aberto das MINHAS compras, em todos os cartões ativos. Valores em reais.
   // { reservado, aberto, coberto, cobreAte (vencimento da última fatura inteira coberta, ou null), cobreTudo,
   //   itens: Map('ID#i' → { aberto, coberto }), faturas: Map(vencimento → { aberto, coberto }),
   //   compras: Map(ID → { aberto, coberto, abertas (parcelas), cobertas (parcelas inteiras), n }) }
   function cobertura(contas, lanc, ate) {
     const mapa = new Map(contas.map(c => [c.nome, c])), abertos = [];
+    // só as minhas compras: o que é de outra pessoa (vai para "A receber") não entra na cobertura
+    const deOutros = new Set(lanc.filter(l => (mapa.get(l.para) || {}).grupo === 'A receber').map(l => l.id));
     contas.filter(c => c.tipo === 'Passivo' && c.ativa).forEach(k => abatidos(contas, lanc, k.nome, ate).forEach(i => {
-      if (i.total > i.pago) abertos.push(Object.assign({ rest: i.total - i.pago, coberto: 0 }, i));
+      if (i.total > i.pago && !deOutros.has(i.id)) abertos.push(Object.assign({ rest: i.total - i.pago, coberto: 0 }, i));
     }));
     abertos.sort((a, b) => a.v < b.v ? -1 : a.v > b.v ? 1 : 0);
     const s = emCentavos(contas, lanc, { ate });

@@ -5,7 +5,7 @@
    (4) "Quem usou": cada pessoa com o que deve agora, em DUAS dívidas separadas: Cartão (conta "A receber: Nome") e Empréstimo ("Empréstimo: Nome").
    "Recebi" (ela me pagou; já vem o cartão, que abate a fatura mais antiga, ou escolha o empréstimo; "Recebi tudo" quita as duas) e "Assumi" (eu cubro, no todo ou em parte:
    "Ajudei" vira despesa minha; "Vira empréstimo" passa do cartão para o empréstimo e ela continua devendo). Compra parcelada aparece uma parcela por fatura.
-   "Você tem X de Y" (na fatura): o que está reservado frente ao que falta pagar (parcelas atuais e futuras); o reservado cobre as parcelas da mais antiga para a mais nova.
+   "Você tem X de Y" (na fatura): o que está reservado frente ao que falta pagar das minhas compras (parcelas atuais e futuras); o reservado cobre as parcelas da mais antiga para a mais nova.
    Nos itens: etiqueta "coberta" / "em parte"; "Reservei" por compra (quantas parcelas, data) e "Desfazer". Tudo que se grava entra numa fila e aparece na hora (Financeiro.enviar).
    Card "Eu": categorias, parcelas (desta fatura e das que vêm, mês a mês) e os itens da fatura (com Reservei). Card da pessoa: cartão por fatura (paga, em parte, aberta), empréstimo, "Já pagou" e "Eu assumi";
    "Assumi" pode ser ligado a uma fatura ou compra (Referência fatura:AAAA-MM ou compra:ID); sem ligar, quita a parcela mais antiga.
@@ -266,7 +266,7 @@ Containers.registrar('cartao', ctx => {
     else dicas.push('Ainda não cobre uma fatura inteira.');
     const dela = [...cob.faturas].filter(([v]) => v.slice(0, 7) === f.chave).reduce((t, [, x]) => ({ aberto: t.aberto + x.aberto, coberto: t.coberto + x.coberto }), { aberto: 0, coberto: 0 });
     if (dela.aberto > 0.004) dicas.push(dela.coberto >= dela.aberto - 0.004 ? 'Esta fatura está coberta ✓' : dela.coberto > 0.004 ? 'Esta fatura: coberto ' + Moeda.formatar(dela.coberto) + ' de ' + Moeda.formatar(dela.aberto) : 'Esta fatura: nada coberto ainda');
-    return mk('div', 'ca-cobre', mk('p', 'ca-cobre-tit', 'Você tem ', mk('strong', null, Moeda.valor(cob.reservado)), ' de ', Moeda.valor(cob.aberto), mk('span', 'ca-cobre-sub', ' em aberto')), barra, mk('p', 'ca-cobre-dica', dicas.join(' · ')));
+    return mk('div', 'ca-cobre', mk('p', 'ca-cobre-tit', 'Você tem ', mk('strong', null, Moeda.valor(cob.reservado)), ' de ', Moeda.valor(cob.aberto), mk('span', 'ca-cobre-sub', ' em aberto nas minhas compras')), barra, mk('p', 'ca-cobre-dica', dicas.join(' · ')));
   }
   // etiquetas de um item: coberta / em parte, parcelas cobertas da compra, reservado para a compra, Reservei e Desfazer (só nos meus itens)
   function etiquetas(i, sub) {
