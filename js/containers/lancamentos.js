@@ -172,7 +172,16 @@ Containers.registrar('lancamentos', ctx => {
     if (filtro.quem === 'outras' && !(ePessoa(l.de) || ePessoa(l.para))) return false;
     return !filtro.q || norm([l.descricao, l.de, l.para, l.obs, d.o].join(' ')).includes(norm(filtro.q));
   };
-  function render() {
+  function render() { guardandoRolagem(renderInterno); }
+  // redesenhar não pode mexer na rolagem: segura a altura e volta para onde você estava (o celular pulava para cima)
+  function guardandoRolagem(fazer) {
+    const y = window.scrollY, h0 = raiz.offsetHeight; raiz.style.minHeight = h0 + 'px';
+    try { fazer(); } finally {
+      const volta = () => { raiz.style.minHeight = ''; if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); };
+      volta(); requestAnimationFrame(volta); setTimeout(volta, 150);
+    }
+  }
+  function renderInterno() {
     titulo.textContent = c().titulo; listaEl.replaceChildren(); vazio.replaceChildren(); vazio.hidden = form.hidden = filtros.hidden = contasEl.hidden = true; totaisEl.replaceChildren();
     msgEl.textContent = msg || (carregando ? 'Sincronizando com a planilha…' : '');
     if (!m) { vazio.hidden = false; vazio.append(botao('Criar abas e contas iniciais', preparar, 'lc-salvar'), botao('Tentar de novo', () => carregar(true), 'mini')); return; }

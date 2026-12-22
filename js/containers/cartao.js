@@ -70,7 +70,16 @@ Containers.registrar('cartao', ctx => {
     return f.total > 0 && f.total - f.pago < 0.005 && (e === 'fechada' || e === 'vencida') ? 'paga' : e;
   };
 
-  function desenhar() {
+  function desenhar() { guardandoRolagem(desenharInterno); }
+  // redesenhar não pode mexer na rolagem: segura a altura e volta para onde você estava (o celular pulava para cima)
+  function guardandoRolagem(fazer) {
+    const y = window.scrollY, h0 = raiz.offsetHeight; raiz.style.minHeight = h0 + 'px';
+    try { fazer(); } finally {
+      const volta = () => { raiz.style.minHeight = ''; if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); };
+      volta(); requestAnimationFrame(volta); setTimeout(volta, 150);
+    }
+  }
+  function desenharInterno() {
     titulo.textContent = c().titulo; msgEl.textContent = msg; corpo.replaceChildren(); avisoEl.hidden = true;
     if (!m) { avisoEl.hidden = false; avisoEl.textContent = msg ? '' : 'Carregando…'; return; }
     const hoje = Financeiro.hojeIso(), todos = m.contas.filter(k => k.tipo === 'Passivo' && k.ativa);
