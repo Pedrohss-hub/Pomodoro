@@ -152,6 +152,28 @@ Containers.registrar('cartao', ctx => {
     const assumiu = l => l.para === 'Assumidos' || (!!cartao && l.de === cartao.nome && l.para.startsWith(PE));
     return { cartao, emp, itens, pagou: saidas.filter(l => !assumiu(l)), assumiu: saidas.filter(assumiu) };
   }
+  // folha só com os dados da pessoa, impressa pelo próprio navegador ("Salvar como PDF"): fatura escolhida + atrasados
+  function gerarFatura(nome, sit, p) {
+    const mes = mesSel, din = c => Moeda.formatar(c / 100), falta = g => g.reduce((t, y) => t + y.total - y.pago, 0), total = g => g.reduce((t, y) => t + y.total, 0);
+    const doMes = sit.itens.filter(y => y.i.venc.slice(0, 7) === mes), atras = sit.itens.filter(y => y.i.venc.slice(0, 7) < mes && y.pago < y.total), depois = sit.itens.filter(y => y.i.venc.slice(0, 7) > mes && y.pago < y.total);
+    const tabela = (lista, col, valor) => { const tb = h('tbody'); lista.slice().sort((a, b) => a.i.l.data < b.i.l.data ? -1 : 1).forEach(y => tb.append(mk('tr', null, mk('td', null, fData.format(dataDeIso(y.i.l.data))), mk('td', null, (y.i.parcela ? (y.i.l.descricao || '').replace(/\s+\d+\/\d+$/, '') || '(sem descrição)' : y.i.l.descricao || '(sem descrição)') + (y.i.parcela ? ' · parcela ' + y.i.parcela : '')), mk('td', 'v', din(valor(y))))));
+      return mk('table', null, mk('thead', null, mk('tr', null, mk('th', null, 'Data'), mk('th', null, 'Compra'), mk('th', 'v', col))), tb); };
+    const linha = (rot, c, cls) => mk('div', 'ff-linha' + (cls ? ' ' + cls : ''), mk('span', null, rot), mk('span', null, din(c)));
+    const folha = mk('div', 'folha-fatura', mk('h1', null, 'Fatura de ' + nome), mk('p', 'ff-sub', rotLongo(mes) + (doMes.length ? ' · vence em ' + fData.format(dataDeIso(doMes[0].i.venc)) : '') + ' · gerada em ' + fData.format(dataDeIso(Financeiro.hojeIso()))));
+    if (doMes.length) folha.append(tabela(doMes, 'Valor', y => y.total), linha('Compras do mês', total(doMes)));
+    else folha.append(mk('p', null, 'Sem compras nesta fatura.'));
+    if (total(doMes) > falta(doMes)) folha.append(linha('Já abatido', falta(doMes) - total(doMes)));
+    if (atras.length) folha.append(mk('h2', null, 'Atrasado de meses anteriores'), tabela(atras, 'Falta', y => y.total - y.pago), linha('Atrasado', falta(atras)));
+    folha.append(linha('Total a pagar (R$)', falta(doMes) + falta(atras), 'ff-total'));
+    if (depois.length) folha.append(linha('Próximas parcelas (meses seguintes)', falta(depois)));
+    if (p && p.emprestimo.saldo > 0) folha.append(linha('Empréstimo em aberto (à parte)', Math.round(p.emprestimo.saldo * 100)));
+    // a folha só sai no próximo toque: no celular a impressão lê a página depois que print() volta
+    const titulo = document.title, limpar = () => { folha.remove(); document.body.classList.remove('imprimindo-fatura'); document.title = titulo; };
+    document.querySelectorAll('.folha-fatura').forEach(e => e.remove());
+    document.body.append(folha); document.body.classList.add('imprimindo-fatura'); document.title = 'Fatura ' + nome + ' ' + mes;
+    setTimeout(() => document.addEventListener('pointerdown', limpar, { once: true }), 500);
+    window.print();
+  }
   // o que ainda dá para ligar o "Assumi": faturas e compras com parcela em aberto: [{ valor: 'fatura:AAAA-MM' | 'compra:ID', rot, rest }]
   function alvosDe(sit) {
     const fat = new Map(), comp = new Map();
@@ -215,6 +237,7 @@ Containers.registrar('cartao', ctx => {
     }
     const p = devPor.get(x.chave), topo = mk('div', 'ca-painel-topo', mk('strong', 'ca-painel-nome', x.nome), p ? mk('span', 'ca-painel-tot', 'deve ', Moeda.valor(p.saldo)) : mk('span', 'ca-painel-tot', 'quitado ✓'));
     if (p) { topo.append(botao('Recebi', () => { painel = { tipo: 'recebi', p }; desenhar(); }), botao('Recebi tudo', () => { painel = { tipo: 'recebi', p, tudo: true }; desenhar(); }), botao('Assumi', () => { painel = { tipo: 'assumi', p }; desenhar(); })); }
+    topo.append(botao('Gerar fatura', () => gerarFatura(x.nome, situacao(x.chave), p)));
     pn.append(topo); if (p && painel && painel.p && painel.p.conta === p.conta) pn.append(formPessoa(painel.tipo, p, painel.tudo)); pn.append(pc);
     const hoje = Financeiro.hojeIso(), sit = situacao(x.chave);
     const tabela = lista => { const tab = h('table', 'ca-tab'), tb = h('tbody');           // dívida em aberto (empréstimo)

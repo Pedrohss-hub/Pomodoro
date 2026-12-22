@@ -264,3 +264,19 @@
 .lc-reservadas { margin-top: .7rem; border-top: 1px dashed var(--line); }
 .lc-reservadas > summary { padding: .55rem .2rem; font-size: .85rem; color: var(--soft); cursor: pointer; }
 .lc-reservadas .lc-item { opacity: .65; }
+/* Folha "Gerar fatura": só aparece na impressão, sempre clara */
+.folha-fatura { display: none; }
+@media print {
+  html, body.imprimindo-fatura { background: #fff !important; }
+  body.imprimindo-fatura > :not(.folha-fatura) { display: none !important; }
+  body.imprimindo-fatura > .folha-fatura { display: block; color: #111; font-size: 12pt; max-width: 170mm; margin: 0 auto; padding: 8mm; }
+  .folha-fatura h1 { font-size: 18pt; margin: 0; }
+  .folha-fatura h2 { font-size: 13pt; margin: 6mm 0 0; }
+  .folha-fatura .ff-sub { color: #555; margin: 1mm 0 5mm; }
+  .folha-fatura table { width: 100%; border-collapse: collapse; }
+  .folha-fatura th, .folha-fatura td { text-align: left; padding: 1.5mm 2mm 1.5mm 0; border-bottom: 1px solid #ddd; }
+  .folha-fatura .v { text-align: right; white-space: nowrap; }
+  .folha-fatura tr, .folha-fatura .ff-linha { break-inside: avoid; }
+  .folha-fatura .ff-linha { display: flex; justify-content: space-between; gap: 4mm; margin-top: 2mm; }
+  .folha-fatura .ff-total { font-size: 15pt; font-weight: 700; border-top: 2px solid #111; padding-top: 2mm; margin-top: 4mm; }
+}
