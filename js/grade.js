@@ -198,7 +198,9 @@ EDM0685|Experimentação e Modelagem|1|2|EST`;
     const alca = el('span', 'pl-alca', '⋮⋮'); alca.title = 'Arraste por aqui';
     lado.append(chk, alca);
     l1.append(lado);
-    if (d.nota != null) lado.prepend(el('span', 'pl-nota' + (d.rf || d.nota < 5 ? ' baixa' : ''), d.nota.toLocaleString('pt-BR')));
+    const pn = d.nota == null && window.Vinculo ? Vinculo.parcial(d) : null;    // ~ = nota parcial, pelas avaliações
+    const nt = d.nota != null ? d.nota : pn && pn.n;
+    if (nt != null) lado.prepend(el('span', 'pl-nota' + (d.rf || (pn && pn.rf) || nt < 5 ? ' baixa' : ''), (pn ? '~' : '') + nt.toLocaleString('pt-BR')));
 
     const nome = el('div', 'pl-nome' + (d.nome ? '' : ' sem'), d.nome || '(sem nome)');
     const rod = el('div', 'pl-rod');
@@ -338,7 +340,12 @@ EDM0685|Experimentação e Modelagem|1|2|EST`;
   }
 
   function desenhar() { desenharResumo(); desenharReqs(); desenharQuadro(); desenharBanco(); sincronizarControles(); document.dispatchEvent(new Event('grade-mudou')); }
-  window.Grade = { lista: () => G.dis, atual: () => atualEf(), salvar: () => { salvar(); desenhar(); } };
+  window.Grade = {
+    lista: () => G.dis, atual: () => atualEf(), salvar: () => { salvar(); desenhar(); },
+    quadro: () => desenharQuadro(),
+    definirAtual: p => { G.atual = p; salvar(); desenhar(); },
+    nova: (nome, periodo) => { G.dis.push(normalizar({ nome, periodo, tipo: 'ele', aula: 4 })); salvar(); desenhar(); }
+  };
 
   /* ---------- arrastar (mouse, caneta e toque) ---------- */
   let drag = null, supClick = false, raf = 0;

@@ -91,7 +91,7 @@ Containers.registrar('horario', ctx => {
     if (a === 'renomear') { const nome = (prompt('Nome do semestre:', sm.nome) || '').trim(); if (nome) { sm.nome = nome; Semestre.salvar(); } return; }
     if (a === 'atual') {
       if (!confirm('Tornar “' + sm.nome + '” o semestre atual? O container de notas passa a mostrar as disciplinas dele. O semestre anterior continua guardado aqui.')) return;
-      Semestre.tornarVigente(atual); Semestre.salvar(); return;
+      Semestre.tornarVigente(atual); Grade.definirAtual(sm.periodo); Semestre.salvar(); return;
     }
     if (a === 'excluir') {
       if (!confirm('Excluir “' + sm.nome + '” e as ' + Semestre.doSemestre(atual).length + ' disciplina(s) dele? (nada muda no Sheets)')) return;
@@ -213,6 +213,8 @@ Containers.registrar('horario', ctx => {
     rascunho = { nome: d ? d.nome : '', codigo: d ? d.codigo : '', cor: d ? d.cor : '', horarios: d ? d.horarios.map(x => Object.assign({}, x)) : [] };
     qd('.hd-tit').textContent = d ? 'Editar disciplina' : 'Nova disciplina';
     qd('.hd-nome').value = rascunho.nome; qd('.hd-cod').value = rascunho.codigo;
+    qd('.hd-nome').disabled = qd('.hd-cod').disabled = !!(d && d.gid);   // nome e código vêm do planejador
+    qd('.hd-del').textContent = d && d.gid ? 'Tirar do período' : 'Excluir';
     qd('.hd-cor').value = /^#[0-9a-f]{6}$/i.test(rascunho.cor) ? rascunho.cor : '#3b82c4';
     qd('.hd-cor').dataset.mudou = rascunho.cor ? '1' : '';
     qd('.hd-del').hidden = !d; qd('.hd-erro').hidden = true;
@@ -225,6 +227,11 @@ Containers.registrar('horario', ctx => {
   qd('.hd-cancel').onclick = () => dlg.close();
   qd('.hd-del').onclick = () => {
     const d = Semestre.achar(editId);
+    const g = d && Grade.lista().find(x => x.id === d.gid);
+    if (g) {
+      if (!confirm('Tirar ' + (g.nome || g.codigo) + ' deste período? Volta para “Sem período”; horários e notas ficam guardados.')) return;
+      g.periodo = null; dlg.close(); Grade.salvar(); return;
+    }
     if (!d || !confirm('Excluir ' + (d.nome || d.codigo || 'esta disciplina') + '? As notas e horários dela também saem daqui (nada muda no Sheets).')) return;
     Semestre.apagar(editId); Semestre.salvar(); dlg.close();
   };
@@ -247,7 +254,7 @@ Containers.registrar('horario', ctx => {
     const alvo = ev.target.closest('[data-id]'), aba = ev.target.closest('[data-sem]'), ac = ev.target.closest('[data-acao]');
     if (aba) { sel = aba.dataset.sem; desenhar(); }
     else if (ac) acaoSemestre(ac.dataset.acao);
-    else if (ev.target.closest('.hor-nova')) abrir(null);
+    else if (ev.target.closest('.hor-nova')) Vinculo.escolher(semSel());
     else if (alvo) abrir(alvo.dataset.id);
   });
 

@@ -75,7 +75,9 @@ const Semestre = (() => {
      (ou passados), só com horários. "Tornar atual" troca o vigente quando o novo semestre começar. */
   const semestres = () => D.semestres;
   const vigente = () => D.vigente;
-  const doSemestre = id => D.disciplinas.filter(d => d.sem === id);
+  let visivel = () => true;                                          // o Vínculo esconde as que saíram do período
+  const filtrar = f => { visivel = f; };
+  const doSemestre = id => D.disciplinas.filter(d => d.sem === id && visivel(d));
   const novoSemestre = nome => { const s = { id: novoId(), nome: nome || 'Próximo semestre' }; D.semestres.push(s); return s; };
   const tornarVigente = id => { if (D.semestres.some(x => x.id === id)) D.vigente = id; };
   const apagarSemestre = id => {                                  // nunca apaga o vigente nem o último que sobra
@@ -205,5 +207,5 @@ const Semestre = (() => {
     };
   }
 
-  return { REC_ID, recConfig, dados, salvar, achar, nova, apagar, semestres, vigente, doSemestre, novoSemestre, tornarVigente, apagarSemestre, novoItem, cor, calcular, minutos, hora, formatar, numero };
+  return { filtrar, REC_ID, recConfig, dados, salvar, achar, nova, apagar, semestres, vigente, doSemestre, novoSemestre, tornarVigente, apagarSemestre, novoItem, cor, calcular, minutos, hora, formatar, numero };
 })();

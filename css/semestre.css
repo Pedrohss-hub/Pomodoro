@@ -151,3 +151,8 @@
   .hor-link:hover { color: var(--ink); } .hor-link.perigo:hover { color: var(--erro); }
   .hor-abas-acoes[hidden] { display: none; }
   .not-card .not-pres-linha input[type="text"] { width: 3.6rem; }
+/* escolher disciplina do planejador (js/core/vinculo.js) */
+.dlg-vin .vin-lista { display: flex; flex-direction: column; max-height: 50vh; overflow: auto; margin-top: .5rem; }
+.dlg-vin .vin-item { display: grid; grid-template-columns: 6rem 1fr auto; gap: .5rem; flex: none; text-align: left; padding: .5rem .25rem; border: 0; border-bottom: 1px solid var(--line); background: none; color: inherit; font: inherit; font-size: .85rem; cursor: pointer; }
+.dlg-vin .vin-item.nova { display: block; color: var(--destaque); font-weight: 600; }
+.dlg-vin .vin-item:hover, .dlg-vin .vin-item:focus-visible { background: color-mix(in srgb, var(--destaque) 10%, transparent); }

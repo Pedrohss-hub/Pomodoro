@@ -354,11 +354,7 @@ Containers.registrar('notas', ctx => {
     q('.not-lista').replaceChildren(...Semestre.doSemestre(Semestre.vigente()).map(cartao));
   }
 
-  q('.not-nova').onclick = () => {
-    const nome = (prompt('Nome da disciplina:') || '').trim();
-    if (!nome) return;
-    abertos.add(Semestre.nova(nome, Semestre.vigente()).id); Semestre.salvar();
-  };
+  q('.not-nova').onclick = () => Vinculo.escolher(Semestre.vigente());
   document.addEventListener('semestre-mudou', () => { if (!silencio) montar(); });
 
   /* ---------- ⚙: título e regras do semestre ---------- */

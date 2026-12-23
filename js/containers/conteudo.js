@@ -236,7 +236,7 @@ Containers.registrar('conteudo', ctx => {
     const d = Semestre.nova(nome, semSel()); abertos.add(d.id); adicionando = false; q('.cn-nova-nome').value = '';
     salvar(true);
   }
-  q('.cn-nova').onclick = abrirNova;
+  q('.cn-nova').onclick = () => Vinculo.escolher(semSel());
   q('.cn-nova-ok').onclick = criarDisc;
   q('.cn-nova-cancel').onclick = fecharNova;
   q('.cn-nova-nome').addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); criarDisc(); } else if (ev.key === 'Escape') fecharNova(); });
