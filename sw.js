@@ -1,7 +1,9 @@
 /* Service worker do Painel de Estudos
    Para forçar a atualização do app em todos os aparelhos, mude o número da VERSAO. */
-const VERSAO = '134';
-const CACHE = 'painel-estudos-' + VERSAO;
+importScripts('./foco/versao.js');   // versão e arquivos da página Foco
+
+const VERSAO = '135';
+const CACHE = 'painel-estudos-' + VERSAO + '-foco' + self.FOCO.versao;
 
 const ARQUIVOS = [
   './',
@@ -9,15 +11,12 @@ const ARQUIVOS = [
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',
-  './css/base.css?v=8',
+  './css/base.css?v=9',
   './css/grade.css?v=10',
   './css/grade-tema.css?v=2',
   './css/planilha.css?v=16',
-  './css/graficos.css?v=9',
   './css/layout.css?v=15',
   './css/financeiro.css?v=5',
-  './css/agenda.css?v=10',
-  './css/calendario.css?v=4',
   './css/aparencia.css?v=5',
   './css/categorias.css?v=4',
   './css/fontes.css?v=4',
@@ -35,12 +34,9 @@ const ARQUIVOS = [
   './js/core/campos.js?v=2',
   './js/core/painel.js?v=7',
   './js/core/legado.js?v=1',
-  './js/pomodoro.js?v=11',
-  './js/planilha.js?v=5',
   './js/grade.js?v=10',
   './js/core/vinculo.js?v=2',
   './js/grade-medias.js?v=4',
-  './js/containers/graficos.js?v=22',
   './js/core/armazem.js?v=1',
   './js/core/fontes.js?v=9',
   './js/core/contabil.js?v=5',
@@ -65,8 +61,6 @@ const ARQUIVOS = [
   './js/core/topicos.js?v=1',
   './js/core/semestre.js?v=6',
   './js/containers/fixo.js?v=5',
-  './js/containers/agenda.js?v=13',
-  './js/containers/calendario.js?v=11',
   './js/containers/horario.js?v=5',
   './js/containers/notas.js?v=8',
   './js/containers/conteudo.js?v=4',
@@ -80,16 +74,17 @@ const ARQUIVOS = [
   './js/containers/evolucao.js?v=2',
   './js/containers/anual.js?v=2',
   './js/containers/planejar.js?v=2',
-  './js/paginas.js?v=28',
+  './js/paginas.js?v=29',
   './js/sincronia.js?v=1',
-  './js/aparencia.js?v=2'
+  './js/aparencia.js?v=2',
+  ...self.FOCO.arquivos
 ];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
     caches.open(CACHE)
       // um arquivo que falhe não impede a instalação dos outros
-      .then((c) => Promise.all(ARQUIVOS.map((u) => c.add(u).catch(() => {}))))
+      .then((c) => Promise.all(ARQUIVOS.map((u) => c.add(new Request(u, { cache: 'reload' })).catch(() => {}))))
       .then(() => self.skipWaiting())
   );
 });
