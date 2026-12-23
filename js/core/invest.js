@@ -32,6 +32,7 @@
      Invest.config()  Invest.definirConfig({ taxa, meta })      Invest.chave()  Invest.definirChave('…')
      Invest.carteira(registrosPosicoes, lancamentos, { taxa, hoje })   → { itens: [{ ativo, classe, linha, quantidade, precoMedio, preco, saldo, atualizado, atual, investido, resultado, resultadoPct, fixa, zerado }],
                                                           total: { atual, investido, resultado, resultadoPct, fixa } }
+     Invest.atualizarCdi(desde, hoje)               busca o CDI diário; a carteira usa nos saldos que têm "% do CDI"
      Invest.alocacao(itens, registrosMetas, { meta })  → { classes: [{ classe, atual, pct, ideal, diferenca, falta }], patrimonio, meta, faltaMeta, pctMeta }
      Invest.rendimentoFixa(aportes, taxa, hoje)     soma do rendimento hipotético de [{ iso, valor }]
      Invest.paraNumero(texto)
@@ -44,7 +45,8 @@ const Invest = (() => {
     { chave: 'precoMedio', cabecalho: 'Preço médio', tipo: 'numero' },
     { chave: 'preco', cabecalho: 'Preço atual', tipo: 'numero' },
     { chave: 'saldo', cabecalho: 'Saldo atual', tipo: 'numero' },
-    { chave: 'atualizado', cabecalho: 'Atualizado em', tipo: 'data' }
+    { chave: 'atualizado', cabecalho: 'Atualizado em', tipo: 'data' },
+    { chave: 'cdi', cabecalho: '% do CDI', tipo: 'numero', opcional: true }
   ];
   const CAMPOS_METAS = [
     { chave: 'classe', cabecalho: 'Classe', tipo: 'categoria', obrigatorio: true },
@@ -75,9 +77,22 @@ const Invest = (() => {
     const r = num(taxa); if (r == null || r < 0) return 0;
     return aportes.reduce((s, a) => s + a.valor * (Math.pow(1 + r / 100, dias(a.iso, hoje) / 365) - 1), 0);
   }
+  /* CDI diário do Banco Central (série 12, sem chave). Guardado neste aparelho e buscado no máximo uma vez por dia. */
+  const lerCdi = () => { try { return JSON.parse(localStorage.getItem('inv-cdi')) || null; } catch (e) { return null; } };
+  const br = iso => iso.split('-').reverse().join('/');
+  async function atualizarCdi(desde, hoje) {
+    const c = lerCdi(); if (c && c.em === hoje && c.de <= desde) return;
+    const r = await fetch('https://api.bcb.gov.br/dados/serie/bcdata.sgs.12/dados?formato=json&dataInicial=' + br(desde) + '&dataFinal=' + br(hoje));
+    if (!r.ok && r.status !== 404) throw new Error('o Banco Central respondeu ' + r.status);     // 404 = sem dia útil no período
+    const v = r.ok ? (await r.json()).map(x => [String(x.data).split('/').reverse().join('-'), Number(x.valor)]).filter(x => Number.isFinite(x[1])) : [];
+    try { localStorage.setItem('inv-cdi', JSON.stringify({ em: hoje, de: desde, v })); } catch (e) { /* sem localStorage */ }
+  }
+  // quanto 1 real virou de `desde` (saldo conferido nesse dia) até `hoje`, rendendo `pct` % do CDI
+  const fatorCdi = (serie, pct, desde, hoje) => (serie || []).reduce((f, [d, v]) => (d >= desde && d < hoje ? f * (1 + v / 100 * pct / 100) : f), 1);
   function carteira(registros, lancamentos, op = {}) {
     const hoje = op.hoje || (typeof Financeiro !== 'undefined' ? Financeiro.hojeIso() : new Date().toISOString().slice(0, 10));
     const aportes = lancamentos ? Financeiro.aportes(lancamentos, hoje) : [];   // lancamentos = { contas, lanc } de Financeiro.ler
+    const serie = op.cdi || (lerCdi() || {}).v;
     const itens = (registros || []).map(r => {
       const ativo = String(r.ativo == null ? '' : r.ativo).trim(); if (!ativo) return null;
       const qtd = num(r.quantidade), pm = num(r.precoMedio), preco = num(r.preco), saldo = num(r.saldo);
@@ -86,10 +101,11 @@ const Invest = (() => {
       let atual = null, investido = null;
       if (qtd != null && qtd > 0 && preco != null) { atual = qtd * preco; investido = pm != null ? qtd * pm : (meus.length ? somaAportes : null); }
       else if (qtd != null && qtd > 0 && saldo != null) { atual = saldo; investido = pm != null ? qtd * pm : (meus.length ? somaAportes : null); }
-      else if (saldo != null) { atual = saldo; investido = meus.length ? somaAportes : null; }
+      else if (saldo != null) { const pct = num(r.cdi), de = r.atualizado && r.atualizado.iso;
+        atual = pct > 0 && de ? Math.round(saldo * fatorCdi(serie, pct, de, hoje) * 100) / 100 : saldo; investido = meus.length ? somaAportes : null; }
       else if (qtd != null && qtd > 0 && pm != null) { atual = qtd * pm; investido = atual; }                         // sem cotação ainda: vale o que pagou
       const resultado = atual != null && investido != null ? atual - investido : null;
-      const it = { ativo, classe: String(r.classe == null ? '' : r.classe).trim(), linha: r.linha == null ? null : r.linha, quantidade: qtd, precoMedio: pm, preco, saldo,
+      const it = { ativo, classe: String(r.classe == null ? '' : r.classe).trim(), linha: r.linha == null ? null : r.linha, quantidade: qtd, precoMedio: pm, preco, saldo, cdi: num(r.cdi),
         atualizado: r.atualizado && r.atualizado.iso ? r.atualizado.iso : '', atual, investido, resultado, resultadoPct: resultado != null && investido ? resultado / investido : null,
         fixa: meus.length ? rendimentoFixa(meus, op.taxa, hoje) : null, zerado: !(atual > 0) };
       return it;
@@ -200,5 +216,5 @@ const Invest = (() => {
     const k = h('label', 'fin-campo'), i = h('input'); i.type = 'password'; i.autocomplete = 'off'; i.value = chave(); i.placeholder = 'Opcional'; i.setAttribute('aria-label', 'Chave do provedor de cotações'); i.onchange = () => definirChave(i.value);
     k.append(h('span', null, 'Chave do provedor de cotações (só neste aparelho)'), i, h('small', null, 'Sem chave, funcionam só alguns ativos de teste do provedor. A chave nunca vai para a planilha.')); corpo.append(k);
   }
-  return { CAMPOS_POSICOES, CAMPOS_METAS, CAMPOS_OPERACOES, CAMPOS_HISTORICO, operacoes, quantidadeEm, precoEm, fimsDeMes, reconstruir, fechamentos, classes, anual, criarFontes, config, definirConfig, chave, definirChave, carteira, alocacao, rendimentoFixa, paraNumero, montarSecao };
+  return { CAMPOS_POSICOES, CAMPOS_METAS, CAMPOS_OPERACOES, CAMPOS_HISTORICO, operacoes, quantidadeEm, precoEm, fimsDeMes, reconstruir, fechamentos, classes, anual, criarFontes, config, definirConfig, chave, definirChave, carteira, alocacao, rendimentoFixa, atualizarCdi, fatorCdi, paraNumero, montarSecao };
 })();

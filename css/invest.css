@@ -3,7 +3,7 @@
   .iv-vazio p, .iv-aviso { margin: 0; font-size: .9rem; color: var(--soft); }
   .iv-vazio[hidden], .iv-form[hidden], .iv-barra[hidden], .iv-aviso[hidden], .iv-meta[hidden] { display: none; }
   .iv-form { display: grid; gap: .55rem; padding: .7rem; margin: .6rem 0; border: 1px solid var(--line); border-radius: calc(.6rem * var(--raio)); background: color-mix(in srgb, var(--ink) 3%, transparent); }
-  .iv-form input[type="text"] { width: 100%; min-width: 0; box-sizing: border-box; padding: .4rem .5rem; border: 1px solid var(--line); border-radius: calc(.4rem * var(--raio)); background: var(--card); font: inherit; font-size: .9rem; color: var(--ink); }
+  .iv-form input[type="text"], .iv-form input[type="date"], .iv-form select { width: 100%; min-width: 0; box-sizing: border-box; padding: .4rem .5rem; border: 1px solid var(--line); border-radius: calc(.4rem * var(--raio)); background: var(--card); font: inherit; font-size: .9rem; color: var(--ink); }
   .iv-barra { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; margin: .7rem 0 .4rem; }
   .iv-pills { display: flex; flex-wrap: wrap; gap: .3rem; flex: 1 1 12rem; }
   .iv-pill { padding: .25rem .7rem; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--soft); font: inherit; font-size: .8rem; font-weight: 600; cursor: pointer; }
