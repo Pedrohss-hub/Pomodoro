@@ -58,7 +58,7 @@
 <link rel="stylesheet" href="css/novo-conteiner.css?v=1">
 <link rel="stylesheet" href="css/semestre.css?v=9">
 <link rel="stylesheet" href="css/conteudo.css?v=2">
-<link rel="stylesheet" href="css/grade-tema.css?v=1">
+<link rel="stylesheet" href="css/grade-tema.css?v=2">
 </head>
 <body data-modo="foco">
 <main>
@@ -114,18 +114,6 @@
   <div id="pg-grade" hidden>
     <div class="pl-titulo">
       <h1>Planejador de grade</h1>
-      <div class="pl-ctrl">
-        <label>Período atual <select id="pl-atual"></select></label>
-        <div class="pl-menu">
-          <button type="button" class="pl-menu-btn" id="pl-menu-btn" aria-expanded="false" aria-controls="pl-menu-lista">Mais opções
-            <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-          <div class="pl-menu-lista" id="pl-menu-lista" hidden>
-            <label class="teste"><input type="checkbox" id="pl-recolher"> Recolher períodos passados</label>
-            <button type="button" class="pl-btn" id="pl-tabela">Editar em tabela</button>
-            <button type="button" class="pl-btn js-padrao" title="Guarda a grade atual como o estado para onde &quot;Voltar ao padrão&quot; retorna">Salvar como padrão</button>
-          </div>
-        </div>
-      </div>
     </div>
     <p class="dica" style="margin-bottom:1rem">Arraste um cartão (no celular, pela alça ⋮⋮) para o período. Toque nele para editar ou mudar o período.</p>
     <div class="pl-resumo" id="pl-resumo"></div>
@@ -164,6 +152,18 @@
 
     <details class="pl-dados">
       <summary>Dados e backup</summary><div class="cx-corpo">
+      <div class="pl-ctrl">
+        <label>Período atual <select id="pl-atual"></select></label>
+        <div class="pl-menu">
+          <button type="button" class="pl-menu-btn" id="pl-menu-btn" aria-expanded="false" aria-controls="pl-menu-lista">Mais opções
+            <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <div class="pl-menu-lista" id="pl-menu-lista" hidden>
+            <label class="teste"><input type="checkbox" id="pl-recolher"> Recolher períodos passados</label>
+            <button type="button" class="pl-btn" id="pl-tabela">Editar em tabela</button>
+            <button type="button" class="pl-btn js-padrao" title="Guarda a grade atual como o estado para onde &quot;Voltar ao padrão&quot; retorna">Salvar como padrão</button>
+          </div>
+        </div>
+      </div>
       <p class="dica" style="margin-top:.75rem">A grade fica neste navegador e, com a sincronização ligada, também no seu Google Sheets. Exportar um backup de vez em quando ainda é boa ideia.</p>
       <p class="dica" id="pl-sync-info"></p>
       <p class="dica" id="pl-padrao-info"></p>
@@ -386,7 +386,7 @@
 <script src="js/pomodoro.js?v=11"></script>
 <script src="js/planilha.js?v=5"></script>
 <script src="js/core/armazem.js?v=1"></script>
-<script src="js/grade.js?v=9"></script>
+<script src="js/grade.js?v=10"></script>
 <script src="js/core/fontes.js?v=9"></script>
 <script src="js/core/contabil.js?v=5"></script>
 <script src="js/core/financeiro.js?v=19"></script>
@@ -409,14 +409,14 @@
 <script src="js/core/editor-layout.js?v=16"></script>
 <script src="js/core/topicos.js?v=1"></script>
 <script src="js/core/semestre.js?v=6"></script>
-<script src="js/core/vinculo.js?v=1"></script>
-<script src="js/grade-medias.js?v=3"></script>
+<script src="js/core/vinculo.js?v=2"></script>
+<script src="js/grade-medias.js?v=4"></script>
 <script src="js/containers/fixo.js?v=5"></script>
 <script src="js/containers/agenda.js?v=13"></script>
 <script src="js/containers/calendario.js?v=11"></script>
 <script src="js/containers/graficos.js?v=22"></script>
 <script src="js/containers/horario.js?v=5"></script>
-<script src="js/containers/notas.js?v=7"></script>
+<script src="js/containers/notas.js?v=8"></script>
 <script src="js/containers/conteudo.js?v=4"></script>
 <script src="js/containers/numeros.js?v=3"></script>
 <script src="js/containers/lancamentos.js?v=21"></script>
@@ -428,7 +428,7 @@
 <script src="js/containers/evolucao.js?v=2"></script>
 <script src="js/containers/anual.js?v=2"></script>
 <script src="js/containers/planejar.js?v=2"></script>
-<script src="js/paginas.js?v=27"></script>
+<script src="js/paginas.js?v=28"></script>
 <script src="js/sincronia.js?v=1"></script>
 <script src="js/aparencia.js?v=2"></script>
 <script>

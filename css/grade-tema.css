@@ -1,52 +1,90 @@
-/* Aba Grade: linguagem visual única para todos os blocos */
-.hor-box, .not-box, .cn-box, .md, .pl-titulo { --s: var(--destaque); }
-.not-box { --s: var(--ok); }
-.cn-box { --s: var(--t-liv); }
-.hor-box, .not-box, .cn-box, .md { position: relative; overflow: hidden; border: 0; border-radius: calc(1.4rem * var(--raio)); background: var(--card); box-shadow: 0 1px 2px rgba(35,32,58,.08), 0 12px 32px -18px rgba(35,32,58,.35); }
-:is(.hor-box, .not-box, .cn-box, .md)::before { content: ""; position: absolute; inset: 0 0 auto; height: 6px; background: var(--s); }
-:is(.hor-box, .not-box, .cn-box) .box-topo h2, .md > h2 { font-size: 1.3rem; font-weight: 800; letter-spacing: -.02em; }
-:is(.hor-box, .not-box, .cn-box) .box-topo .mini { border: 0; border-radius: 999px; background: color-mix(in srgb, var(--s) 14%, var(--card)); color: var(--ink); font-weight: 700; padding: .4rem .8rem; }
-:is(.hor-abas, .cn-abas) [role="tab"] { border: 0; border-radius: 999px; }
-:is(.hor-abas, .cn-abas) [aria-selected="true"] { background: var(--ink); color: var(--bg); }
+/* Aba Grade: visual de planilha. Cantos levemente arredondados, linhas finas, sem sombras; a cor só marca a disciplina e o tipo. */
+.hor-box, .not-box, .cn-box, .md, .ct-caixa, #pg-grade { --r: calc(8px * var(--raio)); }
+.hor-box, .not-box, .cn-box, .md { border: 1px solid var(--line); border-radius: var(--r); background: var(--card); box-shadow: none; }
+:is(.hor-box, .not-box, .cn-box) .box-topo h2, .md > h2 { font-size: 1.05rem; font-weight: 700; letter-spacing: 0; }
+:is(.hor-box, .not-box, .cn-box) .box-topo { border-bottom: 1px solid var(--line); padding-bottom: .5rem; margin-bottom: .5rem; }
+:is(.hor-box, .not-box, .cn-box) .box-topo .mini, .not-box .mini { border: 1px solid var(--line); border-radius: var(--r); background: transparent; color: var(--ink); font-size: .78rem; font-weight: 600; padding: .25rem .6rem; }
+:is(.hor-abas, .cn-abas) [role="tab"], .hor-aba.nova { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--soft); font-size: .8rem; padding: .25rem .1rem; }
+:is(.hor-abas, .cn-abas) [aria-selected="true"] { border-bottom-color: var(--ink); background: none; color: var(--ink); }
 
 /* horário */
-.hor-dia-cab { font-weight: 800; border-radius: 999px; padding-block: .3rem; }
-.hor-dia-cab.hoje { background: var(--s); color: var(--sobre); }
-.hor-col { border-radius: calc(.8rem * var(--raio)); background-color: color-mix(in srgb, var(--ink) 3%, transparent); }
-.hor-bloco { border-radius: calc(.7rem * var(--raio)); box-shadow: 0 4px 10px -6px rgba(35,32,58,.5); }
-.hor-chip { border: 0; border-radius: 999px; background: color-mix(in srgb, var(--ink) 6%, transparent); font-weight: 600; }
+.hor-dia-cab { font-size: .75rem; font-weight: 700; border-radius: 0; padding-block: .2rem; border-bottom: 1px solid var(--line); }
+.hor-dia-cab.hoje { background: none; color: var(--destaque); border-bottom: 2px solid var(--destaque); }
+.hor-col { border-radius: 0; }
+.hor-bloco { border-radius: var(--r); box-shadow: none; }
+.hor-chip { border: 0; border-radius: 0; background: none; font-size: .75rem; padding: .15rem .4rem .15rem 0; }
 
-/* notas */
-.not-card { border: 0; border-left: 6px solid var(--cor); border-radius: calc(1rem * var(--raio)); background: color-mix(in srgb, var(--cor) 8%, var(--card)); }
-.not-card:not(.fechado) { box-shadow: 0 10px 24px -14px rgba(35,32,58,.45); }
-.not-media { font-size: 1.9rem; font-weight: 800; letter-spacing: -.03em; }
-.not-selo { border-radius: 999px; font-weight: 800; }
-.f-barra { height: .8rem; border-radius: 999px; overflow: hidden; }
-.not-sub { font-weight: 800; }
-.not-corpo input[type="text"] { border-radius: calc(.6rem * var(--raio)); background: var(--card); }
+/* notas e conteúdo: linhas, não cartões */
+.not-card { border: 0; border-bottom: 1px solid var(--line); border-left: 3px solid var(--cor); border-radius: 0; background: none; margin: 0; box-shadow: none; }
+.not-card:not(.fechado) { background: color-mix(in srgb, var(--cor) 4%, var(--card)); }
+.not-media { font-size: 1.2rem; font-weight: 700; }
+.not-selo, .f-barra { border-radius: var(--r); }
+.not-sub { font-weight: 700; }
+.not-corpo input[type="text"] { border-radius: var(--r); background: var(--card); }
+.cn-lista > * { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; margin: 0; }
 
-/* conteúdo */
-.cn-lista > * { border: 0; border-radius: calc(1rem * var(--raio)); background: color-mix(in srgb, var(--ink) 4%, transparent); margin-bottom: .6rem; }
-
-/* desempenho: semestre em andamento */
-.md h3 { font-size: .95rem; margin: 1rem 0 .5rem; }
-.md-agora .md-media { font-size: 1.4rem; font-weight: 800; }
-.md-agora select { max-width: 11rem; }
-.md-proj { font-weight: 700; font-size: .9rem; }
+/* desempenho */
+.md-topo { grid-template-columns: repeat(3, 1fr); gap: 0; border: 1px solid var(--line); border-radius: var(--r); }
+.md-kpi, .md-kpi.principal { background: none; color: var(--ink); border-radius: 0; padding: .5rem .8rem; }
+.md-kpi + .md-kpi { border-left: 1px solid var(--line); }
+.md-kpi b, .md-kpi.principal b { font-size: 1.6rem; }
+.md-graf { margin: .5rem 0; }
+.md-graf svg { max-width: 30rem; }
+.md-graf .barra { rx: 0; }
+.md details.md-mais { margin: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; }
+.md-mais > summary { padding: .5rem 0; font-size: .85rem; border-radius: 0; }
+.md-mais > summary::after, .pl-reqs-box > summary::after { width: 1.1rem; height: 1.1rem; }
+.md .md-disc { border-radius: 0; background: none; border-bottom: 1px solid var(--line); margin: 0; }
+.md input.md-in[type="text"] { border-radius: var(--r); }
 
 /* planejador */
-.pl-titulo h1 { font-size: 2rem; font-weight: 800; letter-spacing: -.04em; }
-.pl-stat { border-radius: calc(1rem * var(--raio)); box-shadow: 0 8px 22px -18px rgba(35,32,58,.6); border-top: 4px solid var(--destaque); }
-.pl-stat.alerta { border-top: 4px solid var(--erro); }
-.pl-stat b { font-size: 1.5rem; font-weight: 800; }
-.pl-banco-box { border: 0; border-radius: calc(1.2rem * var(--raio)); }
-.pl-col { flex-basis: 12rem; }
-.pl-col.atual { background: color-mix(in srgb, var(--destaque) 9%, var(--card)); }
-.pl-cab b { font-size: 1.05rem; font-weight: 800; }
-.pl-card { border-color: transparent; border-left-color: var(--tc); box-shadow: 0 3px 10px -6px rgba(35,32,58,.45); padding: .6rem; transition: transform .12s; }
-.pl-card:hover { transform: translateY(-2px); }
-.pl-card.feita { border-left-color: var(--tc); }
-.pl-reprov { display: flex; align-items: center; gap: .35rem; padding: .35rem .55rem; border: 1.5px dashed var(--erro); border-radius: calc(.7rem * var(--raio)); font-size: .72rem; color: var(--erro); }
-.pl-reprov span { flex: 1; }
-.pl-reprov button { border: 0; background: none; color: inherit; cursor: pointer; }
-@media (prefers-reduced-motion: reduce) { .pl-card { transition: none; } .pl-card:hover { transform: none; } }
+.pl-titulo h1 { font-size: 1.4rem; font-weight: 700; letter-spacing: 0; }
+.pl-resumo { gap: 0; border: 1px solid var(--line); border-radius: var(--r); }
+.pl-stat, .pl-stat.alerta { flex: 1; border: 0; border-right: 1px solid var(--line); border-radius: 0; background: var(--card); box-shadow: none; }
+.pl-stat b { font-size: 1.1rem; font-weight: 700; }
+.pl-reqs-box, .pl-banco-box, .pl-col { border-radius: var(--r); }
+.pl-col { flex-basis: 11.5rem; }
+.pl-col.atual { border-width: 1px; border-top-width: 3px; }
+.pl-cab b { font-size: .9rem; font-weight: 700; }
+.pl-filtros button, .pl-banco-box input, .pl-banco-box select, .pl-banco-box .mini, .pl-tag, .pl-nota, .pl-ctrl select, .pl-ctrl button { border-radius: var(--r); }
+.pl-card { border-width: 1px; border-left: 3px solid var(--tc); border-radius: var(--r); box-shadow: none; padding: .35rem .45rem; }
+.pl-chk { width: 1rem; height: 1rem; border-radius: calc(4px * var(--raio)); font-size: .65rem; }
+/* reprovação: mesma forma dos outros cartões, em rosa queimado (avisa sem gritar, e não se confunde com o laranja de optativa livre) */
+.pl-reprov { --rosa: #b4697a; border: 1px solid color-mix(in srgb, var(--rosa) 35%, var(--line)); border-left: 3px solid var(--rosa); border-radius: var(--r); background: color-mix(in srgb, var(--rosa) 9%, var(--card)); }
+.pl-reprov .pl-nota { background: var(--rosa); color: #fff; }
+.pl-reprov button { border: 0; background: none; color: var(--soft); cursor: pointer; padding: 0; }
+
+/* todo cartão de disciplina tem o MESMO tamanho: código, nome em até 2 linhas e rodapé em 1 (o resto aparece ao parar o mouse ou tocar) */
+#pg-grade .pl-card, .pl-reprov, .pl-card, .ct-caixa .pl-reprov { box-sizing: border-box; flex: none; display: grid; grid-template-rows: 1.2rem 2.1rem 1rem; gap: .15rem; height: 5.4rem; padding: .35rem .45rem; overflow: hidden; }
+:is(.pl-card, .pl-reprov) .pl-l1 { display: flex; justify-content: space-between; align-items: center; gap: .3rem; min-width: 0; }
+:is(.pl-card, .pl-reprov) .pl-nome, .pl-col.passado .pl-nome { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: .76rem; line-height: 1.05rem; }
+:is(.pl-card, .pl-reprov) .pl-rod, .pl-col.passado .pl-rod { display: flex; flex-wrap: nowrap; gap: .3rem; overflow: hidden; white-space: nowrap; font-size: .66rem; line-height: 1rem; color: var(--soft); }
+.pl-col, .pl-col.passado { flex-basis: 11.5rem; }
+
+/* o planejador também tem fundo, como os outros blocos */
+.ct-caixa:has(> .pl-titulo) { background: var(--card); border: 1px solid var(--line); border-radius: calc(8px * var(--raio)); padding: 1rem 1.25rem; }
+.pl-titulo { display: flex; justify-content: space-between; align-items: center; }
+
+/* "Período atual" e "Mais opções" moram no ⚙: a lista já aparece aberta */
+.cfg-corpo .pl-menu-btn, .cfg-corpo .pl-menu-lista .js-padrao { display: none; }
+.cfg-corpo .pl-menu-lista, .cfg-corpo .pl-menu-lista[hidden] { display: grid; position: static; min-width: 0; padding: 0; border: 0; box-shadow: none; }
+.cfg-corpo .pl-menu { margin: .75rem 0; }
+
+/* rodapé do desempenho com cara de botão */
+.md-mais > summary { display: inline-flex; align-items: center; gap: .5rem; margin-top: .6rem; padding: .3rem .7rem; border: 1px solid var(--line); border-radius: var(--r, 8px); font-weight: 600; }
+
+/* médias à esquerda e gráfico ao lado, para o topo ficar baixo */
+@media (min-width: 800px) {
+  .md { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 22rem); column-gap: 1rem; align-content: start; }
+  .md > h2, .md > .md-mais { grid-column: 1 / -1; }
+  .md > .md-topo, .md > .md-fatos { grid-column: 1; align-self: start; }
+  .md > .md-graf { grid-column: 2; grid-row: 2 / span 2; }
+}
+
+/* período passado usa o mesmo espaçamento dos outros, para os cartões terem a mesma largura */
+.pl-col .pl-corpo, .pl-col.passado .pl-corpo { padding: .35rem; gap: .35rem; }
+.pl-col, .pl-col.atual { border-width: 1px; }
+.pl-col.atual { border-top: 3px solid var(--destaque); }
+#pg-grade .pl-col.passado .pl-card .pl-nome, .ct-caixa .pl-col.passado .pl-card .pl-nome { display: -webkit-box; }
+#pg-grade .pl-col.passado .pl-card .pl-rod, .ct-caixa .pl-col.passado .pl-card .pl-rod { display: flex; }
+#pg-grade .pl-col.passado .pl-card, .ct-caixa .pl-col.passado .pl-card { padding: .35rem .45rem; }

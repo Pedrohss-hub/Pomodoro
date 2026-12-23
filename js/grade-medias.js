@@ -6,7 +6,7 @@
   if (!G || !pl) return;
   const h = Util.h, raiz = h('section', 'md');
   pl.before(raiz);
-  let aberto = null;
+  let aberto = null, mais = false;
   const f = (v, c = 1) => v == null ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c });
   const num = s => { const v = Number(String(s).trim().replace(',', '.')); return String(s).trim() !== '' && v >= 0 ? v : null; };
   const conf = () => Armazem.obter('medias', {});
@@ -67,31 +67,6 @@
     return l;
   }
 
-  // Liga o semestre de "Notas e média" à grade (pelo código ou nome): média parcial, projeção e lançamento no histórico
-  function andamento(todas) {
-    const lista = Semestre.doSemestre(Semestre.vigente()).filter(s => s.avaliacoes.length || !s.gid);
-    if (!lista.length) return null;
-    const limpo = s => String(s || '').trim().toUpperCase(), box = h('div', 'md-agora');
-    box.append(h('h3', null, 'Semestre em andamento'));
-    lista.forEach(s => {
-      const k = Semestre.calcular(s), m = k.rec.depois != null ? k.rec.depois : k.media;
-      const d = G.lista().find(x => x.id === s.gid);
-      const l = h('div', 'md-disc'), nome = h('span'); nome.append(h('b', null, s.nome || s.codigo || '(sem nome)'), h('small', null, d ? (d.codigo || d.nome) + ' · ' + cr(d) + ' cr' : 'não vinculada à grade'));
-      l.append(nome, h('span', 'md-media', f(m)));
-      if (!d) {
-        const sel = h('select'); sel.setAttribute('aria-label', 'Vincular à grade'); sel.append(new Option('Vincular…', ''));
-        G.lista().filter(x => x.codigo && !x.feita).forEach(x => sel.append(new Option(x.codigo + (x.nome ? ' · ' + x.nome : ''), x.codigo)));
-        sel.onchange = () => { s.codigo = sel.value; Semestre.salvar(); }; l.append(sel);
-      } else if (d.nota != null) l.append(h('small', null, 'lançada: ' + f(d.nota)));
-      else if (m != null) {
-        const n = Math.round(m * 10) / 10, rf = k.presenca.controla && !k.presenca.ok;
-        l.append(bt('Lançar como final', () => { d.periodo = d.periodo == null ? G.atual() : d.periodo; d.nota = n; d.rf = rf; d.feita = n >= 5 && !rf; G.salvar(); }));
-      }
-      box.append(l);
-    });
-    return box;
-  }
-
   function desenhar() {
     const foco = raiz.contains(document.activeElement) && document.activeElement.dataset.k;
     const todas = tentativas().filter(t => t.c > 0), ok = todas.filter(passou), c = conf();
@@ -106,14 +81,15 @@
     const fatos = h('p', 'md-fatos'), tot = soma(fechadas);
     fatos.textContent = tot ? `${soma(fechadas.filter(passou))} de ${tot} créditos aprovados (${f(soma(fechadas.filter(passou)) / tot * 100, 0)}%) · ${fechadas.length - fechadas.filter(passou).length} reprovação(ões)` : 'Lance notas nas avaliações ou nos semestres abaixo para calcular as médias.';
     raiz.append(fatos);
+    const det = h('details', 'md-mais'), sm = h('summary', null, 'Ver notas por período e definir meta'); det.open = mais; det.append(sm);
+    sm.onclick = e => { e.preventDefault(); mais = !mais; det.open = mais; };
     const curso = h('div', 'md-linha');
     [['media', 'Média do curso', 10], ['desvio', 'Desvio padrão do curso', 10]].forEach(([k, t, max]) => { const l = h('label'); l.append(t, campo(k, c[k], t, v => guarda(k, v), max)); curso.append(l); });
-    raiz.append(curso);
+    det.append(curso);
 
     const sems = [...new Set(todas.map(t => t.p))].sort((a, b) => a - b);
-    if (sems.length) { const g = h('div', 'md-graf'); g.append(grafico(sems, todas), h('small', null, 'Barras: média suja do semestre · Linha: acumulada · Tracejado: nota 5')); raiz.append(g); }
+    if (sems.length) { const g = h('div', 'md-graf'); g.append(grafico(sems, todas), h('small', null, 'Média de cada período (barras) e acumulada (linha)')); raiz.append(g); }
 
-    const agora = andamento(todas); if (agora) raiz.append(agora);
     const atual = G.atual(), lista = h('div', 'md-sems');
     const pers = [...new Set(G.lista().filter(d => d.periodo != null && d.periodo <= atual).map(d => d.periodo).concat(todas.map(t => t.p)))].sort((a, b) => b - a);
     if (aberto == null) aberto = pers[0] || 0;
@@ -126,7 +102,7 @@
       todas.filter(t => t.p === p && t.i != null).forEach(t => det.append(linha(t)));
       lista.append(det);
     });
-    raiz.append(lista);
+    det.append(lista);
 
     // simulador: quanto preciso nos créditos do período atual para chegar à média desejada
     const faltam = G.lista().filter(d => d.periodo === atual && d.nota == null).reduce((s, d) => s + cr(d), 0);
@@ -135,7 +111,7 @@
       const x = faltam ? (c.alvo * (tot + faltam) - (media(fechadas) || 0) * tot) / faltam : null;
       sim.append(h('p', null, x == null ? `Sem créditos pendentes no ${atual}º período.` : x > 10 ? `Não dá só neste semestre: seria preciso ${f(x)}.` : x <= 0 ? 'Já está garantida neste semestre.' : `Tire em média ${f(x)} nos ${faltam} créditos do ${atual}º período.`));
     }
-    raiz.append(sim);
+    det.append(sim); raiz.append(det);
     if (foco) { const e = raiz.querySelector(`[data-k="${CSS.escape(foco)}"]`); if (e) e.focus(); }
   }
   document.addEventListener('grade-mudou', depois);

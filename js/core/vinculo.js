@@ -50,6 +50,13 @@ const Vinculo = (() => {
     return m == null ? null : { n: Math.round(m * 10) / 10, rf: k.presenca.controla && !k.presenca.ok, completa: k.completa };
   }
 
+  // grava a média das avaliações como nota final no planejador
+  function lancar(s) {
+    const d = disc(s.gid), x = d && parcial(d);
+    if (!x) return;
+    Object.assign(d, { nota: x.n, rf: x.rf, feita: x.n >= 5 && !x.rf }); G.salvar();
+  }
+
   /* ---------- "+ Disciplina": escolher no planejador ---------- */
   const dlg = Util.dialogo('dlg-vin', `
     <div class="dlg-corpo">
@@ -87,7 +94,7 @@ const Vinculo = (() => {
   document.addEventListener('grade-mudou', () => { sincronizar(); Util.avisar('semestre-mudou'); });
   sincronizar();
 
-  return { sincronizar, parcial, escolher };
+  return { sincronizar, parcial, lancar, escolher };
 })();
 window.Vinculo = Vinculo;
 window.Grade.quadro();

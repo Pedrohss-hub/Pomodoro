@@ -310,13 +310,25 @@ EDM0685|Experimentação e Modelagem|1|2|EST`;
         if (r.p !== p) return;
         const g = el('div', 'pl-reprov'), x = el('button', null, '✕'); x.type = 'button'; x.title = 'Apagar este registro';
         x.onclick = () => { if (confirm('Apagar a reprovação de ' + (d.codigo || d.nome) + ' no ' + p + 'º período?')) { d.reprov.splice(i, 1); salvar(); desenhar(); } };
-        g.append(el('b', null, d.codigo || d.nome), el('span', null, (r.rf ? 'RF ' : 'Reprovada ') + r.n.toLocaleString('pt-BR')), x); corpo.append(g);
+        const l1 = el('div', 'pl-l1'), lado = el('span', 'pl-lado');
+        lado.append(el('span', 'pl-nota', r.n.toLocaleString('pt-BR')), x);
+        l1.append(el('span', 'pl-cod', d.codigo || '(sem código)'), lado);
+        g.title = [d.codigo, d.nome].filter(Boolean).join(' · ');
+        g.append(l1, el('div', 'pl-nome', d.nome || '(sem nome)'), el('div', 'pl-rod', r.rf ? 'Reprovada por falta' : 'Reprovada')); corpo.append(g);
       }));
       col.append(cab, corpo);
       board.append(col);
     }
     board.scrollLeft = x;
   }
+  // na 1ª vez que o quadro aparece, rola até o período atual (espera o layout assentar)
+  const vista = new ResizeObserver(() => setTimeout(() => {
+    const b = $('#pl-board'), c = b.querySelector('.pl-col.atual');
+    if (!b.clientWidth || !c) return;
+    b.scrollLeft += c.getBoundingClientRect().left - b.getBoundingClientRect().left - 160;
+    vista.disconnect();
+  }, 200));
+  vista.observe($('#pl-board'));
 
   function desenharBanco() {
     const ul = $('#pl-banco'), y = ul.scrollTop;

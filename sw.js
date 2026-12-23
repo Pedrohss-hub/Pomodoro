@@ -1,6 +1,6 @@
 /* Service worker do Painel de Estudos
    Para forçar a atualização do app em todos os aparelhos, mude o número da VERSAO. */
-const VERSAO = '133';
+const VERSAO = '134';
 const CACHE = 'painel-estudos-' + VERSAO;
 
 const ARQUIVOS = [
@@ -11,7 +11,7 @@ const ARQUIVOS = [
   './icon-512.png',
   './css/base.css?v=8',
   './css/grade.css?v=10',
-  './css/grade-tema.css?v=1',
+  './css/grade-tema.css?v=2',
   './css/planilha.css?v=16',
   './css/graficos.css?v=9',
   './css/layout.css?v=15',
@@ -37,9 +37,9 @@ const ARQUIVOS = [
   './js/core/legado.js?v=1',
   './js/pomodoro.js?v=11',
   './js/planilha.js?v=5',
-  './js/grade.js?v=9',
-  './js/core/vinculo.js?v=1',
-  './js/grade-medias.js?v=3',
+  './js/grade.js?v=10',
+  './js/core/vinculo.js?v=2',
+  './js/grade-medias.js?v=4',
   './js/containers/graficos.js?v=22',
   './js/core/armazem.js?v=1',
   './js/core/fontes.js?v=9',
@@ -68,7 +68,7 @@ const ARQUIVOS = [
   './js/containers/agenda.js?v=13',
   './js/containers/calendario.js?v=11',
   './js/containers/horario.js?v=5',
-  './js/containers/notas.js?v=7',
+  './js/containers/notas.js?v=8',
   './js/containers/conteudo.js?v=4',
   './js/containers/numeros.js?v=3',
   './js/containers/lancamentos.js?v=21',
@@ -80,7 +80,7 @@ const ARQUIVOS = [
   './js/containers/evolucao.js?v=2',
   './js/containers/anual.js?v=2',
   './js/containers/planejar.js?v=2',
-  './js/paginas.js?v=27',
+  './js/paginas.js?v=28',
   './js/sincronia.js?v=1',
   './js/aparencia.js?v=2'
 ];
