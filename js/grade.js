@@ -198,6 +198,7 @@ EDM0685|Experimentação e Modelagem|1|2|EST`;
     const alca = el('span', 'pl-alca', '⋮⋮'); alca.title = 'Arraste por aqui';
     lado.append(chk, alca);
     l1.append(lado);
+    if (d.nota != null) lado.prepend(el('span', 'pl-nota' + (d.rf || d.nota < 5 ? ' baixa' : ''), d.nota.toLocaleString('pt-BR')));
 
     const nome = el('div', 'pl-nome' + (d.nome ? '' : ' sem'), d.nome || '(sem nome)');
     const rod = el('div', 'pl-rod');
@@ -330,7 +331,8 @@ EDM0685|Experimentação e Modelagem|1|2|EST`;
     $('#pl-recolher').checked = G.recolher;
   }
 
-  function desenhar() { desenharResumo(); desenharReqs(); desenharQuadro(); desenharBanco(); sincronizarControles(); }
+  function desenhar() { desenharResumo(); desenharReqs(); desenharQuadro(); desenharBanco(); sincronizarControles(); document.dispatchEvent(new Event('grade-mudou')); }
+  window.Grade = { lista: () => G.dis, atual: () => atualEf(), salvar: () => { salvar(); desenhar(); } };
 
   /* ---------- arrastar (mouse, caneta e toque) ---------- */
   let drag = null, supClick = false, raf = 0;

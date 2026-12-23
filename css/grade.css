@@ -163,3 +163,51 @@
   .pl-stat { padding: .35rem .7rem; }
   .pl-stat b { font-size: 1rem; }
   .pl-stat span { font-size: .72rem; }
+  /* ===== Desempenho acadêmico ===== */
+  .md { background: var(--card); border: 1px solid var(--line); border-radius: calc(1.1rem * var(--raio)); padding: 1.2rem; margin-bottom: 1.2rem; font-variant-numeric: tabular-nums; }
+  .md h2 { margin: 0 0 .9rem; }
+  .md-topo { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: .7rem; }
+  .md-kpi { display: grid; align-content: end; padding: .9rem 1rem; border-radius: calc(.9rem * var(--raio)); background: color-mix(in srgb, var(--ink) 5%, transparent); }
+  .md-kpi b { font-size: 2.2rem; line-height: 1.15; letter-spacing: -.03em; }
+  .md-kpi span { font-weight: 700; font-size: .85rem; }
+  .md-kpi small { font-size: .75rem; opacity: .75; }
+  .md-kpi.principal { background: var(--ink); color: var(--bg); }
+  .md-kpi.principal b { font-size: 3.2rem; }
+  .md-fatos { font-size: .85rem; color: var(--soft); margin: .7rem 0; }
+  .md-linha, .md-sim, .md-antiga[open] { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; font-size: .85rem; }
+  .md input.md-in[type="text"] { width: 4.5rem; margin: 0 0 0 .35rem; padding: .3rem .45rem; text-align: center; border: 1px solid var(--line); border-radius: calc(.5rem * var(--raio)); background: var(--card); color: var(--ink); font: inherit; }
+  .md-graf { overflow-x: auto; margin: 1rem 0; }
+  .md-graf svg { display: block; width: 100%; max-width: 44rem; min-width: 20rem; }
+  .md-graf small { color: var(--soft); font-size: .72rem; }
+  .md-graf text { font-size: 10px; fill: var(--soft); text-anchor: middle; }
+  .md-graf .barra { fill: color-mix(in srgb, var(--destaque) 30%, var(--card)); }
+  .md-graf .linha { fill: none; stroke: var(--ink); stroke-width: 2; }
+  .md-graf circle { fill: var(--ink); }
+  .md-graf .corte { stroke: var(--erro); stroke-dasharray: 4 4; opacity: .5; }
+  .md-sem { border-top: 1px solid var(--line); }
+  .md-sem summary { display: grid; grid-template-columns: 1fr auto auto 3.5rem; gap: 1rem; padding: .7rem .2rem; cursor: pointer; }
+  .md-sem summary small { color: var(--soft); text-align: right; }
+  .md-sem[open] summary { color: var(--destaque); }
+  .md-disc { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .45rem .6rem; margin-bottom: .3rem; border-radius: calc(.6rem * var(--raio)); background: color-mix(in srgb, var(--ink) 4%, transparent); }
+  .md-disc > span:first-child { flex: 1 1 10rem; min-width: 0; }
+  .md-disc small { display: block; color: var(--soft); font-size: .72rem; }
+  .md-rf { display: flex; gap: .25rem; font-size: .75rem; color: var(--soft); }
+  .md-num { font-weight: 800; color: var(--erro); }
+  .md-antiga { margin: .6rem 0; font-size: .85rem; }
+  .md-antiga summary { cursor: pointer; color: var(--soft); width: 100%; }
+  .md-antiga input { width: 5rem; }
+  .md-sim { border-top: 1px solid var(--line); padding-top: .8rem; }
+  .md-sim p { margin: 0; font-weight: 700; }
+  @media (max-width: 36rem) { .md-topo { grid-template-columns: 1fr 1fr; } .md-kpi.principal { grid-column: 1 / -1; } .md-sem summary { grid-template-columns: 1fr auto auto; } .md-sem summary small { display: none; } }
+
+  /* ===== Planejador: visual renovado ===== */
+  .pl-stat { border: 0; background: var(--card); flex: 1 1 9rem; }
+  .pl-col { border-color: transparent; background: color-mix(in srgb, var(--ink) 5%, transparent); border-radius: calc(1rem * var(--raio)); }
+  .pl-col.atual { border: 2px solid var(--destaque); }
+  .pl-cab { border-bottom: 0; }
+  .pl-card { border-width: 1px; border-left-width: 5px; border-left-color: var(--tc); border-radius: calc(.7rem * var(--raio)); }
+  .pl-nota { font-size: .75rem; font-weight: 800; padding: 0 .35rem; border-radius: .4rem; background: var(--ink); color: var(--bg); }
+  .pl-nota.baixa { background: var(--erro); }
+  .md summary::after { display: none; }
+  .md details.md-sem, .md details.md-antiga { margin: 0 0 .5rem; }
+  .md-sem summary::before { content: none; }
