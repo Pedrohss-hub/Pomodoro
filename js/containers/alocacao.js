@@ -5,14 +5,14 @@
 Containers.registrar('alocacao', ctx => {
   const h = Util.h, PADRAO = { titulo: 'Alocação e meta', fonte: '', metas: '' };
   const c = () => Object.assign({}, PADRAO, ctx.def()), fonteId = () => c().fonte || (Fontes.obter('posicoes') ? 'posicoes' : ''), metasId = () => c().metas || (Fontes.obter('metas') ? 'metas' : '');
-  let msg = '', ocupado = false, grafico = null;
+  let msg = '', ocupado = false;
   const fPct = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 });
   const raiz = h('section', 'box iv-box');
   raiz.innerHTML = `
     <div class="box-topo"><h2 class="iv-titulo"></h2><div class="acoes-topo"><button type="button" class="mini iv-engrenagem" title="Configurar a alocação" aria-label="Configurar a alocação">⚙</button></div></div>
     <p class="iv-aviso" hidden></p>
     <div class="iv-meta" hidden></div>
-    <div class="iv-aloc"><div class="iv-rosca"></div><div class="iv-rolagem"><table class="iv-tabela iv-classes"></table></div></div>
+    <div class="iv-classes"></div>
     <p class="iv-msg" aria-live="polite"></p>`;
   const q = s => raiz.querySelector(s);
   const aviso = t => { const a = q('.iv-aviso'); a.hidden = !t; a.textContent = t || ''; };
@@ -25,38 +25,37 @@ Containers.registrar('alocacao', ctx => {
   }
   function render() {
     q('.iv-titulo').textContent = c().titulo; q('.iv-msg').textContent = msg; aviso('');
-    const meta = q('.iv-meta'), tab = q('.iv-classes'), rosca = q('.iv-rosca'); meta.replaceChildren(); meta.hidden = true; tab.replaceChildren();
-    if (!fonteId()) { rosca.replaceChildren(); grafico = null; return aviso('Escolha no ⚙ a fonte das posições (a mesma da Carteira).'); }
-    if (!Fontes.obter(fonteId())) { rosca.replaceChildren(); grafico = null; return aviso('A fonte escolhida não existe mais. Escolha outra no ⚙.'); }
-    const a = dados(); if (!a) { rosca.replaceChildren(); grafico = null; return aviso(msg ? '' : 'Carregando…'); }
+    const meta = q('.iv-meta'), lista = q('.iv-classes'); meta.replaceChildren(); meta.hidden = true; lista.replaceChildren();
+    if (!fonteId()) return aviso('Escolha no ⚙ a fonte das posições (a mesma da Carteira).');
+    if (!Fontes.obter(fonteId())) return aviso('A fonte escolhida não existe mais. Escolha outra no ⚙.');
+    const a = dados(); if (!a) return aviso(msg ? '' : 'Carregando…');
+    const frase = (cls, ...partes) => { const e = h('p', cls); e.append(...partes); return e; };
     // meta de patrimônio
     meta.hidden = false;
     if (a.meta == null) meta.append(h('p', 'dica', 'Defina a meta de patrimônio em Configurações → Esta página → “Investimentos” para ver o quanto falta.'));
     else {
-      const k = h('div', 'iv-kpis'), kpi = (rot, v) => { const e = h('div', 'lc-chip'); e.append(h('span', 'lc-chip-rot', rot), Moeda.valor(v)); k.append(e); };
-      kpi('Patrimônio', a.patrimonio); kpi('Meta', a.meta); kpi('Falta', a.faltaMeta);
-      const barra = h('div', 'iv-progresso'); barra.setAttribute('role', 'progressbar'); barra.setAttribute('aria-valuemin', '0'); barra.setAttribute('aria-valuemax', '100'); barra.setAttribute('aria-valuenow', String(Math.round(a.pctMeta * 100)));
-      const i = h('i'); i.style.width = (a.pctMeta * 100) + '%'; barra.append(i, h('span', null, a.faltaMeta === 0 ? 'Meta alcançada 🎯' : fPct.format(a.pctMeta) + ' da meta'));
-      meta.append(k, barra);
+      const barra = h('div', 'iv-progresso'); barra.setAttribute('role', 'progressbar'); barra.setAttribute('aria-label', 'Meta de patrimônio'); barra.setAttribute('aria-valuemin', '0'); barra.setAttribute('aria-valuemax', '100'); barra.setAttribute('aria-valuenow', String(Math.round(a.pctMeta * 100)));
+      const i = h('i'); i.style.width = (a.pctMeta * 100) + '%'; barra.append(i);
+      meta.append(frase('iv-meta-topo', h('strong', null, fPct.format(a.pctMeta)), ' da meta de ', Moeda.valor(a.meta)), barra,
+        a.faltaMeta === 0 ? frase('iv-sub', 'Meta alcançada 🎯') : frase('iv-sub', 'Faltam ', Moeda.valor(a.faltaMeta)));
     }
-    // rosca por classe
-    const dg = { tipo: 'rosca', rotulos: a.classes.filter(x => x.atual > 0).map(x => x.classe), series: [{ nome: 'Patrimônio', valores: a.classes.filter(x => x.atual > 0).map(x => x.atual) }], formato: 'moeda', titulo: 'Patrimônio por classe' };
-    if (!grafico) { grafico = Desenho.grafico(dg); rosca.replaceChildren(grafico.el); } else { grafico.atualizar(dg); if (!rosca.contains(grafico.el)) rosca.replaceChildren(grafico.el); }
-    // tabela Classe | Atual | % | Ideal | Diferença | Falta aportar
+    // uma linha por classe: barra = quanto tem; traço = ideal (mesma escala para todas)
     const grava = Fontes.obter(fonteId()).modo === 'auto' && metasId() && Fontes.obter(metasId()) && Fontes.obter(metasId()).modo === 'auto';
-    const thead = h('thead'), tr0 = h('tr'); ['Classe', 'Atual', '%', 'Ideal', 'Diferença', 'Falta aportar'].forEach((x, i) => { const th = h('th', i ? 'num' : '', x); th.scope = 'col'; tr0.append(th); }); thead.append(tr0); tab.append(thead);
-    const corpo = h('tbody'), mo = v => { const e = h('td', 'num'); if (v == null) e.textContent = '–'; else e.append(Moeda.valor(v)); return e; };
+    const escala = Math.max(1, ...a.classes.map(x => Math.max(x.atual, x.ideal || 0)));
     a.classes.forEach(x => {
-      const tr = h('tr'); tr.append(h('th', 'ativo', x.classe), mo(x.atual), h('td', 'num', fPct.format(x.pct)));
-      const td = h('td', 'num');
-      if (grava && x.classe !== 'Sem classe') { const i = h('input'); i.type = 'text'; i.inputMode = 'decimal'; i.className = 'iv-ideal'; i.value = x.ideal == null ? '' : String(x.ideal).replace('.', ','); i.placeholder = '–'; i.setAttribute('aria-label', 'Ideal de ' + x.classe); i.onchange = () => definirIdeal(x.classe, i.value); td.append(i); }
-      else if (x.ideal == null) td.textContent = '–'; else td.append(Moeda.valor(x.ideal));
-      const dif = h('td', 'num ' + (x.diferenca == null || x.diferenca === 0 ? '' : x.diferenca > 0 ? 'sobe' : 'desce'));
-      if (x.diferenca == null) dif.textContent = '–'; else dif.append(x.diferenca > 0 ? '▲ ' : x.diferenca < 0 ? '▼ ' : '', Moeda.valor(Math.abs(x.diferenca)));
-      tr.append(td, dif, mo(x.falta)); corpo.append(tr);
+      const item = h('div', 'iv-classe');
+      const topo = h('div', 'iv-classe-topo'), tem = h('span'); tem.append(Moeda.valor(x.atual), h('small', null, ' ' + fPct.format(x.pct) + ' da carteira')); topo.append(h('strong', null, x.classe), tem);
+      const trilho = h('div', 'iv-trilho'); trilho.setAttribute('aria-hidden', 'true');
+      const cheio = h('i'); cheio.style.width = (x.atual / escala * 100) + '%'; trilho.append(cheio);
+      if (x.ideal != null) { const alvo = h('b'); alvo.style.left = (x.ideal / escala * 100) + '%'; trilho.append(alvo); }
+      const pe = h('div', 'iv-classe-pe');
+      const estado = x.ideal == null ? frase('iv-sub', 'Sem ideal definido') : x.diferenca < 0 ? frase('iv-acaofalta', '▼ Aportar ', Moeda.valor(x.falta)) : x.diferenca > 0 ? frase('iv-sub', '▲ ', Moeda.valor(x.diferenca), ' acima do ideal') : frase('iv-sub', 'No ideal');
+      const ideal = h('label', 'iv-sub iv-alvo'); ideal.append('Ideal ');
+      if (grava && x.classe !== 'Sem classe') { const i = h('input'); i.type = 'text'; i.inputMode = 'decimal'; i.className = 'iv-ideal'; i.disabled = ocupado; i.value = x.ideal == null ? '' : String(x.ideal).replace('.', ','); i.placeholder = 'definir'; i.setAttribute('aria-label', 'Ideal de ' + x.classe); i.onchange = () => definirIdeal(x.classe, i.value); ideal.append(i); }
+      else ideal.append(x.ideal == null ? '–' : Moeda.valor(x.ideal));
+      pe.append(estado, ideal); item.append(topo, trilho, pe); lista.append(item);
     });
-    if (!a.classes.length) { const tr = h('tr'), t = h('td'); t.colSpan = 6; t.className = 'nada'; t.textContent = 'Sem ativos com valor ainda. Cadastre-os na Carteira.'; tr.append(t); corpo.append(tr); }
-    tab.append(corpo);
+    if (!a.classes.length) lista.append(h('p', 'iv-sub', 'Sem ativos com valor ainda. Cadastre-os na Carteira.'));
   }
   const erroTxt = e => /internet|conexão/i.test((e && e.message) || '') ? 'Sem conexão: nada foi alterado.' : (e && e.message) || 'erro desconhecido';
   async function definirIdeal(classe, texto) {

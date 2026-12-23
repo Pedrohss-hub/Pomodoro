@@ -15,6 +15,7 @@ Containers.registrar('carteira', ctx => {
   const fonteId = () => c().fonte || (Fontes.obter('posicoes') ? 'posicoes' : '');
   let msg = '', ocupado = false, editando = null, apagando = null, timer = 0, carregando = false, abrirForm = false, abrirCompra = false, jaCotou = false;
   const fQtd = new Intl.NumberFormat(undefined, { maximumFractionDigits: 6 }), fPct = new Intl.NumberFormat(undefined, { style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fPct1 = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 });
   const fData = new Intl.DateTimeFormat(undefined, { day: '2-digit', month: '2-digit', year: 'numeric' });
   const dataDe = iso => { const [a, m, d] = iso.split('-').map(Number); return fData.format(new Date(a, m - 1, d)); };
   const raiz = h('section', 'box iv-box');
@@ -118,28 +119,33 @@ Containers.registrar('carteira', ctx => {
     dlAtivo.replaceChildren(...d.itens.filter(i => i.quantidade != null).map(i => { const o = h('option'); o.value = i.ativo; return o; }));
     encherContas(cDe, 'Dinheiro', c().contaDe); encherContas(cPara, 'Investimento', c().contaPara);
     barra.append(pills, zer, h('span', 'iv-ult', ult ? 'Atualizado em ' + dataDe(ult) : ''), bCot, bCompra, bNovo);
-    // tabela
-    const cab = ['Ativo', 'Qnt', 'Preço médio', 'Preço', 'Var %', 'Atual', 'Var', 'Fixa', ''];
-    const thead = h('thead'), trh = h('tr'); cab.forEach((x, i) => { const th = h('th', i > 0 && i < 8 ? 'num' : '', x); th.scope = 'col'; trh.append(th); }); thead.append(trh); tab.append(thead);
-    const corpo = h('tbody'); const vis = d.itens.filter(i => (c().zerados || !i.zerado) && (!c().classe || i.classe === c().classe));
+    const vis = d.itens.filter(i => (c().zerados || !i.zerado) && (!c().classe || i.classe === c().classe));
+    const cab = ['Ativo', 'Preço', 'Valor atual', 'Resultado', ''];
+    const thead = h('thead'), trh = h('tr'); cab.forEach((x, i) => { const th = h('th', i > 0 && i < 4 ? 'num' : '', x); th.scope = 'col'; trh.append(th); }); thead.append(trh); tab.append(thead);
+    const corpo = h('tbody');
+    const sub = (...partes) => { const e = h('small'); e.append(...partes); return e; };
+    const cel = (cls, v, ...extra) => { const e = h('td', cls); e.append(v == null ? '–' : v); extra.forEach(x => x && e.append(x)); return e; };
+    const din = v => v == null ? null : Moeda.valor(v);
+    const res = v => { if (v == null) return null; const e = h('span'); e.append(v > 0 ? '▲ ' : v < 0 ? '▼ ' : '', Moeda.valor(Math.abs(v))); return e; };
     vis.forEach(i => {
-      const tr = h('tr', i.zerado ? 'zerado' : ''), td = (txt, cls) => { const e = h('td', cls || '', txt); return e; }, mo = (v, o) => { const e = h('td', 'num'); if (v == null) e.textContent = '–'; else e.append(Moeda.valor(v, o)); return e; };
-      const nome = h('td', 'ativo'); nome.append(h('strong', null, i.ativo)); const det = [i.classe, i.cdi > 0 && i.saldo != null && i.quantidade == null ? i.cdi + '% do CDI' : ''].filter(Boolean).join(' · '); if (det) nome.append(h('small', null, det)); tr.append(nome);
-      tr.append(td(i.quantidade == null ? '–' : fQtd.format(i.quantidade), 'num'), mo(i.precoMedio), mo(i.preco));
-      tr.append(td(i.resultadoPct == null ? '–' : sinal(i.resultadoPct, v => fPct.format(v)), 'num ' + corVar(i.resultado)), mo(i.atual));
-      const rv = h('td', 'num ' + corVar(i.resultado)); if (i.resultado == null) rv.textContent = '–'; else { rv.append(i.resultado > 0 ? '▲ ' : i.resultado < 0 ? '▼ ' : '', Moeda.valor(Math.abs(i.resultado))); } tr.append(rv, mo(i.fixa));
+      const tr = h('tr', i.zerado ? 'zerado' : '');
+      const nome = h('td', 'ativo'); nome.append(h('strong', null, i.ativo));
+      const det = [i.classe, i.cdi > 0 && i.saldo != null && i.quantidade == null ? i.cdi + '% do CDI' : ''].filter(Boolean).join(', '); if (det) nome.append(sub(det));
+      if (i.quantidade != null) nome.append(i.precoMedio != null ? sub(fQtd.format(i.quantidade) + ' × ', Moeda.valor(i.precoMedio), ' (médio)') : sub(fQtd.format(i.quantidade) + ' un.'));
+      tr.append(nome, cel('num preco', din(i.preco)),
+        cel('num atual', din(i.atual), t.atual && i.atual > 0 ? sub(fPct1.format(i.atual / t.atual) + ' da carteira') : null),
+        cel('num res ' + corVar(i.resultado), res(i.resultado), i.resultadoPct == null ? null : sub(sinal(i.resultadoPct, v => fPct.format(v))), i.fixa == null ? null : sub('Na renda fixa: ', Moeda.valor(i.fixa))));
       const acoes = h('td', 'acoes'); if (f.modo === 'auto') {
-        const bt = (t, ti, fn, cls) => { const b = h('button', 'mini' + (cls ? ' ' + cls : ''), t); b.type = 'button'; b.title = b.ariaLabel = ti; b.disabled = ocupado; b.onclick = fn; return b; };
+        const bt = (tx, ti, fn, cls) => { const b = h('button', 'mini' + (cls ? ' ' + cls : ''), tx); b.type = 'button'; b.title = b.ariaLabel = ti; b.disabled = ocupado; b.onclick = fn; return b; };
         const pede = apagando === i.linha; acoes.append(bt('✎', 'Editar ' + i.ativo, () => editar(i)), bt(pede ? 'Apagar?' : '✕', pede ? 'Confirmar: apagar ' + i.ativo : 'Apagar ' + i.ativo, () => apagar(i), pede ? 'perigo' : ''));
       } tr.append(acoes); corpo.append(tr);
     });
-    if (!vis.length) { const tr = h('tr'), td = h('td'); td.colSpan = 9; td.className = 'nada'; td.textContent = d.itens.length ? 'Nenhum ativo com esse filtro.' : 'Nenhum ativo ainda. Use “+ Ativo”.'; tr.append(td); corpo.append(tr); }
+    if (!vis.length) { const tr = h('tr'), td = h('td'); td.colSpan = 5; td.className = 'nada'; td.textContent = d.itens.length ? 'Nenhum ativo com esse filtro.' : 'Nenhum ativo ainda. Use “+ Ativo”.'; tr.append(td); corpo.append(tr); }
     tab.append(corpo);
-    const rod = h('tfoot'), tr = h('tr'), mo = (v) => { const e = h('td', 'num'); if (v == null) e.textContent = '–'; else e.append(Moeda.valor(v)); return e; };
-    const somaQ = vis.reduce((s, i) => s + (i.quantidade || 0), 0);
-    const vv = vis.filter(i => !i.zerado), tAt = vv.reduce((s, i) => s + (i.atual || 0), 0), comInv = vv.filter(i => i.investido != null && i.atual != null), tInv = comInv.reduce((s, i) => s + i.investido, 0), tRes = comInv.reduce((s, i) => s + i.resultado, 0), tFx = vv.some(i => i.fixa != null) ? vv.reduce((s, i) => s + (i.fixa || 0), 0) : null;
-    tr.append(h('th', null, 'Total'), h('td', 'num', somaQ ? fQtd.format(somaQ) : '–'), mo(tInv || null), h('td', 'num', ''), h('td', 'num ' + corVar(tRes), tInv ? sinal(tRes / tInv, v => fPct.format(v)) : '–'), mo(tAt));
-    const rv = h('td', 'num ' + corVar(tRes)); if (tInv) rv.append(tRes > 0 ? '▲ ' : tRes < 0 ? '▼ ' : '', Moeda.valor(Math.abs(tRes))); else rv.textContent = '–'; tr.append(rv, mo(tFx), h('td')); rod.append(tr); tab.append(rod);
+    const vv = vis.filter(i => !i.zerado), tAt = vv.reduce((s, i) => s + (i.atual || 0), 0), comInv = vv.filter(i => i.investido != null && i.atual != null), tInv = comInv.reduce((s, i) => s + i.investido, 0), tRes = comInv.reduce((s, i) => s + i.resultado, 0);
+    const rod = h('tfoot'), tr = h('tr');
+    tr.append(h('th', 'ativo', c().classe ? 'Total de ' + c().classe : 'Total'), h('td', 'preco'), cel('num atual', din(tAt)), cel('num res ' + corVar(tRes), res(tInv ? tRes : null), tInv ? sub(sinal(tRes / tInv, v => fPct.format(v))) : null), h('td', 'acoes'));
+    rod.append(tr); tab.append(rod);
     bSalvar.disabled = ocupado;
   }
   const erroTxt = e => /internet|conexão/i.test((e && e.message) || '') ? 'Sem conexão: nada foi alterado.' : (e && e.message) || 'erro desconhecido';

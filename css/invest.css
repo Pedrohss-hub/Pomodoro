@@ -15,28 +15,44 @@
   .iv-rolagem { overflow-x: auto; }
   .iv-tabela { width: 100%; border-collapse: collapse; font-size: .88rem; font-variant-numeric: tabular-nums; }
   .iv-tabela th, .iv-tabela td { padding: .5rem .55rem; border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent); text-align: left; white-space: nowrap; }
-  .iv-tabela thead th { position: sticky; top: 0; background: var(--ink); color: var(--bg); font-size: .76rem; font-weight: 700; letter-spacing: .03em; }
-  .iv-tabela thead th:first-child { border-radius: 8px 0 0 0; } .iv-tabela thead th:last-child { border-radius: 0 8px 0 0; }
+  .iv-tabela thead th { font-size: .76rem; font-weight: 600; color: var(--soft); border-bottom: 1px solid var(--line); }
   .iv-tabela .num { text-align: right; }
   .iv-tabela td.ativo, .iv-tabela th.ativo { display: table-cell; font-weight: 600; }
   .iv-tabela .ativo strong { display: block; } .iv-tabela .ativo small { display: block; font-size: .7rem; font-weight: 400; color: var(--soft); }
   .iv-tabela tr.zerado td, .iv-tabela tr.zerado th { opacity: .45; }
-  .iv-tabela tbody tr:nth-child(even) { background: color-mix(in srgb, var(--ink) 3%, transparent); }
   .iv-tabela tfoot th, .iv-tabela tfoot td { font-weight: 700; border-top: 2px solid var(--ink); border-bottom: 0; }
   .iv-tabela .sobe { color: color-mix(in srgb, var(--ok, #1d7a55) 85%, var(--ink)); font-weight: 600; }
   .iv-tabela .desce { color: color-mix(in srgb, var(--erro) 80%, var(--ink)); font-weight: 600; }
   .iv-tabela .nada { text-align: center; color: var(--soft); padding: 1rem; }
   .iv-tabela td.acoes { text-align: right; } .iv-tabela td.acoes .mini { margin-left: .2rem; }
   .iv-tabela .perigo { background: color-mix(in srgb, var(--erro) 15%, var(--card)); border-color: var(--erro); color: var(--erro); font-weight: 700; }
-  .iv-tabela input.iv-ideal[type="text"] { width: 6.5rem; }
-  .iv-tabela td.acoes .mini { padding: .15rem .45rem; min-width: 0; height: auto; font-size: .8rem; line-height: 1.4; }
-  .iv-ideal { width: 6.5rem; padding: .25rem .4rem; border: 1px solid var(--line); border-radius: calc(.4rem * var(--raio)); background: var(--card); font: inherit; font-size: .85rem; text-align: right; color: var(--ink); }
-  .iv-meta { display: grid; gap: .6rem; margin-bottom: .9rem; }
-  .iv-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: .5rem; }
-  .iv-progresso { position: relative; height: 1.4rem; border-radius: 999px; background: color-mix(in srgb, var(--ink) 8%, transparent); overflow: hidden; }
-  .iv-progresso i { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--destaque, var(--ink)) 70%, var(--card)); border-radius: 999px; }
-  .iv-progresso span { position: relative; display: block; line-height: 1.4rem; text-align: center; font-size: .8rem; font-weight: 700; color: var(--ink); mix-blend-mode: normal; }
-  .iv-aloc { display: grid; grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr); gap: 1rem; align-items: start; }
-  @media (max-width: 48rem) { .iv-aloc { grid-template-columns: minmax(0, 1fr); } }
+  .iv-tabela td { vertical-align: top; }
+  .iv-tabela small { display: block; font-size: .72rem; font-weight: 400; color: var(--soft); }
+  .iv-tabela td.acoes .mini { padding: .25rem .55rem; min-width: 0; height: auto; font-size: .8rem; margin-left: .2rem; }
+  .iv-box .iv-chips .lc-chip:first-child { grid-column: 1 / -1; border: 0; background: none; padding: 0; }
+  .iv-box .iv-chips .lc-chip:first-child .valor { font-size: 2.1rem; font-weight: 800; }
+  .iv-meta { display: grid; gap: .35rem; margin-bottom: 1.2rem; }
+  .iv-meta p, .iv-classe p { margin: 0; }
+  .iv-meta-topo strong { font-size: 2.1rem; font-weight: 800; margin-right: .2rem; }
+  .iv-progresso, .iv-trilho { position: relative; height: .7rem; border-radius: 999px; background: color-mix(in srgb, var(--ink) 8%, transparent); }
+  .iv-progresso i, .iv-trilho i { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: var(--destaque, var(--ink)); }
+  .iv-trilho b { position: absolute; top: -.25rem; bottom: -.25rem; width: 3px; margin-left: -1.5px; background: var(--ink); box-shadow: 0 0 0 2px var(--card); }
+  .iv-classe { display: grid; gap: .4rem; padding: .8rem 0; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .iv-classe-topo, .iv-classe-pe { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .3rem 1rem; }
+  .iv-sub, .iv-classe small { font-size: .82rem; color: var(--soft); }
+  .iv-acaofalta { font-weight: 700; color: var(--destaque, var(--ink)); }
+  .iv-alvo { display: flex; align-items: center; gap: .4rem; }
+  .iv-alvo input.iv-ideal[type="text"] { width: 7rem; padding: .25rem .4rem; border: 1px solid var(--line); border-radius: calc(.4rem * var(--raio)); background: var(--card); font: inherit; text-align: right; color: var(--ink); }
+  .iv-tabela td.acoes { display: table-cell; margin: 0; }
   .iv-aviso[hidden] { display: none; }
-  .iv-rolagem { padding-bottom: .9rem; } /* a barra horizontal não cobre a última linha */
+  .iv-rolagem { overflow-x: auto; }
+  @media (max-width: 36rem) {
+    .iv-tabela thead, .iv-tabela .preco { display: none; }
+    .iv-tabela, .iv-tabela tbody, .iv-tabela tfoot { display: block; }
+    .iv-tabela tr { display: grid; grid-template-columns: 1fr 1fr; padding: .6rem 0; border-bottom: 1px solid var(--line); }
+    .iv-tabela th, .iv-tabela td, .iv-tabela td.ativo { display: block; border: 0; padding: .15rem 0; white-space: normal; }
+    .iv-tabela .ativo, .iv-tabela .acoes, .iv-tabela .nada { grid-column: 1 / -1; }
+    .iv-tabela td.atual { text-align: left; }
+    .iv-tabela tfoot th { grid-column: 1 / -1; }
+    .iv-tabela tfoot .acoes { display: none; }
+  }
