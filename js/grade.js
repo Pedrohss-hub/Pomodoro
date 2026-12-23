@@ -304,6 +304,12 @@ EDM0685|Experimentação e Modelagem|1|2|EST`;
       cab.append(t, mais);
       const corpo = el('div', 'pl-corpo');
       lista.forEach(d => corpo.append(cartao(d, false)));
+      G.dis.forEach(d => (d.reprov || []).forEach((r, i) => {
+        if (r.p !== p) return;
+        const g = el('div', 'pl-reprov'), x = el('button', null, '✕'); x.type = 'button'; x.title = 'Apagar este registro';
+        x.onclick = () => { if (confirm('Apagar a reprovação de ' + (d.codigo || d.nome) + ' no ' + p + 'º período?')) { d.reprov.splice(i, 1); salvar(); desenhar(); } };
+        g.append(el('b', null, d.codigo || d.nome), el('span', null, (r.rf ? 'RF ' : 'Reprovada ') + r.n.toLocaleString('pt-BR')), x); corpo.append(g);
+      }));
       col.append(cab, corpo);
       board.append(col);
     }
@@ -404,14 +410,20 @@ EDM0685|Experimentação e Modelagem|1|2|EST`;
     if (soltou && d.zona) soltar(d.id, d.zona);
   }
 
+  // Reprovada que muda para um período posterior: a tentativa fica registrada no período antigo
+  function refazer(d, novo) {
+    if (d.nota == null || !(d.rf || d.nota < 5) || d.periodo == null || (novo != null && novo <= d.periodo)) return;
+    (d.reprov = d.reprov || []).push({ p: d.periodo, n: d.nota, rf: !!d.rf }); d.nota = null; d.rf = false; d.feita = false;
+  }
+
   function soltar(id, zona) {
     const d = achar(id);
     if (!d) return;
-    if (zona.dataset.zona === 'banco') d.periodo = null;
+    if (zona.dataset.zona === 'banco') { refazer(d, null); d.periodo = null; }
     else {
       const p = Number(zona.dataset.per);
       if (!okPar(d, p)) { avisar((d.codigo || d.nome) + ' só é oferecida em semestres ' + txtPar(d) + '. O ' + p + 'º período é ' + letra(p) + '.'); return; }
-      d.periodo = p;
+      refazer(d, p); d.periodo = p;
     }
     G.dis = G.dis.filter(x => x !== d); G.dis.push(d);   // vai para o fim da coluna
     salvar(); desenhar();
@@ -498,6 +510,7 @@ EDM0685|Experimentação e Modelagem|1|2|EST`;
     $('#f-cod').value = d.codigo; $('#f-nome').value = d.nome; $('#f-tipo').value = d.tipo;
     $('#f-aula').value = d.aula; $('#f-trab').value = d.trab; $('#f-par').value = d.par;
     $('#f-per').value = d.periodo == null ? '' : String(d.periodo);
+    $('#f-nota').value = d.nota == null ? '' : String(d.nota).replace('.', ',');
     $('#f-obs').value = d.obs; $('#f-feita').checked = d.feita;
     boxBlocos.querySelectorAll('input').forEach(i => { i.checked = d.blocos.includes(i.value); });
     $('#dis-erro').hidden = true; $('#dis-excluir').hidden = !id;
@@ -519,7 +532,14 @@ EDM0685|Experimentação e Modelagem|1|2|EST`;
     if (!v.codigo && !v.nome) return erro('Informe pelo menos o código ou o nome.');
     if (v.periodo != null && !okPar(v, v.periodo))
       return erro('Esta disciplina só é oferecida em semestres ' + txtPar(v) + '. Escolha outro período ou mude o oferecimento.');
-    if (editId) Object.assign(achar(editId), v);
+    const txt = $('#f-nota').value.trim().replace(',', '.'), nota = txt === '' ? null : Number(txt);
+    if (nota != null && !(nota >= 0 && nota <= 10)) return erro('A nota vai de 0 a 10.');
+    const d = editId ? achar(editId) : null, antes = d ? d.nota : null;
+    if (d) refazer(d, v.periodo);
+    const arquivou = d && antes != null && d.nota == null;
+    if (!(arquivou && nota === antes)) { v.nota = nota; if (nota != null) v.feita = nota >= 5 && !(d && d.rf); }
+    else v.feita = false;
+    if (d) Object.assign(d, v);
     else G.dis.push({ id: novoId(), ...v });
     salvar(); desenhar(); dlg.close();
   });

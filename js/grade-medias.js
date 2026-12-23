@@ -60,17 +60,31 @@
     return l;
   }
 
-  function antigaForm() {
-    const det = h('details', 'md-antiga'); det.append(h('summary', null, '+ Lançar reprovação antiga'));
-    const s = h('select'), p = h('input', 'md-in'), n = h('input', 'md-in'); s.setAttribute('aria-label', 'Disciplina');
-    G.lista().filter(d => d.codigo || d.nome).sort((a, b) => (a.codigo || a.nome).localeCompare(b.codigo || b.nome)).forEach(d => s.append(new Option(d.codigo || d.nome, d.id)));
-    [[p, 'Período'], [n, 'Nota']].forEach(([i, t]) => { i.type = 'text'; i.inputMode = 'decimal'; i.placeholder = t; i.setAttribute('aria-label', t); });
-    det.append(s, p, n, bt('Lançar', () => {
-      const d = G.lista().find(x => x.id === s.value), per = num(p.value), nota = num(n.value);
-      if (!d || !Number.isInteger(per) || per < 1 || per > 15 || nota == null || nota > 10) return avisar('Informe período (1 a 15) e nota (0 a 10).');
-      (d.reprov = d.reprov || []).push({ p: per, n: nota, rf: false }); G.salvar();
-    }));
-    return det;
+  // Liga o semestre de "Notas e média" à grade (pelo código ou nome): média parcial, projeção e lançamento no histórico
+  function andamento(todas) {
+    const lista = Semestre.doSemestre(Semestre.vigente());
+    if (!lista.length) return null;
+    const limpo = s => String(s || '').trim().toUpperCase(), box = h('div', 'md-agora'), proj = [];
+    box.append(h('h3', null, 'Semestre em andamento'));
+    lista.forEach(s => {
+      const k = Semestre.calcular(s), m = k.rec.depois != null ? k.rec.depois : k.media;
+      const d = G.lista().find(x => [x.codigo, x.nome].filter(Boolean).some(t => limpo(t) === limpo(s.codigo) || limpo(t) === limpo(s.nome)));
+      const l = h('div', 'md-disc'), nome = h('span'); nome.append(h('b', null, s.nome || s.codigo || '(sem nome)'), h('small', null, d ? (d.codigo || d.nome) + ' · ' + cr(d) + ' cr' : 'não vinculada à grade'));
+      l.append(nome, h('span', 'md-media', f(m)));
+      if (!d) {
+        const sel = h('select'); sel.setAttribute('aria-label', 'Vincular à grade'); sel.append(new Option('Vincular…', ''));
+        G.lista().filter(x => x.codigo && !x.feita).forEach(x => sel.append(new Option(x.codigo + (x.nome ? ' · ' + x.nome : ''), x.codigo)));
+        sel.onchange = () => { s.codigo = sel.value; Semestre.salvar(); }; l.append(sel);
+      } else if (d.nota != null) l.append(h('small', null, 'lançada: ' + f(d.nota)));
+      else if (m != null) {
+        const n = Math.round(m * 10) / 10, rf = k.presenca.controla && !k.presenca.ok;
+        if (cr(d)) proj.push({ n, c: cr(d) });
+        l.append(bt('Lançar como final', () => { d.periodo = d.periodo == null ? G.atual() : d.periodo; d.nota = n; d.rf = rf; d.feita = n >= 5 && !rf; G.salvar(); }));
+      }
+      box.append(l);
+    });
+    if (proj.length) box.append(h('p', 'md-proj', 'Se fechasse hoje, sua média suja seria ' + f(media(todas.concat(proj))) + '.'));
+    return box;
   }
 
   function desenhar() {
@@ -93,6 +107,7 @@
     const sems = [...new Set(todas.map(t => t.p))].sort((a, b) => a - b);
     if (sems.length) { const g = h('div', 'md-graf'); g.append(grafico(sems, todas), h('small', null, 'Barras: média suja do semestre · Linha: acumulada · Tracejado: nota 5')); raiz.append(g); }
 
+    const agora = andamento(todas); if (agora) raiz.append(agora);
     const atual = G.atual(), lista = h('div', 'md-sems');
     const pers = [...new Set(G.lista().filter(d => d.periodo != null && d.periodo <= atual).map(d => d.periodo).concat(todas.map(t => t.p)))].sort((a, b) => b - a);
     if (aberto == null) aberto = pers[0] || 0;
@@ -105,7 +120,7 @@
       todas.filter(t => t.p === p && t.i != null).forEach(t => det.append(linha(t)));
       lista.append(det);
     });
-    raiz.append(lista, antigaForm());
+    raiz.append(lista);
 
     // simulador: quanto preciso nos créditos do período atual para chegar à média desejada
     const faltam = G.lista().filter(d => d.periodo === atual && d.nota == null).reduce((s, d) => s + cr(d), 0);
@@ -118,6 +133,6 @@
     if (foco) { const e = raiz.querySelector(`[data-k="${CSS.escape(foco)}"]`); if (e) e.focus(); }
   }
   document.addEventListener('grade-mudou', depois);
-  Armazem.usar('medias', desenhar);
+  document.addEventListener('semestre-mudou', depois);
   desenhar();
 })();
