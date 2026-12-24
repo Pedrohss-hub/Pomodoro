@@ -16,6 +16,6 @@ Para mudar o Foco, basta esta pasta.
 - Mexa só em foco/. Se precisar mexer fora, avise antes e peça o arquivo.
 - A cada mudança, aumente `versao` em versao.js. Arquivo novo: coloque na lista e no index.html (este fica fora da pasta).
 - Não renomeie `$`, `LS`, `cfg` e `avisar` (pomodoro.js): o resto do site usa.
-- Os estilos gerais (inclusive `li`) estão em css/base.css. Para mudar só o Foco, sobrescreva em foco.css com `#pg-pomo`.
+- Os estilos gerais (inclusive `li`) estão em visual/base.css. Para mudar só o Foco, sobrescreva em foco.css com `#pg-pomo`.
 - Funções de fora usadas aqui: Sheets, Util, Containers, Fontes, Categorias, Painel, Armazem. Não mude a forma de chamá-las.
 - Comentário em português no topo, recuo de 2 espaços, nunca innerHTML com dado digitado.

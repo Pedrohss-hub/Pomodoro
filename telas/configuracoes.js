@@ -1,7 +1,7 @@
 /* Configurações: seções que UMA PÁGINA registra dentro do diálogo de Configurações (#btn-config).
    A seção só aparece quando essa página está aberta e leva a marca "da página X" no título, para ficar claro a quem ela vale.
 
-   Uso mais simples: no js/paginas.js, na página, a lista "configuracoes":
+   Uso mais simples: no telas/paginas.js, na página, a lista "configuracoes":
      { id: 'grade', titulo: 'Grade', ..., configuracoes: [
          { id: 'dados', titulo: 'Dados e backup', alvo: '#pg-grade .pl-dados' },       // leva um bloco que já está no index.html (ids e botões continuam iguais)
          { id: 'extra', titulo: 'Outra seção', montar: corpo => { corpo.append(Util.h('p', 'dica', 'texto')); } }   // ou monta na hora

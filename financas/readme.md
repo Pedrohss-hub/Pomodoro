@@ -15,5 +15,5 @@ Para mudar o Financeiro, basta esta pasta.
 - A cada mudança, aumente `versao` em versao-financas.js. Arquivo novo: coloque na lista e no index.html (este fica fora da pasta).
 - Partidas dobradas e competência: cada linha da aba Diário tira de uma conta (De) e põe em outra (Para). A aba antiga de lançamentos é histórico: não mexa.
 - financeiro.css tem estilos usados pelo site todo (`.canto-btn`, `.pg-*`, `.dg-*`): não mude nem renomeie sem avisar.
-- Usa de fora: `$`, `LS`, `cfg`, `avisar` (foco/pomodoro.js), js/core (Sheets, Util, Containers, Fontes, Desenho, Periodo, Moeda, Armazem). Não mude a forma de chamá-las.
+- Usa de fora: `$`, `LS`, `cfg`, `avisar` (foco/pomodoro.js), Sheets, Fontes, Armazem (dados/), Util, Periodo, Moeda (comum/), Containers (blocos/), Desenho (visual/). Não mude a forma de chamá-las.
 - Comentário em português no topo, recuo de 2 espaços, nunca innerHTML com dado digitado.
