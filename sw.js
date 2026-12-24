@@ -5,7 +5,7 @@ importScripts('./foco/versao.js');   // versão e arquivos da página Foco
 importScripts('./curso/versao-curso.js');   // idem, página Curso
 importScripts('./financas/versao-financas.js');   // idem, página Financeiro
 
-const VERSAO = '138';
+const VERSAO = '139';
 const CACHE = 'painel-estudos-' + VERSAO + '-foco' + self.FOCO.versao + '-curso' + self.CURSO.versao + '-fin' + self.FINANCAS.versao;
 
 const ARQUIVOS = [
@@ -14,19 +14,19 @@ const ARQUIVOS = [
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',
-  './css/base.css?v=9',
+  './visual/base.css?v=9',
   './css/planilha.css?v=16',
   './css/layout.css?v=15',
-  './css/aparencia.css?v=5',
+  './visual/aparencia.css?v=5',
   './css/categorias.css?v=4',
   './css/fontes.css?v=4',
   './css/visoes.css?v=1',
   './css/numeros.css?v=1',
   './css/novo-conteiner.css?v=1',
-  './js/tema.js?v=2',
+  './visual/tema.js?v=2',
   './js/core/sheets.js?v=5',
   './comum/util.js?v=2',
-  './js/core/campos.js?v=2',
+  './visual/campos.js?v=2',
   './js/core/painel.js?v=7',
   './js/core/legado.js?v=1',
   './js/core/armazem.js?v=1',
@@ -38,7 +38,7 @@ const ARQUIVOS = [
   './js/core/roteador.js?v=15',
   './comum/periodo.js?v=5',
   './comum/moeda.js?v=1',
-  './js/core/desenho.js?v=1',
+  './visual/desenho.js?v=1',
   './js/core/controles.js?v=1',
   './js/core/fontes-ui.js?v=5',
   './js/core/visoes-ui.js?v=3',
@@ -50,7 +50,7 @@ const ARQUIVOS = [
   './js/containers/numeros.js?v=3',
   './js/paginas.js?v=31',
   './js/sincronia.js?v=1',
-  './js/aparencia.js?v=2',
+  './visual/aparencia.js?v=2',
   ...self.FOCO.arquivos,
   ...self.CURSO.arquivos,
   ...self.FINANCAS.arquivos
