@@ -88,3 +88,5 @@
 #pg-grade .pl-col.passado .pl-card .pl-nome, .ct-caixa .pl-col.passado .pl-card .pl-nome { display: -webkit-box; }
 #pg-grade .pl-col.passado .pl-card .pl-rod, .ct-caixa .pl-col.passado .pl-card .pl-rod { display: flex; }
 #pg-grade .pl-col.passado .pl-card, .ct-caixa .pl-col.passado .pl-card { padding: .35rem .45rem; }
+/* um respiro entre a nota e a caixa de concluída */
+.pl-lado .pl-nota + .pl-chk { margin-left: .3rem; }

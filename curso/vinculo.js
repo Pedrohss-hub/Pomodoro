@@ -11,16 +11,23 @@ const Vinculo = (() => {
 
   function sincronizar() {
     const D = Semestre.dados(), sems = D.semestres;
-    sems.forEach(sm => {
-      if (sm.id === D.vigente) sm.periodo = G.atual();
-      else if (!sm.periodo) sm.periodo = Math.max(G.atual(), ...sems.map(x => x.periodo || 0)) + 1;
-    });
     // 1) o que você já tinha cadastrado é ligado pelo código ou pelo nome
     D.disciplinas.forEach(s => {
       if (s.gid && disc(s.gid)) return;
       const d = G.lista().find(x => x.codigo && limpo(x.codigo) === limpo(s.codigo))
         || G.lista().find(x => x.nome && limpo(x.nome) === limpo(s.nome));
       if (d) { s.gid = d.id; s.per = d.periodo; }
+    });
+    // período de cada semestre: o atual segue o planejador; os outros usam o que você escolheu ou o das disciplinas que você cadastrou neles
+    sems.forEach(sm => {
+      if (sm.id === D.vigente) { sm.periodo = G.atual(); return; }
+      if (sm.fixo) return;
+      const cont = {};
+      D.disciplinas.filter(s => s.sem === sm.id && s.gid && s.per && s.per !== G.atual() && !String(s.id).startsWith('g-'))
+        .forEach(s => { cont[s.per] = (cont[s.per] || 0) + 1; });
+      const mais = Object.keys(cont).sort((x, y) => cont[y] - cont[x])[0];
+      if (mais) sm.periodo = Number(mais);
+      else if (!sm.periodo) sm.periodo = Math.max(G.atual(), ...sems.map(x => x.periodo || 0)) + 1;
     });
     // 2) cada disciplina do período ganha a sua ficha (ou reaproveita a que ficou para trás quando mudou de período)
     sems.forEach(sm => G.lista().filter(d => d.periodo === sm.periodo).forEach(d => {
@@ -33,6 +40,13 @@ const Vinculo = (() => {
       }
       Object.assign(s, { sem: sm.id, per: d.periodo, nome: d.nome || s.nome, codigo: d.codigo || s.codigo });
     }));
+  }
+
+  const rotulo = sm => (sm.id === Semestre.vigente() ? 'Semestre atual' : sm.nome) + ' · ' + sm.periodo + 'º período';
+  // troca o período que um semestre planejado mostra (as fichas do período antigo ficam guardadas)
+  function definirPeriodo(semId, p) {
+    Object.assign(semestre(semId), { periodo: p, fixo: true });
+    sincronizar(); Semestre.salvar();
   }
 
   Semestre.filtrar(s => {
@@ -94,7 +108,7 @@ const Vinculo = (() => {
   document.addEventListener('grade-mudou', () => { sincronizar(); Util.avisar('semestre-mudou'); });
   sincronizar();
 
-  return { sincronizar, parcial, lancar, escolher };
+  return { sincronizar, rotulo, definirPeriodo, parcial, lancar, escolher };
 })();
 window.Vinculo = Vinculo;
 window.Grade.quadro();

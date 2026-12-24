@@ -1,211 +1,161 @@
-/* Semestre: as disciplinas que você cursa AGORA, com horários, notas e presença. É a base dos containers "horario" e "notas"
-   (js/containers/horario.js e notas.js): os dois leem e gravam aqui, então a disciplina é cadastrada uma vez só.
-   Nada do seu curso fica escrito no código: nomes, horários, pesos e regras vêm do que você digita.
+/* Container "horario" (tabela de horários) e container "notas" (notas e média). Ver js/containers/horario.js e notas.js.
+   Usa só as variáveis do site (cores, raio, espaço), então acompanha o tema. */
+  .hor-box, .not-box { container-type: inline-size; min-width: 0; }
+  .hor-box .box-topo, .not-box .box-topo { flex-wrap: wrap; gap: .4rem .75rem; margin-bottom: .75rem; }
+  .hor-aviso { margin: .5rem 0 0; color: var(--erro); font-size: .82rem; font-weight: 600; }
 
-   Guardado no Armazém (js/core/armazem.js), chave "semestre": no navegador e, se a sincronização estiver ligada, no Sheets.
-   Formato:
-     { regras: { media: 5, presenca: 70, max: 10 },        // média mínima, presença mínima (%) e nota máxima
-       semestres: [ { id, nome } ], vigente: id,            // semestre atual e planos futuros (o container "horario" alterna entre eles)
-       disciplinas: [ { id, sem, nome, codigo, cor,         // sem: id do semestre; cor: '' = automática
-           horarios:   [ { dia: 0-6 (0 = domingo), ini: 'HH:mm', fim: 'HH:mm', local } ],
-           avaliacoes: [ { id, nome, peso, nota } ],       // nota: '' = ainda não saiu; peso: número (> 0)
-           medias:     [ { id, nome, op, entradas, se, senao } ],   // médias calculadas (opcional; ver "a conta da média" abaixo)
-           final: '',                                       // id da média que vale como final ('' = a última)
-           requisitos: [ { id, nome, feito } ],            // coisas que precisam ser cumpridas (entregar trabalho, etc.), sem nota
-           topicos:    [ { id, nome, feito, subs: [...] } ],  // conteúdo da disciplina em níveis livres; só o 1º nível tem "feito" (ver js/core/topicos.js e containers/conteudo.js)
-           aulas, faltas,                                   // aulas previstas no semestre e faltas até agora (0 = não controlar)
-           rec: { tem, modelo, pm, pr, teto, nota } } ] }   // recuperação (ver abaixo); tudo opcional
-
-   RECUPERAÇÃO (REC): média final ≥ regras.media = aprovado; regras.recMin ≤ média < regras.media = faz a REC; abaixo de recMin = reprovado.
-     regras.rec (padrão true) diz se as disciplinas têm REC; regras.recPm / recPr (padrão 1 e 2) são os pesos da média atual e da REC.
-     Por disciplina, rec.tem: '' (usa o padrão do semestre) | 'sim' | 'nao'. rec.modelo: 'padrao' (nova média = (média×pm + REC×pr) / (pm + pr)
-     com os pesos do semestre) | '11' (média simples, pesos 1 e 1) | 'pesos' (rec.pm e rec.pr, só desta disciplina) | 'pers' (personalizada: a REC
-     entra como item "Prova de recuperação" nas médias calculadas).
-     rec.teto (opcional): nota final máxima após a REC (ex.: 5 = quem passa na REC fica com 5,0). rec.nota: a nota da REC ('' = ainda não fez).
-     Quem não tem esses campos continua funcionando: entram com os padrões ao carregar.
-
-   Como usar:
-     Semestre.dados()                      os dados de agora (objeto vivo; depois de mudar, chame Semestre.salvar())
-     Semestre.salvar()                     grava e avisa a página toda (evento 'semestre-mudou')
-     Semestre.nova(nome) / achar(id) / apagar(id)
-     Semestre.cor(d)                       a cor da disciplina (a escolhida ou uma automática)
-     Semestre.calcular(d)                  { media, valores, completa, precisa, situacao, presenca: {...}, pendentes,
-                                             resultado: 'vazio'|'sem-formula'|'andamento'|'aprovada'|'rec'|'reprovada',
-                                             rec: { tem, min, modelo, pm, pr, teto, nota, emRec, semDireito, antes, depois, precisa, metaRec, podeIrRec } }
-                                           (rec.precisa e rec.metaRec: null | { ja: true } | { nao: true } | { valor }; "media" é a média ANTES da REC)
-     Semestre.recConfig(d)                 { tem, modelo, pm, pr, teto, nota } já com os padrões do semestre aplicados
-     Semestre.minutos('08:30') / hora(510) conversões
-     Semestre.formatar(6.5)                número no idioma do navegador
-   Carregue depois de armazem.js, util.js e topicos.js, antes dos arquivos de js/containers/. */
-const Semestre = (() => {
-  const CHAVE = 'semestre';
-  const PALETA = [210, 150, 25, 285, 345, 175, 50, 250];            // matizes (HSL) das cores automáticas
-  const novoId = () => 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  const numero = v => { const n = typeof v === 'number' ? v : parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) ? n : null; };
-
-  // completa o que faltar (dados de versões antigas ou digitados à mão no Sheets)
-  function normalizar(s) {
-    const o = (s && typeof s === 'object') ? s : {};
-    o.regras = Object.assign({ media: 5, presenca: 70, max: 10, recMin: 3, rec: true, recPm: 1, recPr: 2 }, o.regras);
-    if (!Array.isArray(o.semestres) || !o.semestres.length) o.semestres = [{ id: 'atual', nome: 'Semestre atual' }];
-    if (!o.semestres.some(x => x.id === o.vigente)) o.vigente = o.semestres[0].id;
-    o.disciplinas = (Array.isArray(o.disciplinas) ? o.disciplinas : []).map(d => Object.assign({
-      id: novoId(), nome: '', codigo: '', cor: '', horarios: [], avaliacoes: [], medias: [], final: '', requisitos: [], topicos: [], aulas: 0, faltas: 0
-    }, d));
-    o.disciplinas.forEach(d => {
-      if (!o.semestres.some(x => x.id === d.sem)) d.sem = o.vigente;                                    // sem semestre = o atual
-      d.topicos = Topicos.normalizar(d.topicos);                                                        // lista de tópicos limpa (disciplinas antigas ficam com [])
-      d.rec = Object.assign({ tem: '', modelo: 'padrao', pm: '', pr: '', teto: '', nota: '' }, d.rec && typeof d.rec === 'object' ? d.rec : null);
-    });
-    return o;
-  }
-  let D = normalizar(Armazem.obter(CHAVE, null));
-  // chegou uma versão mais nova de outro aparelho: troca aqui dentro e avisa os containers
-  Armazem.usar(CHAVE, () => { D = normalizar(Armazem.obter(CHAVE, null)); Util.avisar('semestre-mudou'); });
-
-  const dados = () => D;
-  const salvar = () => { Armazem.guardar(CHAVE, D); Util.avisar('semestre-mudou'); };
-  const achar = id => D.disciplinas.find(d => d.id === id);
-  const nova = (nome, sem) => {
-    const d = normalizar({ disciplinas: [{ nome: nome || '' }] }).disciplinas[0];
-    d.sem = D.semestres.some(x => x.id === sem) ? sem : D.vigente;
-    D.disciplinas.push(d); return d;
-  };
-  /* Semestres: um é o VIGENTE (o que você está cursando: é o que o container "notas" mostra); os outros são planos futuros
-     (ou passados), só com horários. "Tornar atual" troca o vigente quando o novo semestre começar. */
-  const semestres = () => D.semestres;
-  const vigente = () => D.vigente;
-  let visivel = () => true;                                          // o Vínculo esconde as que saíram do período
-  const filtrar = f => { visivel = f; };
-  const doSemestre = id => D.disciplinas.filter(d => d.sem === id && visivel(d));
-  const novoSemestre = nome => { const s = { id: novoId(), nome: nome || 'Próximo semestre' }; D.semestres.push(s); return s; };
-  const tornarVigente = id => { if (D.semestres.some(x => x.id === id)) D.vigente = id; };
-  const apagarSemestre = id => {                                  // nunca apaga o vigente nem o último que sobra
-    if (id === D.vigente || D.semestres.length < 2) return false;
-    D.semestres = D.semestres.filter(x => x.id !== id); D.disciplinas = D.disciplinas.filter(d => d.sem !== id); return true;
-  };
-  const apagar = id => { D.disciplinas = D.disciplinas.filter(d => d.id !== id); };
-  const novoItem = () => novoId();
-
-  const cor = d => {
-    if (d.cor) return d.cor;
-    const i = Math.max(0, D.disciplinas.indexOf(d));
-    return 'hsl(' + PALETA[i % PALETA.length] + ' 55% 45%)';
-  };
-
-  const minutos = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '')); return m ? +m[1] * 60 + +m[2] : null; };
-  const p2 = n => String(n).padStart(2, '0');
-  const hora = m => p2(Math.floor(m / 60)) + ':' + p2(m % 60);
-  const formatar = n => (n == null ? '—' : n.toLocaleString(undefined, { maximumFractionDigits: 2 }));
-
-  /* ---------- a conta da média ----------
-     Sem "medias": a média final é a média ponderada das avaliações (peso de cada uma).
-     Com "medias": cada média calculada junta avaliações e médias ANTERIORES da lista (nunca as seguintes, então não há ciclo):
-       { id, nome, op: 'media' | 'min' | 'max' | 'soma', entradas: [{ ref, peso }],
-         se: { refs: [ids], min }  (opcional) só vale se TODAS as refs forem >= min (min vazio = média mínima das regras),
-         senao: { op, entradas }    o que usar quando a condição não vale }
-     A média final é a escolhida em d.final (vazio = a última da lista).
-     Notas que ainda não saíram são ignoradas (média parcial); uma condição sem todas as notas conhecidas conta como "não vale". */
-  const REC_ID = '__rec';                                          // id do item "Prova de recuperação" nas médias personalizadas
-  const EPS = 1e-9;                                                // tolerância das comparações com decimais
-  const pesoDe = p => { const n = numero(p); return n != null && n > 0 ? n : 1; };
-  const notaDe = a => (a.nota === '' || a.nota == null ? null : numero(a.nota));
-  function aplicar(op, entradas, v) {
-    const xs = (entradas || []).map(e => ({ x: v[e.ref], p: pesoDe(e.peso) })).filter(e => e.x != null);
-    if (!xs.length) return null;
-    if (op === 'min') return Math.min(...xs.map(e => e.x));
-    if (op === 'max') return Math.max(...xs.map(e => e.x));
-    if (op === 'soma') return xs.reduce((s, e) => s + e.x * e.p, 0);
-    return xs.reduce((s, e) => s + e.x * e.p, 0) / xs.reduce((s, e) => s + e.p, 0);
-  }
-  // valores de todos os itens; "falta" = valor a usar nas notas que ainda não saíram (null = ignorar)
-  // 3º parâmetro: a nota da REC (só vale no modelo \"personalizada\"; vazio = a REC fica de fora da conta)
-  function valores(d, falta, rec) {
-    const v = {}, lim = D.regras.media;
-    d.avaliacoes.forEach(a => { const n = notaDe(a); v[a.id] = n != null ? n : falta; });
-    if (d.rec && d.rec.modelo === 'pers') v[REC_ID] = rec == null ? null : rec;
-    if (!d.medias.length) { v.__final = aplicar('media', d.avaliacoes.map(a => ({ ref: a.id, peso: a.peso })), v); return v; }
-    d.medias.forEach(m => {
-      const refs = (m.se && m.se.refs) || [], minimo = m.se && numero(m.se.min) != null ? numero(m.se.min) : lim;
-      const vale = !refs.length || refs.every(r => v[r] != null && v[r] >= minimo);
-      v[m.id] = vale ? aplicar(m.op, m.entradas, v) : aplicar((m.senao && m.senao.op) || 'min', m.senao && m.senao.entradas, v);
-    });
-    const fin = d.medias.find(m => m.id === d.final) || d.medias[d.medias.length - 1];
-    v.__final = v[fin.id];
-    return v;
-  }
-  function calcular(d) {
-    const r = D.regras, parcial = valores(d, null), media = parcial.__final;
-    const pend = d.requisitos.filter(x => !x.feito).length;
-    const faltam = d.avaliacoes.filter(a => notaDe(a) == null).length, completa = d.avaliacoes.length > 0 && !faltam;
-    const f = x => valores(d, x).__final;
-    let precisa = null, situacao = d.avaliacoes.length ? (faltam < d.avaliacoes.length ? 'andamento' : 'sem-notas') : 'vazio';
-    if (d.avaliacoes.length) {
-      if (f(r.max) == null) situacao = 'sem-formula';                           // a média não usa nenhuma avaliação
-      else if (completa) situacao = media >= r.media ? 'garantida' : 'impossivel';
-      else if (f(0) >= r.media) situacao = 'garantida';
-      else if (f(r.max) < r.media) situacao = 'impossivel';
-      else { let a = 0, b = r.max; for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if (f(m) >= r.media) b = m; else a = m; } precisa = Math.ceil(b * 100 - 1e-6) / 100; }
-      if (situacao === 'impossivel' && !completa) precisa = null;
-    }
-    const aulas = Math.max(0, parseInt(d.aulas) || 0), faltas = Math.max(0, parseInt(d.faltas) || 0);
-    const permitidas = aulas ? Math.floor(aulas * (100 - r.presenca) / 100) : null;
-    const presenca = { controla: aulas > 0, aulas, faltas, permitidas, restam: permitidas == null ? null : permitidas - faltas, ok: permitidas == null ? true : faltas <= permitidas };
-
-    /* recuperação: onde a média caiu (aprovada / faixa da REC / reprovada) e, na REC, a nova média e a nota que falta */
-    const rc = recConfig(d), recMin = numero(r.recMin) != null ? numero(r.recMin) : 3;
-    const buscar = (g, alvo) => {                                              // menor x em [0, max] com g(x) ≥ alvo (g só cresce com x)
-      const g1 = g(r.max); if (g1 == null) return null;
-      const g0 = g(0);
-      if (g0 != null && g0 >= alvo - EPS) return { ja: true };
-      if (g1 < alvo - EPS) return { nao: true };
-      let a = 0, b = r.max;
-      for (let i = 0; i < 40; i++) { const m = (a + b) / 2; const gm = g(m); if (gm != null && gm >= alvo - EPS) b = m; else a = m; }
-      return { valor: Math.ceil(b * 100 - 1e-6) / 100 };
-    };
-    const depoisDe = (m, x) => {
-      let v = rc.modelo === 'pers' ? valores(d, null, x).__final
-        : (m == null ? null : (m * rc.pm + x * rc.pr) / (rc.pm + rc.pr));
-      if (v != null && rc.teto != null) v = Math.min(v, rc.teto);
-      return v;
-    };
-    const rec = { tem: rc.tem, min: recMin, modelo: rc.modelo, pm: rc.pm, pr: rc.pr, teto: rc.teto, nota: rc.nota, emRec: false, semDireito: false, antes: media, depois: null, precisa: null, metaRec: null, podeIrRec: false };
-    let resultado;
-    if (situacao === 'vazio' || situacao === 'sem-formula') resultado = situacao;
-    else if (!completa) {
-      resultado = 'andamento';
-      if (situacao === 'impossivel') {                                         // nem com a nota máxima chega ao mínimo
-        if (rc.tem && f(r.max) != null && f(r.max) >= recMin - EPS) rec.podeIrRec = true; else resultado = 'reprovada';
-      }
-      if (rc.tem && situacao !== 'garantida') rec.metaRec = buscar(f, recMin);
-    } else if (situacao === 'garantida') resultado = 'aprovada';
-    else if (rc.tem && media >= recMin - EPS) {                                // faixa da recuperação
-      if (presenca.controla && !presenca.ok) { resultado = 'reprovada'; rec.semDireito = true; }   // faltas demais: sem direito à REC
-      else {
-        rec.emRec = true;
-        if (rc.nota != null) { rec.depois = depoisDe(media, rc.nota); resultado = rec.depois != null && rec.depois >= r.media - EPS ? 'aprovada' : 'reprovada'; }
-        else { resultado = 'rec'; rec.precisa = buscar(x => depoisDe(media, x), r.media); }
-      }
-    } else resultado = 'reprovada';
-    return { media, valores: parcial, completa, precisa, situacao, pendentes: pend, presenca, resultado, rec,
-      simular: x => depoisDe(media, x) };
+  /* tabela da semana */
+  .hor-corpo { overflow-y: auto; }
+  .hor-rolagem { overflow-x: auto; }
+  .hor-tabela { display: grid; grid-template-columns: 2.6rem repeat(var(--hor-cols, 5), minmax(3.6rem, 1fr)); gap: 0 .25rem; min-width: 0; }
+  .hor-dia-cab { padding: .2rem 0 .35rem; text-align: center; font-size: .75rem; font-weight: 700; color: var(--soft); }
+  .hor-dia-cab.hoje { color: var(--destaque); }
+  .hor-eixo { position: relative; grid-column: 1; grid-row: 2; font-size: .66rem; color: var(--soft); font-variant-numeric: tabular-nums; }
+  .hor-eixo span { position: absolute; right: .2rem; transform: translateY(-.45em); }
+  .hor-col { position: relative; grid-row: 2; border-left: 1px solid var(--line); background: repeating-linear-gradient(135deg, transparent 0 .35rem, color-mix(in srgb, var(--line) 55%, transparent) .35rem .45rem); }   /* o fundo listrado só aparece nas faixas escondidas */
+  .hor-faixa { position: absolute; left: 0; right: 0; background: repeating-linear-gradient(to bottom, var(--card) 0, var(--card) calc(2.6rem - 1px), var(--line) calc(2.6rem - 1px), var(--line) 2.6rem); }   /* 2.6rem = ALT_HORA em horario.js */
+  .hor-pausa { right: .5rem !important; color: var(--soft); font-weight: 700; }
+  .hor-col.hoje .hor-faixa { background-color: color-mix(in srgb, var(--destaque) 7%, var(--card)); }
+  .hor-bloco { position: absolute; display: flex; flex-direction: column; gap: .05rem; box-sizing: border-box; overflow: hidden; padding: .15rem .25rem; border: 1px solid color-mix(in srgb, var(--cor) 55%, var(--card)); border-left: 4px solid var(--cor); border-radius: calc(.4rem * var(--raio)); background: color-mix(in srgb, var(--cor) 20%, var(--card)); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+  .hor-bloco:hover, .hor-bloco:focus-visible { background: color-mix(in srgb, var(--cor) 32%, var(--card)); outline: none; z-index: 1; }
+  .hor-bloco b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .74rem; line-height: 1.2; }
+  .hor-bloco small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .64rem; color: var(--soft); line-height: 1.2; }
+  .hor-lista { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .75rem; }
+  .hor-chip { display: inline-flex; align-items: center; gap: .4rem; max-width: 100%; padding: calc(.25rem * var(--btn)) calc(.65rem * var(--btn)); border: 1.5px solid var(--line); border-radius: calc(999px * var(--raio)); background: transparent; color: var(--ink); cursor: pointer; font: inherit; font-size: calc(.8rem * var(--btn)); font-weight: 600; }
+  .hor-chip i { flex: none; width: .7rem; height: .7rem; border-radius: 50%; background: var(--cor); }
+  .hor-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hor-chip:hover { border-color: var(--cor); }
+  @container (max-width: 28rem) {
+    .hor-tabela { grid-template-columns: 2.1rem repeat(var(--hor-cols, 5), minmax(2.9rem, 1fr)); gap: 0 .15rem; }
+    .hor-bloco { padding: .1rem .15rem; border-left-width: 3px; }
+    .hor-bloco b { font-size: .66rem; } .hor-bloco .hor-hora { display: none; }   /* no celular some o horário (já está no eixo), mas a sala continua */
+    .hor-bloco .hor-sala { white-space: normal; overflow-wrap: anywhere; font-size: .6rem; color: var(--ink); opacity: .8; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
   }
 
-  // a configuração da REC de uma disciplina, já com os padrões do semestre
-  function recConfig(d) {
-    const r = D.regras, x = d.rec || {};
-    const peso = (v, pad, fb) => { const n = numero(v); if (n != null && n > 0) return n; const p = numero(pad); return p != null && p > 0 ? p : fb; };
-    const nota = x.nota === '' || x.nota == null ? null : numero(x.nota);
-    const modelo = ['11', 'pesos', 'pers'].includes(x.modelo) ? x.modelo : 'padrao';
-    const pesos = modelo === '11' ? [1, 1] : modelo === 'pesos' ? [peso(x.pm, r.recPm, 1), peso(x.pr, r.recPr, 2)] : [peso(null, r.recPm, 1), peso(null, r.recPr, 2)];
-    return {
-      tem: x.tem === 'nao' ? false : x.tem === 'sim' ? true : r.rec !== false,
-      modelo: modelo === 'pers' ? 'pers' : 'pond', tipo: modelo,            // modelo = como a conta é feita; tipo = o que foi escolhido na tela
-      pm: pesos[0], pr: pesos[1],
-      teto: numero(x.teto),
-      nota: nota != null && nota >= 0 ? nota : null
-    };
-  }
+  /* pop-up de edição */
+  .dlg-hor { max-height: 92vh; overflow: auto; }
+  .hor-form .hd-rot { display: block; font-weight: 600; font-size: .85rem; margin-bottom: .25rem; }
+  .hor-form input[type="text"], .hor-form input[type="time"], .hor-form select { width: 100%; box-sizing: border-box; padding: .5rem .6rem; border: 1.5px solid var(--line); border-radius: calc(.5rem * var(--raio)); background: var(--card); font: inherit; color: inherit; }
+  .hor-form input[type="color"] { width: 100%; height: 2.4rem; padding: .15rem; border: 1.5px solid var(--line); border-radius: calc(.5rem * var(--raio)); background: var(--card); }
+  .hd-horarios { display: grid; gap: .5rem; margin-bottom: .6rem; }
+  .hd-linha { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: .35rem; align-items: center; }
+  .hd-linha input[type="text"] { grid-column: 1 / 4; }
 
-  return { filtrar, REC_ID, recConfig, dados, salvar, achar, nova, apagar, semestres, vigente, doSemestre, novoSemestre, tornarVigente, apagarSemestre, novoItem, cor, calcular, minutos, hora, formatar, numero };
-})();
+  /* notas: visual leve, sem bordas pesadas; destaque só por peso de fonte e cinza */
+  .not-lista { display: grid; gap: .5rem; overflow-y: auto; align-content: start; grid-auto-rows: max-content; padding-right: .15rem; }
+  .not-card { --cor: var(--soft); min-width: 0; border: 1px solid var(--line); border-radius: calc(.8rem * var(--raio)); background: var(--card); overflow: hidden; }
+  .not-card:not(.fechado) { border-color: color-mix(in srgb, var(--soft) 45%, var(--line)); }
+  .not-cab { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; column-gap: .6rem; row-gap: .1rem; width: 100%; box-sizing: border-box; padding: .7rem .85rem; border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+  .not-cab:hover { background: color-mix(in srgb, var(--ink) 3%, transparent); }
+  .not-cab i { width: .6rem; height: .6rem; border-radius: 50%; background: var(--cor); }
+  .not-nome { min-width: 0; overflow-wrap: anywhere; font-size: .95rem; font-weight: 700; }
+  .not-pend { font-size: .72rem; color: color-mix(in srgb, var(--erro) 70%, var(--soft)); white-space: nowrap; }
+  .not-nota { display: grid; justify-items: end; line-height: 1.1; }
+  .not-media { font-size: 1.2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .not-nota small { font-size: .65rem; color: var(--soft); }
+  .not-l2 { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .5rem; min-width: 0; }
+  .not-meta { min-width: 0; font-size: .8rem; color: var(--soft); }
+  .not-meta b { color: var(--ink); font-weight: 700; }
+  .not-meta.ok { color: color-mix(in srgb, var(--ok, #1d7a55) 75%, var(--soft)); }
+  .not-meta.alerta { color: color-mix(in srgb, var(--erro) 70%, var(--soft)); }
+  .not-meta.aviso { color: color-mix(in srgb, var(--aviso, #B35A00) 80%, var(--soft)); }
+  /* selo da situação (texto + símbolo, não só cor) */
+  .not-selo { padding: .05rem .45rem; border: 1px solid currentColor; border-radius: 999px; font-size: .68rem; font-weight: 700; white-space: nowrap; color: var(--soft); }
+  .not-selo[hidden], .not-faixa[hidden], .not-rec[hidden], .not-rec-sim[hidden], .f-ponto[hidden], .not-faixa span[hidden] { display: none; }
+  .not-selo.aprovada { color: color-mix(in srgb, var(--ok, #1d7a55) 80%, var(--ink)); }
+  .not-selo.rec { color: color-mix(in srgb, var(--aviso, #B35A00) 85%, var(--ink)); }
+  .not-selo.reprovada { color: color-mix(in srgb, var(--erro) 80%, var(--ink)); }
+  /* faixa 0–máx: reprovado | REC | aprovado, com a média marcada */
+  .not-faixa { display: grid; gap: .25rem; }
+  .f-barra { position: relative; display: flex; height: .5rem; border-radius: 999px; overflow: visible; background: color-mix(in srgb, var(--ink) 6%, transparent); }
+  .f-barra > span { height: 100%; }
+  .f-rep { background: color-mix(in srgb, var(--erro) 45%, var(--card)); border-radius: 999px 0 0 999px; }
+  .f-rec { background: color-mix(in srgb, var(--aviso, #B35A00) 45%, var(--card)); }
+  .f-apr { background: color-mix(in srgb, var(--ok, #1d7a55) 45%, var(--card)); border-radius: 0 999px 999px 0; }
+  .f-ponto { position: absolute; top: 50%; width: .85rem; height: .85rem; margin: -.425rem 0 0 -.425rem; border: 2px solid var(--card); border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+  .f-ponto.dep { background: var(--card); border-color: var(--ink); box-shadow: none; }
+  .f-rotulos { display: flex; font-size: .64rem; color: var(--soft); }
+  .f-rotulos span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-sizing: border-box; padding-right: .2rem; }
+  /* bloco da recuperação */
+  .not-rec { display: grid; gap: .4rem; padding: .65rem .7rem; border: 1px solid color-mix(in srgb, var(--aviso, #B35A00) 40%, var(--line)); border-radius: calc(.6rem * var(--raio)); background: color-mix(in srgb, var(--aviso, #B35A00) 6%, transparent); }
+  .not-rec p { margin: 0; font-size: .85rem; }
+  .not-rec .not-sub { margin-bottom: 0; }
+  .not-rec-nota { display: flex; align-items: center; gap: .5rem; font-size: .85rem; font-weight: 600; }
+  .not-card .not-rec-nota input[type="text"] { width: 4.2rem; }
+  .not-rec-nota { white-space: nowrap; }
+  .not-rec-res.ok b { color: color-mix(in srgb, var(--ok, #1d7a55) 85%, var(--ink)); }
+  .not-rec-res.alerta { color: color-mix(in srgb, var(--erro) 70%, var(--soft)); }
+  .not-rec-sim { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .2rem .6rem; align-items: center; font-size: .8rem; color: var(--soft); }
+  .not-rec-sim input[type="range"] { width: 100%; min-width: 0; accent-color: var(--destaque, var(--ink)); }
+  .not-rec-sim output { grid-column: 1 / -1; color: var(--ink); }
+  /* como a disciplina trata a recuperação */
+  .not-recfg { display: grid; gap: .5rem; }
+  .not-recfg-l { display: grid; gap: .2rem; font-size: .82rem; }
+  .not-recfg-l select { padding: .3rem .4rem; border: 1px solid var(--line); border-radius: calc(.4rem * var(--raio)); background: var(--card); font: inherit; font-size: .85rem; color: inherit; max-width: 100%; }
+  .not-recfg-pesos { display: grid; grid-template-columns: minmax(0, 1fr) 4.2rem; gap: .35rem .5rem; align-items: center; font-size: .82rem; }
+  .not-recfg-teto { display: flex; align-items: center; gap: .4rem; }
+  .not-card .not-recfg-teto input[type="text"] { width: 5.5rem; }
+  .not-card.fechado .not-corpo { display: none; }
+  .not-corpo { display: grid; gap: 1rem; padding: .25rem .85rem .9rem; border-top: 1px solid var(--line); padding-top: .85rem; }
+  .not-sub { display: block; margin-bottom: .35rem; font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--soft); }
+  .not-tab { display: grid; gap: .15rem; }
+  .not-linha { display: grid; grid-template-columns: minmax(0, 1fr) 3.4rem 4.2rem 1.8rem; gap: .4rem; align-items: center; }
+  .not-linha.cabeca { font-size: .68rem; color: var(--soft); margin-bottom: .1rem; }
+  .not-linha.cabeca span:nth-child(2), .not-linha.cabeca span:nth-child(3) { text-align: center; }
+  .not-card input[type="text"] { width: 100%; box-sizing: border-box; min-width: 0; padding: .4rem .45rem; border: 0; border-radius: calc(.4rem * var(--raio)); background: color-mix(in srgb, var(--ink) 5%, transparent); font: inherit; font-size: .85rem; color: inherit; }
+  .not-card input[type="text"]:focus { outline: 2px solid color-mix(in srgb, var(--destaque) 55%, transparent); outline-offset: 0; background: var(--card); }
+  .not-card input.n-nome { background: transparent; border-bottom: 1px solid var(--line); border-radius: 0; padding-left: .1rem; }
+  .not-card input.n-nome:focus { border-bottom-color: var(--destaque); outline: 0; }
+  .not-card input.n-num { text-align: center; font-variant-numeric: tabular-nums; }
+  .not-card input.erro { color: var(--erro); }
+  .not-card .mini { padding: .2rem .5rem; border-color: transparent; background: transparent; color: var(--soft); font-size: .8rem; }
+  .not-card .mini:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+  .not-linha .mini, .not-req .mini, .not-med-topo .mini:last-child { opacity: .55; } .not-linha .mini:hover, .not-req .mini:hover { opacity: 1; color: var(--erro); }
+  .not-acoes { display: flex; flex-wrap: wrap; gap: .25rem .5rem; }
+  .not-acoes .mini { border: 1px dashed var(--line); color: var(--ink); }
+  .not-reqs { display: grid; gap: .3rem; }
+  .not-req { display: grid; grid-template-columns: auto minmax(0, 1fr) 1.8rem; gap: .5rem; align-items: center; }
+  .not-req.feito input[type="text"] { text-decoration: line-through; color: var(--soft); }
+  .not-pres-linha { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 1rem; font-size: .85rem; }
+  .not-pres-linha label { display: flex; align-items: center; gap: .5rem; white-space: nowrap; }
+  .not-pres-linha input { width: 3.6rem; }
+  .not-faltas-box { display: inline-flex; align-items: center; gap: .3rem; }
+  .not-faltas { min-width: 1.5rem; text-align: center; font-variant-numeric: tabular-nums; }
+  .not-pres-info { margin: .3rem 0 0; font-size: .78rem; color: var(--soft); }
+  .not-pres-info.alerta { color: color-mix(in srgb, var(--erro) 70%, var(--soft)); }
+  /* médias calculadas */
+  .not-card.com-medias .c-peso { display: none; }
+  .not-card.com-medias .not-linha { grid-template-columns: minmax(0, 1fr) 4.2rem 1.8rem; }
+  .not-meds { display: grid; gap: .5rem; }
+  .not-med { padding: .55rem; border-radius: calc(.6rem * var(--raio)); background: color-mix(in srgb, var(--ink) 3.5%, transparent); }
+  .not-med-topo { display: grid; grid-template-columns: minmax(0, 1fr) auto auto 1.8rem; gap: .3rem; align-items: center; }
+  .not-med-val { min-width: 2.2rem; text-align: right; font-variant-numeric: tabular-nums; }
+  .not-med-corpo { display: grid; gap: .7rem; margin-top: .6rem; padding-top: .6rem; border-top: 1px solid var(--line); }
+  .not-ent, .not-se { display: grid; gap: .25rem; }
+  .not-se { padding-left: .6rem; border-left: 2px solid var(--line); }
+  .not-ent select, .not-final select { padding: .3rem .4rem; border: 1px solid var(--line); border-radius: calc(.4rem * var(--raio)); background: var(--card); font: inherit; font-size: .85rem; color: inherit; max-width: 100%; }
+  .not-ent-item { display: grid; grid-template-columns: auto minmax(0, 1fr) 3.4rem; gap: .5rem; align-items: center; font-size: .82rem; }
+  .not-ent-item span { overflow-wrap: anywhere; }
+  .not-cond, .not-se-min { display: flex; align-items: center; gap: .5rem; font-size: .82rem; }
+  .not-se-min input { width: 3.4rem; }
+  .not-final { font-size: .85rem; font-weight: 600; }
+
+  /* abas de semestres */
+  .hor-abas { display: flex; flex-wrap: wrap; gap: .35rem; margin-bottom: .6rem; }
+  .hor-aba { padding: .3rem .7rem; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--soft); font: inherit; font-size: .8rem; font-weight: 600; cursor: pointer; }
+  .hor-aba:hover { color: var(--ink); border-color: var(--soft); }
+  .hor-aba.ativa { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+  .hor-aba.nova { border-style: dashed; }
+  .hor-abas-acoes { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin: -.2rem 0 .6rem; }
+  .hor-link { padding: 0; border: 0; background: none; color: var(--soft); font: inherit; font-size: .78rem; text-decoration: underline; cursor: pointer; }
+  .hor-link:hover { color: var(--ink); } .hor-link.perigo:hover { color: var(--erro); }
+  .hor-abas-acoes[hidden] { display: none; }
+  .not-card .not-pres-linha input[type="text"] { width: 3.6rem; }
+/* escolher disciplina do planejador (js/core/vinculo.js) */
+.dlg-vin .vin-lista { display: flex; flex-direction: column; max-height: 50vh; overflow: auto; margin-top: .5rem; }
+.dlg-vin .vin-item { display: grid; grid-template-columns: 6rem 1fr auto; gap: .5rem; flex: none; text-align: left; padding: .5rem .25rem; border: 0; border-bottom: 1px solid var(--line); background: none; color: inherit; font: inherit; font-size: .85rem; cursor: pointer; }
+.dlg-vin .vin-item.nova { display: block; color: var(--destaque); font-weight: 600; }
+.dlg-vin .vin-item:hover, .dlg-vin .vin-item:focus-visible { background: color-mix(in srgb, var(--destaque) 10%, transparent); }
+/* escolha do período que o semestre planejado mostra */
+.hor-abas-acoes .hor-per { font-size: .8rem; color: var(--soft); }
+.hor-abas-acoes .hor-per select { width: auto; font: inherit; padding: .1rem 1.8rem .1rem .4rem; }

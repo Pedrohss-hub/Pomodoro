@@ -74,7 +74,7 @@ Containers.registrar('horario', ctx => {
     const abas = q('.hor-abas'), acoes = q('.hor-abas-acoes'), atual = semSel(), vig = Semestre.vigente();
     abas.replaceChildren(); acoes.replaceChildren();
     Semestre.semestres().forEach(sm => {
-      const b = h('button', 'hor-aba' + (sm.id === atual ? ' ativa' : ''), sm.nome + (sm.id === vig && Semestre.semestres().length > 1 ? ' · atual' : ''));
+      const b = h('button', 'hor-aba' + (sm.id === atual ? ' ativa' : ''), Vinculo.rotulo(sm));
       b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(sm.id === atual)); b.dataset.sem = sm.id; abas.append(b);
     });
     const mais = h('button', 'hor-aba nova', '+ Planejar outro semestre'); mais.type = 'button'; mais.dataset.acao = 'novo'; mais.title = 'Monte a grade de horários do próximo semestre antes de o atual terminar'; abas.append(mais);
@@ -82,6 +82,13 @@ Containers.registrar('horario', ctx => {
       [['renomear', 'Renomear'], ['atual', 'Tornar este o semestre atual'], ['excluir', 'Excluir semestre']].forEach(([a, t]) => {
         const b = h('button', 'hor-link' + (a === 'excluir' ? ' perigo' : ''), t); b.type = 'button'; b.dataset.acao = a; acoes.append(b);
       });
+    }
+    if (atual !== vig) {                                               // qual período do planejador este semestre mostra
+      const sm = Semestre.semestres().find(x => x.id === atual), rot = h('label', 'hor-per', 'Mostra o '), s = h('select');
+      const usados = new Set(Semestre.semestres().filter(x => x.id !== atual).map(x => x.periodo));
+      for (let p = 1; p <= 16; p++) if (!usados.has(p)) s.append(new Option(p + 'º período', p));
+      s.value = sm.periodo; s.onchange = () => Vinculo.definirPeriodo(atual, Number(s.value));
+      rot.append(s); acoes.append(rot);
     }
     acoes.hidden = atual === vig;
   }

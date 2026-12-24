@@ -239,8 +239,27 @@ const Roteador = (() => {
     return true;
   }
 
+  // dois blocos salvos no mesmo lugar (ex.: layout antigo + bloco novo) ficariam um por cima do outro: o segundo desce
+  function desencavalar(reg) {
+    reg.areas.forEach(area => {
+      const num = (el, v) => parseInt(el.style.getPropertyValue(v), 10);
+      const ocupado = new Set();
+      [...area.children].filter(el => num(el, '--ct-gc') && num(el, '--ct-gr'))
+        .sort((a, b) => num(a, '--ct-gr') - num(b, '--ct-gr') || Number(a.style.order) - Number(b.style.order))
+        .forEach(el => {
+          const col = num(el, '--ct-gc'), larg = num(el, '--ct-ocupa') || 1, alt = num(el, '--ct-ocupa-lin') || 1;
+          const casas = lin => { const xs = []; for (let c = col; c < col + larg; c++) for (let l = lin; l < lin + alt; l++) xs.push(c + ',' + l); return xs; };
+          let lin = num(el, '--ct-gr');
+          while (casas(lin).some(k => ocupado.has(k))) lin++;
+          casas(lin).forEach(k => ocupado.add(k));
+          el.style.setProperty('--ct-gr', String(lin));
+        });
+    });
+  }
+
   // área vazia some (senão o espaço entre áreas ficaria sobrando); sem espaço no topo quando a página começa por um bloco fixo (o timer)
   function acabar(reg) {
+    desencavalar(reg);
     reg.areas.forEach((el, id) => { if (!reg.ls.some(l => l.id === id)) { el.remove(); reg.areas.delete(id); } });
     reg.areas.forEach(el => { el.hidden = !el.children.length; });
     const primeira = reg.ls.map(l => reg.areas.get(l.id)).find(el => !el.hidden);

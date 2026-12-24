@@ -65,7 +65,7 @@ Containers.registrar('conteudo', ctx => {
     const abas = q('.cn-abas'), atual = semSel(), vig = Semestre.vigente(), varios = Semestre.semestres().length > 1;
     abas.replaceChildren();
     Semestre.semestres().forEach(sm => {
-      const b = h('button', 'cn-aba' + (sm.id === atual ? ' ativa' : ''), sm.nome + (sm.id === vig && varios ? ' · atual' : ''));
+      const b = h('button', 'cn-aba' + (sm.id === atual ? ' ativa' : ''), Vinculo.rotulo(sm));
       b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(sm.id === atual)); b.dataset.sem = sm.id; abas.append(b);
     });
     abas.hidden = !varios;
