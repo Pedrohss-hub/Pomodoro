@@ -339,11 +339,11 @@ Containers.registrar('notas', ctx => {
     const acoes = h('div', 'not-acoes'); acoes.append(maisAv, maisRq); if (!d.medias.length) acoes.append(maisMed);
     corpo.append(faixa, recBox, av, acoes);
     // ligação com o planejador: lançar a nota final ou, se não achou par sozinho, vincular à mão
-    const g = Grade.lista().find(x => x.id === d.gid);
+    const g = Grade.lista().find(x => x.id === d.gid && x.periodo === d.per);
     if (g && g.nota == null && Semestre.calcular(d).media != null) {
       const b = h('button', 'mini', 'Lançar como final'); b.type = 'button'; b.onclick = () => Vinculo.lancar(d); acoes.append(b);
     } else if (g && g.nota != null) acoes.append(h('small', null, 'Nota final no planejador: ' + fmt(g.nota)));
-    else if (!g) {
+    else if (!d.gid) {
       const sel = h('select'); sel.setAttribute('aria-label', 'Vincular ao planejador'); sel.append(new Option('Vincular ao planejador…', ''));
       Grade.lista().filter(x => x.codigo && !x.feita).forEach(x => sel.append(new Option(x.codigo + (x.nome ? ' · ' + x.nome : ''), x.codigo)));
       sel.onchange = () => { d.codigo = sel.value; Semestre.salvar(); }; acoes.append(sel);

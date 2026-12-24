@@ -72,36 +72,30 @@ Containers.registrar('horario', ctx => {
   /* ---------- semestres (atual e planos futuros) ---------- */
   function desenharAbas() {
     const abas = q('.hor-abas'), acoes = q('.hor-abas-acoes'), atual = semSel(), vig = Semestre.vigente();
-    abas.replaceChildren(); acoes.replaceChildren();
-    Semestre.semestres().forEach(sm => {
-      const b = h('button', 'hor-aba' + (sm.id === atual ? ' ativa' : ''), Vinculo.rotulo(sm));
-      b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(sm.id === atual)); b.dataset.sem = sm.id; abas.append(b);
-    });
+    acoes.replaceChildren();
+    Vinculo.abas(abas, atual, 'hor-aba');
     const mais = h('button', 'hor-aba nova', '+ Planejar outro semestre'); mais.type = 'button'; mais.dataset.acao = 'novo'; mais.title = 'Monte a grade de horários do próximo semestre antes de o atual terminar'; abas.append(mais);
-    if (atual !== vig) {
-      [['renomear', 'Renomear'], ['atual', 'Tornar este o semestre atual'], ['excluir', 'Excluir semestre']].forEach(([a, t]) => {
-        const b = h('button', 'hor-link' + (a === 'excluir' ? ' perigo' : ''), t); b.type = 'button'; b.dataset.acao = a; acoes.append(b);
+    const sm = Semestre.semestres().find(x => x.id === atual), futuro = atual !== vig && sm.periodo > Grade.atual();
+    if (futuro) {                                                      // só um plano futuro tem ações
+      [['atual', 'Tornar atual'], ['excluir', 'Excluir plano']].forEach(([a, t]) => {
+        const b = h('button', 'mini' + (a === 'excluir' ? ' perigo' : ''), t); b.type = 'button'; b.dataset.acao = a; acoes.append(b);
       });
     }
-    if (atual !== vig) {                                               // qual período do planejador este semestre mostra
-      const sm = Semestre.semestres().find(x => x.id === atual), rot = h('label', 'hor-per', 'Mostra o '), s = h('select');
-      const usados = new Set(Semestre.semestres().filter(x => x.id !== atual).map(x => x.periodo));
-      for (let p = 1; p <= 16; p++) if (!usados.has(p)) s.append(new Option(p + 'º período', p));
-      s.value = sm.periodo; s.onchange = () => Vinculo.definirPeriodo(atual, Number(s.value));
-      rot.append(s); acoes.append(rot);
-    }
-    acoes.hidden = atual === vig;
+    acoes.hidden = !futuro;
   }
   function acaoSemestre(a) {
     const atual = semSel(), sm = Semestre.semestres().find(x => x.id === atual);
-    if (a === 'novo') { const n = Semestre.novoSemestre('Próximo semestre'); sel = n.id; Semestre.salvar(); return; }
-    if (a === 'renomear') { const nome = (prompt('Nome do semestre:', sm.nome) || '').trim(); if (nome) { sm.nome = nome; Semestre.salvar(); } return; }
+    if (a === 'novo') {                                                // o primeiro período futuro que ainda não tem plano
+      const usados = new Set(Semestre.semestres().map(x => x.periodo));
+      let p = Grade.atual() + 1; while (usados.has(p)) p++;
+      const n = Semestre.novoSemestre(p + 'º período'); Object.assign(n, { periodo: p, fixo: true }); sel = n.id; Semestre.salvar(); return;
+    }
     if (a === 'atual') {
-      if (!confirm('Tornar “' + sm.nome + '” o semestre atual? O container de notas passa a mostrar as disciplinas dele. O semestre anterior continua guardado aqui.')) return;
+      if (!confirm('Tornar o ' + sm.periodo + 'º período o atual? As notas passam a mostrar as disciplinas dele. O anterior continua guardado aqui.')) return;
       Semestre.tornarVigente(atual); Grade.definirAtual(sm.periodo); Semestre.salvar(); return;
     }
     if (a === 'excluir') {
-      if (!confirm('Excluir “' + sm.nome + '” e as ' + Semestre.doSemestre(atual).length + ' disciplina(s) dele? (nada muda no Sheets)')) return;
+      if (!confirm('Excluir o plano do ' + sm.periodo + 'º período? Os horários dele saem daqui; o planejador não muda.')) return;
       if (Semestre.apagarSemestre(atual)) { sel = null; Semestre.salvar(); }
     }
   }
@@ -224,7 +218,8 @@ Containers.registrar('horario', ctx => {
     qd('.hd-del').textContent = d && d.gid ? 'Tirar do período' : 'Excluir';
     qd('.hd-cor').value = /^#[0-9a-f]{6}$/i.test(rascunho.cor) ? rascunho.cor : '#3b82c4';
     qd('.hd-cor').dataset.mudou = rascunho.cor ? '1' : '';
-    qd('.hd-del').hidden = !d; qd('.hd-erro').hidden = true;
+    qd('.hd-del').hidden = !d || !!(d.gid && d.per < Grade.atual());   // semestre encerrado: a disciplina não sai do histórico
+     qd('.hd-erro').hidden = true;
     if (!rascunho.horarios.length) rascunho.horarios.push({ dia: 1, ini: '', fim: '', local: '' });
     desenharHorarios();
     dlg.showModal(); qd('.hd-nome').focus();

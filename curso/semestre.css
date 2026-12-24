@@ -156,3 +156,10 @@
 .dlg-vin .vin-item { display: grid; grid-template-columns: 6rem 1fr auto; gap: .5rem; flex: none; text-align: left; padding: .5rem .25rem; border: 0; border-bottom: 1px solid var(--line); background: none; color: inherit; font: inherit; font-size: .85rem; cursor: pointer; }
 .dlg-vin .vin-item.nova { display: block; color: var(--destaque); font-weight: 600; }
 .dlg-vin .vin-item:hover, .dlg-vin .vin-item:focus-visible { background: color-mix(in srgb, var(--destaque) 10%, transparent); }
+/* semestres passados apagados; ações do plano futuro em botões pequenos */
+.hor-box .hor-aba.sem-passado, .cn-box .cn-aba.sem-passado { opacity: .5; font-weight: 500; font-size: .75rem; }
+.hor-box .sem-passado:hover, .cn-box .sem-passado:hover, .hor-box .sem-passado.ativa, .cn-box .sem-passado.ativa { opacity: .85; }
+.hor-abas, .cn-abas { align-items: baseline; }
+.hor-box .hor-abas-acoes .mini { font-size: .75rem; padding: .2rem .55rem; border: 1px solid var(--line); border-radius: calc(8px * var(--raio)); background: transparent; color: var(--soft); cursor: pointer; }
+.hor-box .hor-abas-acoes .mini.perigo:hover { color: var(--erro); border-color: var(--erro); }
+.hor-box .hor-abas-acoes { gap: .4rem; margin: .1rem 0 .7rem; padding-top: 1px; overflow: visible; flex: none; }

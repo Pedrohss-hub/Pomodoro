@@ -90,3 +90,11 @@
 #pg-grade .pl-col.passado .pl-card, .ct-caixa .pl-col.passado .pl-card { padding: .35rem .45rem; }
 /* um respiro entre a nota e a caixa de concluída */
 .pl-lado .pl-nota + .pl-chk { margin-left: .3rem; }
+
+/* média do período no cabeçalho */
+.pl-media { display: inline-block; margin-top: .25rem; padding: .05rem .45rem; border: 1px solid var(--line); border-radius: calc(8px * var(--raio)); background: var(--card); color: var(--soft); font-size: .7rem; }
+.pl-media b, .pl-col.passado .pl-cab .pl-media b { color: var(--ink); font-size: .75rem; }
+
+/* reprovação que já foi concluída depois: cinza claro e pontilhado */
+.pl-reprov.superada { border: 1px dotted var(--soft); background: color-mix(in srgb, var(--soft) 7%, var(--card)); color: var(--soft); }
+.pl-reprov.superada .pl-nota { background: color-mix(in srgb, var(--soft) 55%, var(--card)); }

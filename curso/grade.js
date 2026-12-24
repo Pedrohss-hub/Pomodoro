@@ -287,6 +287,16 @@ EDM0685|Experimentação e Modelagem|1|2|EST`;
       soma(opt.filter(d => d.feita)) + ' cr concluídos' + (soma(opt.filter(plan)) > 32 ? ' · passou de 32' : ''), { max: 32 });
   }
 
+  // média suja do período, ponderada pelos créditos: o que passou e o que reprovou nele
+  function mediaSuja(p) {
+    let soma = 0, peso = 0;
+    G.dis.forEach(d => {
+      const c = d.aula + d.trab;
+      (d.reprov || []).filter(r => r.p === p).concat(d.periodo === p && d.nota != null ? [{ n: d.nota }] : [])
+        .forEach(x => { soma += x.n * c; peso += c; });
+    });
+    return peso ? soma / peso : null;
+  }
   function desenharQuadro() {
     const board = $('#pl-board'), x = board.scrollLeft, atual = atualEf();
     board.replaceChildren();
@@ -298,9 +308,14 @@ EDM0685|Experimentação e Modelagem|1|2|EST`;
       const cab = el('div', 'pl-cab');
       const t = el('div'); t.append(el('b', null, p + 'º período'));
       const sa = lista.reduce((s, d) => s + d.aula, 0), st = lista.reduce((s, d) => s + d.trab, 0);
-      const sm = el('small', null, letra(p) + (p > IDEAL ? ' · além do ideal' : '') + (lista.length ? ' · ' + credStr(sa, st) : ''));
-      sm.title = p % 2 ? 'Semestre I (ímpar)' : 'Semestre P (par)';
+      const sm = el('small', null, [p > IDEAL ? 'além do ideal' : '', lista.length ? credStr(sa, st) : ''].filter(Boolean).join(' · '));
       t.append(sm);
+      const media = p < atual ? mediaSuja(p) : null;                   // só nos semestres que já passaram
+      if (media != null) {
+        const m = el('span', 'pl-media', 'média '); m.title = 'Média suja do ' + p + 'º período (com reprovações)';
+        m.append(el('b', null, media.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })));
+        t.append(m);
+      }
       const mais = el('button', 'mini pl-mais', '+'); mais.type = 'button'; mais.dataset.per = p;
       mais.title = 'Adicionar disciplina no ' + p + 'º período'; mais.setAttribute('aria-label', mais.title);
       cab.append(t, mais);
@@ -314,7 +329,12 @@ EDM0685|Experimentação e Modelagem|1|2|EST`;
         lado.append(el('span', 'pl-nota', r.n.toLocaleString('pt-BR')), x);
         l1.append(el('span', 'pl-cod', d.codigo || '(sem código)'), lado);
         g.title = [d.codigo, d.nome].filter(Boolean).join(' · ');
-        g.append(l1, el('div', 'pl-nome', d.nome || '(sem nome)'), el('div', 'pl-rod', r.rf ? 'Reprovada por falta' : 'Reprovada')); corpo.append(g);
+        let situacao = r.rf ? 'Reprovada por falta' : 'Reprovada';
+        if (d.feita) {                                                 // já passou nela depois: cinza e pontilhado
+          g.classList.add('superada');
+          situacao = '✓ Concluída' + (d.periodo ? ' no ' + d.periodo + 'º' : ' depois');
+        }
+        g.append(l1, el('div', 'pl-nome', d.nome || '(sem nome)'), el('div', 'pl-rod', situacao)); corpo.append(g);
       }));
       col.append(cab, corpo);
       board.append(col);

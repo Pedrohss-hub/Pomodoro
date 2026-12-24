@@ -1,6 +1,6 @@
 /* Tipo de container "conteudo": o que cada disciplina vai ensinar, em tópicos e subtópicos (níveis livres), com caixa de marcar nos tópicos principais.
    O que faz:
-     - ABAS DE SEMESTRE no alto: o atual e os planejados. Abre no semestre planejado (se houver), para você montar o próximo antes de o atual acabar
+     - ABAS DE SEMESTRE no alto: os passados, o atual e os planejados. Abre no atual
      - cada disciplina é um cartão: nome, "Agora: <primeiro tópico sem marcar>", anel com o progresso ("3 de 8") e seta para abrir
      - dentro do cartão a lista é editada na própria linha: digite o texto; Enter cria o próximo item; Backspace num item vazio apaga
        Alt + ← / → muda o nível (recuar/avançar), Alt + ↑ / ↓ troca de posição; o botão ⋯ de cada linha mostra as mesmas ações com botões
@@ -12,9 +12,9 @@
    Configuração (js/paginas.js ou ⚙ do quadro): { titulo, altura }. Estilos em css/conteudo.css (prefixo "cn-"). Regras da lista em js/core/topicos.js. */
 Containers.registrar('conteudo', ctx => {
   const h = Util.h;
-  const PADRAO = { titulo: 'Conteúdo das disciplinas', altura: 36 };
+  const PADRAO = { titulo: 'Conteúdo das disciplinas', altura: 22 };
   const c = () => Object.assign({}, PADRAO, ctx.def());
-  let sel = null;                                                  // semestre mostrado (padrão: um planejado, senão o atual)
+  let sel = null;                                                  // semestre mostrado (padrão: o atual)
   const abertos = new Set();                                       // disciplinas abertas (só nesta tela)
   const fechados = new Set();                                      // tópicos com os subtópicos escondidos (só nesta tela)
   let acoesDe = null;                                              // id do tópico com a barra de ações aberta
@@ -22,11 +22,7 @@ Containers.registrar('conteudo', ctx => {
   let silencio = false;                                            // true enquanto SOU eu que estou salvando (não redesenha por cima do que você digita)
   let adicionando = false;                                         // linha de "nova disciplina" aberta
 
-  const semSel = () => {
-    if (Semestre.semestres().some(x => x.id === sel)) return sel;
-    const plan = Semestre.semestres().filter(x => x.id !== Semestre.vigente());
-    return plan.length ? plan[plan.length - 1].id : Semestre.vigente();
-  };
+  const semSel = () => (Semestre.semestres().some(x => x.id === sel) ? sel : Semestre.vigente());
   const discs = () => Semestre.doSemestre(semSel());
 
   const raiz = h('section', 'box cn-box');
@@ -62,13 +58,9 @@ Containers.registrar('conteudo', ctx => {
 
   /* ---------- abas de semestre ---------- */
   function desenharAbas() {
-    const abas = q('.cn-abas'), atual = semSel(), vig = Semestre.vigente(), varios = Semestre.semestres().length > 1;
-    abas.replaceChildren();
-    Semestre.semestres().forEach(sm => {
-      const b = h('button', 'cn-aba' + (sm.id === atual ? ' ativa' : ''), Vinculo.rotulo(sm));
-      b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(sm.id === atual)); b.dataset.sem = sm.id; abas.append(b);
-    });
-    abas.hidden = !varios;
+    const abas = q('.cn-abas');
+    Vinculo.abas(abas, semSel(), 'cn-aba');
+    abas.hidden = abas.children.length < 2;
   }
 
   /* ---------- a lista de tópicos de uma disciplina ---------- */

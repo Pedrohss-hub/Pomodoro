@@ -18,42 +18,64 @@ const Vinculo = (() => {
         || G.lista().find(x => x.nome && limpo(x.nome) === limpo(s.nome));
       if (d) { s.gid = d.id; s.per = d.periodo; }
     });
-    // período de cada semestre: o atual segue o planejador; os outros usam o que você escolheu ou o das disciplinas que você cadastrou neles
+    // cada semestre É um período: o atual segue o planejador; os planejados guardam o deles
     sems.forEach(sm => {
       if (sm.id === D.vigente) { sm.periodo = G.atual(); return; }
       if (sm.fixo) return;
-      const cont = {};
+      const cont = {};                                                 // cadastro antigo: vale o período das disciplinas que você pôs nele
       D.disciplinas.filter(s => s.sem === sm.id && s.gid && s.per && s.per !== G.atual() && !String(s.id).startsWith('g-'))
         .forEach(s => { cont[s.per] = (cont[s.per] || 0) + 1; });
       const mais = Object.keys(cont).sort((x, y) => cont[y] - cont[x])[0];
       if (mais) sm.periodo = Number(mais);
       else if (!sm.periodo) sm.periodo = Math.max(G.atual(), ...sems.map(x => x.periodo || 0)) + 1;
     });
-    // 2) cada disciplina do período ganha a sua ficha (ou reaproveita a que ficou para trás quando mudou de período)
-    sems.forEach(sm => G.lista().filter(d => d.periodo === sm.periodo).forEach(d => {
-      const minhas = D.disciplinas.filter(s => s.gid === d.id);
-      let s = minhas.find(x => x.per === d.periodo)
-        || minhas.find(x => !(d.reprov || []).some(r => r.p === x.per));
+    // os semestres que já passaram aparecem sozinhos, a partir do planejador
+    for (let p = 1; p < G.atual(); p++) {
+      if (!sems.some(x => x.periodo === p) && doPeriodo(p).length) sems.push({ id: 'per-' + p, nome: p + 'º período', periodo: p, fixo: true });
+    }
+    // 2) cada disciplina do período (e cada reprovação nele) ganha a sua ficha
+    donos().forEach(sm => doPeriodo(sm.periodo).forEach(d => {
+      const p = sm.periodo, cheio = s => s.horarios.length + s.avaliacoes.length + (s.topicos || []).length;
+      const minhas = D.disciplinas.filter(s => s.gid === d.id).sort((x, y) => cheio(y) - cheio(x));   // a ficha com conteúdo tem a preferência
+      let s = minhas.find(x => x.per === p)
+        || (d.periodo === p && minhas.find(x => !(d.reprov || []).some(r => r.p === x.per)));
       if (!s) {
         s = Semestre.nova(d.nome || d.codigo, sm.id);
-        Object.assign(s, { id: 'g-' + d.id + '-' + d.periodo, gid: d.id });
+        Object.assign(s, { id: 'g-' + d.id + '-' + p, gid: d.id });
       }
-      Object.assign(s, { sem: sm.id, per: d.periodo, nome: d.nome || s.nome, codigo: d.codigo || s.codigo });
+      Object.assign(s, { sem: sm.id, per: p, nome: d.nome || s.nome, codigo: d.codigo || s.codigo });
     }));
   }
+  const cursouEm = (d, p) => d.periodo === p || (d.reprov || []).some(r => r.p === p);
+  const doPeriodo = p => G.lista().filter(d => cursouEm(d, p));
+  // um semestre por período (o atual tem a preferência), em ordem
+  function donos() {
+    const D = Semestre.dados(), mapa = new Map();
+    const peso = sm => sm.id === D.vigente ? 2 : sm.id.startsWith('per-') ? 0 : 1;    // o atual, depois o que você criou
+    [...D.semestres].sort((a, b) => peso(b) - peso(a))
+      .forEach(sm => { if (!mapa.has(sm.periodo)) mapa.set(sm.periodo, sm); });
+    return [...mapa.values()].sort((a, b) => a.periodo - b.periodo);
+  }
 
-  const rotulo = sm => (sm.id === Semestre.vigente() ? 'Semestre atual' : sm.nome) + ' · ' + sm.periodo + 'º período';
-  // troca o período que um semestre planejado mostra (as fichas do período antigo ficam guardadas)
-  function definirPeriodo(semId, p) {
-    Object.assign(semestre(semId), { periodo: p, fixo: true });
-    sincronizar(); Semestre.salvar();
+  const rotulo = sm => sm.periodo + 'º período' + (sm.id === Semestre.vigente() ? ' · atual' : '');
+  // abas de semestre: os passados em botões pequenos e apagados; o atual e os futuros com o nome inteiro
+  function abas(caixa, escolhido, classe) {
+    const atual = G.atual(), lista = donos().filter(sm => sm.periodo >= atual || Semestre.doSemestre(sm.id).length);
+    const botao = sm => {
+      const passado = sm.periodo < atual, on = sm.id === escolhido;
+      const b = h('button', classe + (on ? ' ativa' : '') + (passado ? ' sem-passado' : ''), passado && !on ? sm.periodo + 'º' : rotulo(sm));
+      b.type = 'button'; b.title = rotulo(sm) + (passado ? ' (encerrado)' : '');
+      b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(on)); b.dataset.sem = sm.id;
+      return b;
+    };
+    caixa.replaceChildren(...lista.map(botao));
   }
 
   Semestre.filtrar(s => {
     const d = s.gid && disc(s.gid);
     if (!d) return true;                                             // sem par no planejador: continua aparecendo
     const sm = semestre(s.sem);
-    return !!sm && d.periodo === sm.periodo && s.per === d.periodo;
+    return !!sm && s.per === sm.periodo && cursouEm(d, sm.periodo);
   });
 
   // nota parcial (ou final) calculada pelas avaliações de uma disciplina do planejador
@@ -108,7 +130,7 @@ const Vinculo = (() => {
   document.addEventListener('grade-mudou', () => { sincronizar(); Util.avisar('semestre-mudou'); });
   sincronizar();
 
-  return { sincronizar, rotulo, definirPeriodo, parcial, lancar, escolher };
+  return { sincronizar, rotulo, abas, parcial, lancar, escolher };
 })();
 window.Vinculo = Vinculo;
 window.Grade.quadro();
