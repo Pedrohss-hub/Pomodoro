@@ -5,7 +5,7 @@ importScripts('./foco/versao.js');   // versão e arquivos da página Foco
 importScripts('./curso/versao-curso.js');   // idem, página Curso
 importScripts('./financas/versao-financas.js');   // idem, página Financeiro
 
-const VERSAO = '142';
+const VERSAO = '143';
 const CACHE = 'painel-estudos-' + VERSAO + '-foco' + self.FOCO.versao + '-curso' + self.CURSO.versao + '-fin' + self.FINANCAS.versao;
 
 const ARQUIVOS = [
@@ -15,14 +15,14 @@ const ARQUIVOS = [
   './icon-192.png',
   './icon-512.png',
   './visual/base.css?v=9',
-  './blocos/planilha.css?v=16',
+  './comum/planilha.css?v=16',
   './telas/layout.css?v=15',
   './visual/aparencia.css?v=5',
   './dados/categorias.css?v=4',
   './dados/fontes.css?v=4',
   './dados/visoes.css?v=1',
-  './blocos/numeros.css?v=1',
-  './blocos/novo-conteiner.css?v=1',
+  './comum/numeros.css?v=1',
+  './comum/novo-conteiner.css?v=1',
   './visual/tema.js?v=2',
   './dados/sheets.js?v=5',
   './comum/util.js?v=2',

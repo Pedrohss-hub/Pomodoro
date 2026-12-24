@@ -1,6 +1,6 @@
 /* Arquivos e versão da página Curso (lidos pelo sw.js). Mudou algo em curso/? Aumente a versão. */
 self.CURSO = {
-  versao: '2',
+  versao: '3',
   arquivos: [
     './curso/tela-curso.js',
     './curso/pagina-curso.js',
