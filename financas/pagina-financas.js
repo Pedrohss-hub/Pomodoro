@@ -6,10 +6,11 @@ const PAGINA_FINANCAS =
       { id: 'resumo', nome: 'Resumo', tipo: 'coluna', largura: 'ampla' },
       { id: 'transacoes', nome: 'Transações', tipo: 'coluna', largura: 'ampla' },
       { id: 'cartao', nome: 'Cartão e pessoas', tipo: 'coluna', largura: 'ampla' },
-      { id: 'fundos', nome: 'Fundos', tipo: 'coluna', largura: 'ampla' },
       { id: 'investimentos', nome: 'Investimentos', tipo: 'coluna', largura: 'ampla' },
       { id: 'planejar', nome: 'Planejar', tipo: 'coluna', largura: 'ampla' }
     ],
+    // abas que não existem mais (somem também dos layouts salvos) e para onde vão os blocos que estavam nelas
+    removidas: { fundos: 'investimentos', anual: 'resumo' },
     configuracoes: [
       { id: 'moeda', titulo: 'Moeda e valores', montar: corpo => Moeda.montarSecao(corpo) },
       { id: 'invest', titulo: 'Investimentos', montar: corpo => Invest.montarSecao(corpo) }

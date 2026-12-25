@@ -1,5 +1,6 @@
 /* Roteador: as páginas e o menu do site, montados a partir de PAGINAS (js/paginas.js).
    Cada página é um objeto:
+   - removidas: { idAntigo: idNovo }  (opcional) áreas que deixaram de existir: somem dos layouts salvos e os blocos delas vão para a área nova.
      { id: 'pomodoro', titulo: 'Pomodoro', fixa: 'pg-pomo', containers: [ ...blocos... ] }
    - fixa: o id de uma página que já existe escrita no index.html (um "módulo fixo", como o Pomodoro e a Grade).
            Sem "fixa", a página é criada aqui, vazia, só com os containers dela.
@@ -108,7 +109,7 @@ const Roteador = (() => {
     const aj = ajustesPag[p.id] || {};
     const lista = Array.isArray(aj.layouts) && aj.layouts.length ? aj.layouts : (Array.isArray(p.layouts) && p.layouts.length ? p.layouts : [Object.assign({ id: 'principal' }, p.layout)]);
     const vistos = new Set();
-    const ok = lista.filter(l => l && ID_OK.test(l.id || '') && !vistos.has(l.id) && vistos.add(l.id));
+    const ok = lista.filter(l => l && ID_OK.test(l.id || '') && !(p.removidas && p.removidas[l.id]) && !vistos.has(l.id) && vistos.add(l.id));
     return (ok.length ? ok : [{ id: 'principal' }]).map(l => Object.assign({ tipo: 'coluna', espaco: 1, largura: 'ampla', pilha: 1, coluna1: 22 }, l));
   }
   const entreDe = p => { const aj = ajustesPag[p.id] || {}; return limitar(aj.entre != null ? aj.entre : p.entre, 0, 5, 1); };
@@ -159,7 +160,7 @@ const Roteador = (() => {
   // ordem, largura (em colunas) e área de um bloco; o que foi ajustado com Containers.ajustar vale mais que o de paginas.js
   function posicionar(it, reg) {
     const d = Containers.def(it.def.id), ordem = Number(d.ordem), ocupa = Math.round(Number(d.ocupa));
-    const l = reg.ls.find(x => x.id === d.layout) || reg.ls[0], area = reg.areas.get(l.id), raiz = it.inst.raiz;
+    const quer = (reg.p.removidas && reg.p.removidas[d.layout]) || d.layout, l = reg.ls.find(x => x.id === quer) || reg.ls[0], area = reg.areas.get(l.id), raiz = it.inst.raiz;
     if (raiz.parentNode !== area) area.append(raiz);                    // outro layout: leva o bloco para lá
     raiz.style.order = String(Number.isFinite(ordem) ? ordem : it.pos);
     const am = /^\d+(\.\d+)?(rem|px)$/.exec(String(d.alturaMin || ''));          // altura mínima do bloco ('12rem' | '200px'); sem ela, o bloco tem a altura do conteúdo
