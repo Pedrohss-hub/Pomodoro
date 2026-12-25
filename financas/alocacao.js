@@ -7,7 +7,7 @@ Containers.registrar('alocacao', ctx => {
   const c = () => Object.assign({}, PADRAO, ctx.def()), fonteId = () => c().fonte || (Fontes.obter('posicoes') ? 'posicoes' : ''), metasId = () => c().metas || (Fontes.obter('metas') ? 'metas' : '');
   let msg = '', ocupado = false;
   const fPct = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 });
-  const raiz = h('section', 'box iv-box');
+  const raiz = h('section', 'box iv-box iv-aloc');
   raiz.innerHTML = `
     <div class="box-topo"><h2 class="iv-titulo"></h2><div class="acoes-topo"><button type="button" class="mini iv-engrenagem" title="Configurar a alocação" aria-label="Configurar a alocação">⚙</button></div></div>
     <p class="iv-aviso" hidden></p>
@@ -21,7 +21,7 @@ Containers.registrar('alocacao', ctx => {
     const r = Fontes.registrosEmCache(fonteId()); if (!r) return null;
     const m = metasId() ? Fontes.registrosEmCache(metasId()) : null, lan = Financeiro.emCache();
     const cart = Invest.carteira(r.registros, lan, { taxa: Invest.config().taxa });
-    return Invest.alocacao(cart.itens, m ? m.registros : [], { meta: Invest.config().meta });
+    return Object.assign(Invest.alocacao(cart.itens, m ? m.registros : [], { meta: Invest.config().meta }), { cores: Invest.cores(cart.itens) });
   }
   function render() {
     q('.iv-titulo').textContent = c().titulo; q('.iv-msg').textContent = msg; aviso('');
@@ -43,7 +43,7 @@ Containers.registrar('alocacao', ctx => {
     const grava = Fontes.obter(fonteId()).modo === 'auto' && metasId() && Fontes.obter(metasId()) && Fontes.obter(metasId()).modo === 'auto';
     const escala = Math.max(1, ...a.classes.map(x => Math.max(x.atual, x.ideal || 0)));
     a.classes.forEach(x => {
-      const item = h('div', 'iv-classe');
+      const item = h('div', 'iv-classe'); if (a.cores[x.classe]) item.style.setProperty('--iv-cor', a.cores[x.classe]);
       const topo = h('div', 'iv-classe-topo'), tem = h('span'); tem.append(Moeda.valor(x.atual), h('small', null, ' ' + fPct.format(x.pct) + ' da carteira')); topo.append(h('strong', null, x.classe), tem);
       const trilho = h('div', 'iv-trilho'); trilho.setAttribute('aria-hidden', 'true');
       const cheio = h('i'); cheio.style.width = (x.atual / escala * 100) + '%'; trilho.append(cheio);

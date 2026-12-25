@@ -16,7 +16,7 @@ Containers.registrar('evolucao', ctx => {
   let msg = '', ocupado = false, pedindo = false, timer = 0, grafico = null;
   const fData = new Intl.DateTimeFormat(undefined, { day: '2-digit', month: '2-digit', year: 'numeric' }), fMes = new Intl.DateTimeFormat(undefined, { month: 'short', year: '2-digit' });
   const dataDe = iso => { const [a, m, d] = iso.split('-').map(Number); return new Date(a, m - 1, d); };
-  const raiz = h('section', 'box iv-box');
+  const raiz = h('section', 'box iv-box iv-evol');
   raiz.innerHTML = `
     <div class="box-topo"><h2 class="iv-titulo"></h2><div class="acoes-topo"><button type="button" class="mini iv-engrenagem" title="Configurar a evolução" aria-label="Configurar a evolução">⚙</button></div></div>
     <div class="iv-barra"><div class="iv-pills"></div><span class="iv-ult"></span><span class="iv-acao"></span></div>

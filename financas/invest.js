@@ -151,6 +151,12 @@ const Invest = (() => {
       atualizado: outros.map(i => i.atualizado).filter(Boolean).sort().pop() || '' };
   }
 
+  // uma cor por classe, igual na Carteira e na Alocação
+  function cores(itens) {
+    const paleta = ['#D99A1E', '#4C82E8', '#C45FAE', '#2A9D8F', '#D9623B', '#7C6FD6'];
+    return Object.fromEntries([...new Set((itens || []).map(x => x.classe || 'Sem classe'))].sort().map((c, n) => [c, paleta[n % paleta.length]]));
+  }
+
   /* ---------- evolução: operações, preços do passado, fechamentos ---------- */
   const p2 = n => String(n).padStart(2, '0');
   const isoDe = d => d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
@@ -238,5 +244,5 @@ const Invest = (() => {
     const k = h('label', 'fin-campo'), i = h('input'); i.type = 'password'; i.autocomplete = 'off'; i.value = chave(); i.placeholder = 'Opcional'; i.setAttribute('aria-label', 'Chave do provedor de cotações'); i.onchange = () => definirChave(i.value);
     k.append(h('span', null, 'Chave do provedor de cotações (só neste aparelho)'), i, h('small', null, 'Sem chave, funcionam só alguns ativos de teste do provedor. A chave nunca vai para a planilha.')); corpo.append(k);
   }
-  return { CAMPOS_POSICOES, CAMPOS_METAS, CAMPOS_OPERACOES, CAMPOS_HISTORICO, operacoes, quantidadeEm, precoEm, fimsDeMes, reconstruir, fechamentos, classes, anual, criarFontes, config, definirConfig, chave, definirChave, carteira, alocacao, rendimentoFixa, separarFundos, atualizarCdi, fatorCdi, paraNumero, montarSecao };
+  return { CAMPOS_POSICOES, CAMPOS_METAS, CAMPOS_OPERACOES, CAMPOS_HISTORICO, operacoes, quantidadeEm, precoEm, fimsDeMes, reconstruir, fechamentos, classes, anual, criarFontes, config, definirConfig, chave, definirChave, carteira, alocacao, rendimentoFixa, separarFundos, cores, atualizarCdi, fatorCdi, paraNumero, montarSecao };
 })();

@@ -56,3 +56,77 @@
     .iv-tabela tfoot th { grid-column: 1 / -1; }
     .iv-tabela tfoot .acoes { display: none; }
   }
+
+  /* ---------- aba Investimentos ---------- */
+  .iv-carteira { display: grid; gap: calc(1rem * var(--pad)); }
+  .iv-carteira > [hidden] { display: none; }
+  .ct-area > .iv-carteira { order: -1 !important; }
+  .iv-topo p { margin: 0; }
+  .iv-rotulo, .iv-ref { font-size: .85rem; color: var(--soft); }
+  .iv-total .valor { font-size: clamp(2.1rem, 9vw, 2.8rem); font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .iv-resultado { font-size: .92rem; }
+  .iv-carteira .sobe { color: color-mix(in srgb, var(--ok, #1d7a55) 85%, var(--ink)); font-weight: 600; }
+  .iv-carteira .desce { color: color-mix(in srgb, var(--erro) 80%, var(--ink)); font-weight: 600; }
+  .iv-pe { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-top: .5rem; }
+  .iv-pe .iv-ref { flex: 1 1 11rem; }
+  .iv-cot { width: 12rem; min-height: 2.6rem; white-space: nowrap; }
+  .iv-nav { display: flex; gap: .25rem; margin-top: .8rem; padding: .25rem; border: 1px solid var(--line); border-radius: 999px; }
+  .iv-nav:empty { display: none; }
+  .iv-aba { flex: 1; min-height: 2.6rem; border: 0; border-radius: 999px; background: transparent; color: var(--soft); font: inherit; font-size: .9rem; font-weight: 700; cursor: pointer; }
+  .iv-aba.ativa { background: var(--ink); color: var(--bg); }
+  .iv-lista .iv-barra { margin-top: 0; }
+  .iv-ativos { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  .iv-ativos th, .iv-ativos td { padding: .55rem .4rem; text-align: left; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  .iv-ativos .num { text-align: right; white-space: nowrap; }
+  .iv-ativos thead th { font-size: .76rem; color: var(--soft); font-weight: 600; }
+  .iv-ativos small, .iv-folha small { display: block; font-size: .76rem; font-weight: 400; color: var(--soft); }
+  .iv-grupo th { padding-top: 1rem; font-size: .82rem; color: var(--soft); }
+  .iv-grupo th > span:first-child::before { content: ""; display: inline-block; width: .7rem; height: .7rem; margin-right: .4rem; border-radius: 3px; background: var(--iv-cor); }
+  .iv-grupo th > span:last-child { float: right; }
+  .iv-item { cursor: pointer; }
+  .iv-item td:first-child { box-shadow: inset 4px 0 0 var(--iv-cor); padding-left: .7rem; }
+  .iv-item:hover, .iv-item.escolhido { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+  .iv-item.zerado td { opacity: .45; }
+  .iv-abrir { display: block; width: 100%; min-height: 2.8rem; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+  .iv-ativos .atual { font-weight: 700; }
+  .iv-ativos tfoot th, .iv-ativos tfoot td { font-weight: 700; border-top: 2px solid var(--ink); border-bottom: 0; }
+  .iv-ativos .nada { text-align: center; color: var(--soft); padding: 1rem; }
+  .iv-acoes { position: sticky; bottom: 0; z-index: 3; display: flex; gap: .5rem; padding: .6rem 0 calc(.6rem + env(safe-area-inset-bottom, 0px)); background: var(--bg); }
+  .iv-acoes .mini, .iv-acoes .lc-salvar { min-height: 3rem; }
+  .iv-acoes .lc-salvar { flex: 1; font-size: 1rem; }
+  .iv-sombra { position: fixed; inset: 0; z-index: 30; background: rgba(0, 0, 0, .55); }
+  .iv-folha { position: fixed; left: 0; right: 0; bottom: 0; z-index: 31; max-height: 85vh; overflow-y: auto; margin: 0 auto; max-width: 34rem; border-top: 5px solid var(--iv-cor); border-radius: calc(1.4rem * var(--raio)) calc(1.4rem * var(--raio)) 0 0; padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); }
+  .iv-folha dl { display: grid; grid-template-columns: 1fr auto; gap: .45rem 1rem; margin: .5rem 0 1rem; font-size: .92rem; }
+  .iv-folha dt { color: var(--soft); } .iv-folha dd { margin: 0; text-align: right; font-weight: 600; }
+  .iv-folha-acoes, .iv-par { display: flex; gap: .5rem; } .iv-folha-acoes { flex-direction: column; }
+  .iv-par > * { flex: 1; }
+  .iv-folha-acoes button { min-height: 2.8rem; }
+  .iv-folha .iv-apagar { color: var(--erro); }
+  .iv-folha .iv-apagar.perigo { border-color: var(--erro); background: color-mix(in srgb, var(--erro) 15%, var(--card)); font-weight: 700; }
+  .iv-classe .iv-trilho i { background: var(--iv-cor, var(--destaque, var(--ink))); }
+
+  /* telas menores: uma aba por vez, sem as colunas extras */
+  @media (max-width: 71.99rem) {
+    .painel-estudo:not(.el-editando) .ct-area[data-vista="carteira"] > :is(.iv-aloc, .iv-evol),
+    .painel-estudo:not(.el-editando) .ct-area[data-vista="alocacao"] > .iv-evol,
+    .painel-estudo:not(.el-editando) .ct-area[data-vista="evolucao"] > .iv-aloc,
+    .painel-estudo:not(.el-editando) .ct-area:is([data-vista="alocacao"], [data-vista="evolucao"]) > .iv-carteira > :is(.iv-lista, .iv-acoes) { display: none; }
+  }
+  @media (max-width: 44rem) { .iv-ativos .extra, .iv-ativos thead { display: none; } }
+  @media (min-width: 44.01rem) { .iv-ativos .iv-abrir small { display: none; } }
+
+  /* tela larga: tudo junto, com a alocação (ou o ativo escolhido) à direita */
+  @media (min-width: 72rem) {
+    .iv-nav { display: none; }
+    .painel-estudo:not(.el-editando) .ct-area[data-vista]:not(.livre) { grid-template-columns: minmax(0, 2fr) minmax(20rem, 1fr); grid-template-rows: auto auto auto 1fr; }
+    .painel-estudo:not(.el-editando) .ct-area[data-vista]:not(.livre) > .iv-carteira { display: contents; }
+    .painel-estudo:not(.el-editando) .ct-area[data-vista]:not(.livre) .iv-topo { grid-column: 1; grid-row: 1; align-self: stretch; }
+    .painel-estudo:not(.el-editando) .ct-area[data-vista]:not(.livre) .iv-acoes { grid-column: 2; grid-row: 1; align-self: end; position: static; }
+    .painel-estudo:not(.el-editando) .ct-area[data-vista]:not(.livre) .iv-lista { grid-column: 1; grid-row: 2; }
+    .painel-estudo:not(.el-editando) .ct-area[data-vista]:not(.livre) > .iv-evol { grid-column: 1; grid-row: 3; }
+    .painel-estudo:not(.el-editando) .ct-area[data-vista]:not(.livre) > .iv-aloc,
+    .painel-estudo:not(.el-editando) .ct-area[data-vista]:not(.livre) .iv-detalhe { grid-column: 2; grid-row: 2 / span 3; min-width: 0; }
+    .painel-estudo:not(.el-editando) .ct-area[data-detalhe]:not(.livre) > .iv-aloc { display: none; }
+    .iv-sombra { display: none; }
+    .iv-folha { position: static; max-height: none; border-radius: calc(1rem * var(--raio)); }
+  }
