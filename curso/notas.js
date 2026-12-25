@@ -143,6 +143,8 @@ Containers.registrar('notas', ctx => {
     card.querySelectorAll('[data-vm]').forEach(e => { e.textContent = fmt(k.valores[e.dataset.vm]); });
   }
 
+  const regrasAbertas = new Set();                                  // "Recuperação" aberta (só nesta tela)
+
   /* ---------- uma disciplina ---------- */
   function cartao(d) {
     const r = Semestre.dados().regras;
@@ -157,7 +159,8 @@ Containers.registrar('notas', ctx => {
     // avaliações
     const av = h('div', 'not-tab');
     av.append(h('span', 'not-sub', 'Avaliações'));
-    const cab = h('div', 'not-linha cabeca'); ['Nome', 'Peso', 'Nota (0–' + fmt(r.max) + ')', ''].forEach((t, i) => cab.append(h('span', i === 1 ? 'c-peso' : null, t))); av.append(cab);
+    const cab = h('div', 'not-linha cabeca'); ['Nome', 'Peso', 'Nota', ''].forEach((t, i) => cab.append(h('span', i === 1 ? 'c-peso' : null, t)));
+    av.append(d.avaliacoes.length ? cab : h('p', 'not-nada', 'Nenhuma avaliação ainda. Adicione a P1, um trabalho…'));
     const linhaAv = a => {
       const l = h('div', 'not-linha');
       const nome = campo(a.nome, 'n-nome', 'Nome da avaliação', 'ex.: P1, trabalho…');
@@ -337,19 +340,30 @@ Containers.registrar('notas', ctx => {
     }
 
     const acoes = h('div', 'not-acoes'); acoes.append(maisAv, maisRq); if (!d.medias.length) acoes.append(maisMed);
-    corpo.append(faixa, recBox, av, acoes);
+    const bloco = h('div', 'not-bloco not-provas'); bloco.append(av, acoes);
+    corpo.append(faixa, recBox, bloco);
     // ligação com o planejador: lançar a nota final ou, se não achou par sozinho, vincular à mão
     const g = Grade.lista().find(x => x.id === d.gid && x.periodo === d.per);
     if (g && g.nota == null && Semestre.calcular(d).media != null) {
-      const b = h('button', 'mini', 'Lançar como final'); b.type = 'button'; b.onclick = () => Vinculo.lancar(d); acoes.append(b);
+      const b = h('button', 'mini not-lancar', 'Lançar como final'); b.type = 'button'; b.onclick = () => Vinculo.lancar(d); acoes.append(b);
     } else if (g && g.nota != null) acoes.append(h('small', null, 'Nota final no planejador: ' + fmt(g.nota)));
     else if (!d.gid) {
       const sel = h('select'); sel.setAttribute('aria-label', 'Vincular ao planejador'); sel.append(new Option('Vincular ao planejador…', ''));
       Grade.lista().filter(x => x.codigo && !x.feita).forEach(x => sel.append(new Option(x.codigo + (x.nome ? ' · ' + x.nome : ''), x.codigo)));
       sel.onchange = () => { d.codigo = sel.value; Semestre.salvar(); }; acoes.append(sel);
     }
-    if (d.medias.length) corpo.append(md);
-    corpo.append(rq, pr, cfg);
+    // presença e recuperação: dois quadros pequenos; as regras da REC ficam recolhidas, com o resumo à mostra
+    const det = h('details', 'not-bloco not-regras'), sum = h('summary'), rc = Semestre.recConfig(d);
+    const conta = !rc.tem ? 'não tem' : rc.tipo === '11' ? '(média + REC) ÷ 2' : rc.tipo === 'pers' ? 'personalizada'
+      : '(média × ' + fmt(rc.pm) + ' + REC × ' + fmt(rc.pr) + ') ÷ ' + fmt(Number(rc.pm) + Number(rc.pr));
+    sum.append(h('span', 'not-sub', 'Recuperação'), h('span', 'not-resumo', conta));
+    cfg.querySelector('.not-sub').remove();
+    det.open = regrasAbertas.has(d.id); det.append(sum, cfg);
+    det.ontoggle = () => { if (det.open) regrasAbertas.add(d.id); else regrasAbertas.delete(d.id); };
+    pr.classList.add('not-bloco');
+    if (d.medias.length) { md.classList.add('not-bloco'); corpo.append(md); }
+    if (d.requisitos.length) { rq.classList.add('not-bloco'); corpo.append(rq); }
+    corpo.append(pr, det);
     card.append(topo, corpo);
     resumo(d, card);
     return card;

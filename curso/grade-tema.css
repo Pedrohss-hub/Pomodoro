@@ -98,3 +98,42 @@
 /* reprovação que já foi concluída depois: cinza claro e pontilhado */
 .pl-reprov.superada { border: 1px dotted var(--soft); background: color-mix(in srgb, var(--soft) 7%, var(--card)); color: var(--soft); }
 .pl-reprov.superada .pl-nota { background: color-mix(in srgb, var(--soft) 55%, var(--card)); }
+
+/* disciplina aberta em "Notas e média": quadros brancos sobre o fundo da cor dela */
+.not-box .not-card .not-corpo { gap: .5rem; padding: .7rem; border-top: 1px solid var(--line); }
+.not-box .not-card .not-bloco { padding: .65rem .75rem; border: 1px solid var(--line); border-radius: calc(8px * var(--raio)); background: var(--card); }
+.not-box .not-card .not-sub { margin: 0 0 .35rem; font-size: .8rem; letter-spacing: 0; text-transform: none; color: var(--ink); }
+.not-box .not-card .not-nada { margin: 0 0 .1rem; font-size: .8rem; color: var(--soft); }
+.not-box .not-card .not-linha { padding: .15rem 0; }
+.not-box .not-card .not-linha.cabeca { padding: 0; }
+.not-box .not-card input[type="text"] { border: 1px solid var(--line); border-radius: calc(6px * var(--raio)); background: var(--card); padding: .3rem .45rem; font-size: .85rem; }
+.not-box .not-card input.n-nome { padding-left: .5rem; }
+.not-box .not-card input:focus { border-color: var(--destaque); outline: 0; }
+
+/* um botão principal (+ Avaliação); os outros são texto */
+.not-box .not-card .not-acoes { align-items: center; gap: .25rem .9rem; margin-top: .6rem; }
+.not-box .not-card .not-acoes .mini { border: 0; padding: .3rem 0; background: none; color: var(--soft); font-weight: 600; }
+.not-box .not-card .not-acoes .mini:hover { color: var(--ink); background: none; }
+.not-box .not-card .not-acoes .mini:first-child { padding: .3rem .7rem; border-radius: calc(6px * var(--raio)); background: var(--ink); color: var(--card); }
+
+/* presença em uma linha */
+.not-box .not-card .not-pres > .not-sub { float: left; margin: .35rem 1rem 0 0; }
+.not-box .not-card .not-pres-linha { justify-content: flex-end; gap: .4rem 1rem; }
+.not-box .not-card .not-faltas-box .mini { width: 1.7rem; height: 1.7rem; padding: 0; border: 1px solid var(--line); border-radius: calc(6px * var(--raio)); color: var(--ink); }
+.not-box .not-card .not-pres-info { clear: both; margin-top: .4rem; font-size: .74rem; }
+
+/* recuperação recolhida */
+.not-box .not-card .not-regras > summary { display: flex; align-items: center; gap: .75rem; cursor: pointer; list-style: none; }
+.not-box .not-card .not-regras > summary::-webkit-details-marker { display: none; }
+.not-box .not-card .not-regras > summary::after { content: '▸'; color: var(--soft); }
+.not-box .not-card .not-regras[open] > summary::after { content: '▾'; }
+.not-box .not-card .not-regras .not-sub { margin: 0; }
+.not-box .not-card .not-resumo { flex: 1; text-align: right; font-size: .78rem; color: var(--soft); }
+.not-box .not-card .not-recfg { margin-top: .65rem; padding-top: .65rem; border-top: 1px solid var(--line); }
+/* o resumo não herda o estilo geral de <details>; a barra lateral continua na cor da disciplina */
+.not-box .not-card details.not-regras { margin: 0; }
+.not-box .not-card details.not-regras > summary { margin: 0; padding: 0; min-height: 0; background: none; border: 0; }
+.not-box .not-card details.not-regras > summary::after { content: '▾'; width: auto; height: auto; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; transform: rotate(-90deg); font-size: .8rem; }
+.not-box .not-card details.not-regras[open] > summary::after { content: '▾'; transform: none; }
+.not-box .not-card:not(.fechado) { border-left-color: var(--cor); }
+.not-box .not-card .not-acoes .not-lancar, .not-box .not-card .not-acoes small { margin-left: auto; }
