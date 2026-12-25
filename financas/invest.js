@@ -129,6 +129,28 @@ const Invest = (() => {
     return { classes, patrimonio, meta, faltaMeta: meta != null ? Math.max(0, meta - patrimonio) : null, pctMeta: meta != null ? Math.min(1, patrimonio / meta) : null };
   }
 
+  /* ---------- investido × fundos ----------
+     "Fundo" é o que você guarda para gastar depois: a posição cuja classe ou nome tem uma das palavras de `termos` (palavra inteira; "imobiliário" só conta
+     se o próprio termo disser). Conta de investimento do Diário com esse nome, sem posição correspondente, também entra em fundos.
+     `investido` é o valor ATUAL das posições que não são fundo; sem nenhuma posição com valor, volta para aportes − retiradas. */
+  function separarFundos(itens, m, termos, ate) {
+    const lista = String(termos || '').split(',').map(norm).filter(Boolean);
+    const tem = (texto, t) => (' ' + norm(texto).replace(/[^a-z0-9]+/g, ' ') + ' ').includes(' ' + t.replace(/[^a-z0-9]+/g, ' ') + ' ');
+    const ehFundo = (...textos) => lista.some(t => textos.some(x => tem(x, t)) && (t.includes('imobili') || !textos.some(x => norm(x).includes('imobili'))));
+    const vivos = (itens || []).filter(i => i.atual > 0), deFundo = vivos.filter(i => ehFundo(i.ativo, i.classe)), outros = vivos.filter(i => !ehFundo(i.ativo, i.classe));
+    let fundos = deFundo.reduce((s, i) => s + i.atual, 0), qtdFundos = deFundo.length, investido = outros.reduce((s, i) => s + i.atual, 0);
+    const comCusto = outros.filter(i => i.investido != null), custo = comCusto.reduce((s, i) => s + i.investido, 0), resultado = comCusto.reduce((s, i) => s + i.resultado, 0);
+    if (m) {
+      const jaContados = new Set((itens || []).map(i => norm(i.ativo)).concat(deFundo.map(i => norm(i.classe))));
+      const saldos = Contabil.saldos(m.contas, m.lanc, { ate });
+      m.contas.filter(k => k.tipo === 'Ativo' && k.grupo === 'Investimento' && ehFundo(k.nome) && !jaContados.has(norm(k.nome))).forEach(k => { fundos += saldos[k.nome]; qtdFundos++; });
+    }
+    const porAportes = !vivos.length;
+    if (porAportes && m) investido = Financeiro.aportes(m, ate).filter(a => !ehFundo(a.destino)).reduce((s, a) => s + a.valor, 0);
+    return { investido, fundos, qtdFundos, porAportes, resultado: comCusto.length ? resultado : null, resultadoPct: custo ? resultado / custo : null,
+      atualizado: outros.map(i => i.atualizado).filter(Boolean).sort().pop() || '' };
+  }
+
   /* ---------- evolução: operações, preços do passado, fechamentos ---------- */
   const p2 = n => String(n).padStart(2, '0');
   const isoDe = d => d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
@@ -216,5 +238,5 @@ const Invest = (() => {
     const k = h('label', 'fin-campo'), i = h('input'); i.type = 'password'; i.autocomplete = 'off'; i.value = chave(); i.placeholder = 'Opcional'; i.setAttribute('aria-label', 'Chave do provedor de cotações'); i.onchange = () => definirChave(i.value);
     k.append(h('span', null, 'Chave do provedor de cotações (só neste aparelho)'), i, h('small', null, 'Sem chave, funcionam só alguns ativos de teste do provedor. A chave nunca vai para a planilha.')); corpo.append(k);
   }
-  return { CAMPOS_POSICOES, CAMPOS_METAS, CAMPOS_OPERACOES, CAMPOS_HISTORICO, operacoes, quantidadeEm, precoEm, fimsDeMes, reconstruir, fechamentos, classes, anual, criarFontes, config, definirConfig, chave, definirChave, carteira, alocacao, rendimentoFixa, atualizarCdi, fatorCdi, paraNumero, montarSecao };
+  return { CAMPOS_POSICOES, CAMPOS_METAS, CAMPOS_OPERACOES, CAMPOS_HISTORICO, operacoes, quantidadeEm, precoEm, fimsDeMes, reconstruir, fechamentos, classes, anual, criarFontes, config, definirConfig, chave, definirChave, carteira, alocacao, rendimentoFixa, separarFundos, atualizarCdi, fatorCdi, paraNumero, montarSecao };
 })();

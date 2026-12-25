@@ -8,7 +8,6 @@ const PAGINA_FINANCAS =
       { id: 'cartao', nome: 'Cartão e pessoas', tipo: 'coluna', largura: 'ampla' },
       { id: 'fundos', nome: 'Fundos', tipo: 'coluna', largura: 'ampla' },
       { id: 'investimentos', nome: 'Investimentos', tipo: 'coluna', largura: 'ampla' },
-      { id: 'anual', nome: 'Anual', tipo: 'coluna', largura: 'ampla' },
       { id: 'planejar', nome: 'Planejar', tipo: 'coluna', largura: 'ampla' }
     ],
     configuracoes: [
@@ -23,7 +22,7 @@ const PAGINA_FINANCAS =
       { id: 'fin-alocacao', tipo: 'alocacao', layout: 'investimentos', ordem: 1, titulo: 'Alocação e meta' },
       { id: 'fin-carteira', tipo: 'carteira', layout: 'investimentos', ordem: 2, titulo: 'Carteira de ativos' },
       { id: 'fin-evolucao', tipo: 'evolucao', layout: 'investimentos', ordem: 3, titulo: 'Evolução da carteira' },
-      { id: 'fin-anual', tipo: 'anual', layout: 'anual', ordem: 1, titulo: 'Desempenho anual' },
+      { id: 'fin-anual', tipo: 'anual', layout: 'resumo', ordem: 99, titulo: 'Desempenho anual' },
       { id: 'fin-previsao', tipo: 'previsao', layout: 'planejar', ordem: 1, titulo: 'Gasto previsto' },
       { id: 'fin-salario', tipo: 'salario', layout: 'planejar', ordem: 2, titulo: 'Dividir o salário' },
       { id: 'fin-compras', tipo: 'compras', layout: 'planejar', ordem: 3, titulo: 'Lista de compras' },

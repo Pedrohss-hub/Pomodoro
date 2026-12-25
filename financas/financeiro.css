@@ -17,6 +17,8 @@
   .pg-hoje { min-width: 3.4rem; }
   .pg-hoje[hidden] { display: inline-block; visibility: hidden; }          /* some sem soltar o lugar */
   .pg-periodo { flex: none; }
+  /* botão "↻ Atualizar": o texto muda (Lendo…, ✓ Atualizado, ⚠ Falhou) e o tamanho não */
+  .pg-periodo > button.pg-hoje { box-sizing: border-box; width: 8.5rem; height: 1.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap !important; }
 
   .fin-campo { display: grid; gap: .25rem; font-size: .85rem; }
   .fin-campo select { max-width: 100%; padding: .35rem .45rem; border: 1px solid var(--line); border-radius: calc(.4rem * var(--raio)); background: var(--card); font: inherit; color: inherit; }
@@ -73,3 +75,4 @@
   .rf-chips .lc-chip.investido { grid-column: 1 / -1; padding: .8rem 1rem; border-left: .4rem solid var(--ok, #1d7a55); }
   .rf-chips .lc-chip.investido.negativo { border-left-color: var(--erro); }
   .rf-chips .lc-chip.investido .valor { font-size: clamp(1.7rem, 7vw, 2.2rem); font-weight: 800; letter-spacing: -.02em; }
+  .rf-chips .lc-chip.investido .lc-chip-extra .valor { font: inherit; font-weight: 700; letter-spacing: 0; color: inherit; }
