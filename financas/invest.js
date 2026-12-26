@@ -1,285 +1,154 @@
-/* Investimentos (modelo e contas): o que é uma POSIÇÃO e como sair dela para valor atual, resultado, "Fixa" e alocação por classe.
-   Duas fontes Automáticas (abas criadas só pelo botão "Criar aba no Google Sheets"; você nunca precisa abrir a planilha):
-     "Posições"  (id 'posicoes'): ativo, classe, quantidade, preço médio, preço atual (a última cotação), saldo atual, atualizado em.
-                 Ações/fundos negociados: quantidade + preço médio + preço atual. Renda fixa e afins: só o SALDO atual (você digita de vez em quando).
-     "Metas"     (id 'metas'): classe, ideal (valor-alvo em dinheiro por classe).
-   Os APORTES não ficam aqui: são lançamentos do tipo Aporte, com o ativo em "Destino" (js/core/financeiro.js). Servem para saber quanto foi investido
-   em ativos sem quantidade (renda fixa) e para a coluna "Fixa".
-   "Fixa" = quanto esse mesmo dinheiro estaria rendendo se tivesse ido para a renda fixa: cada aporte rende a TAXA DE REFERÊNCIA (% ao ano, que você digita
-   em Configurações) com juros compostos pelos dias corridos: valor × ((1 + taxa)^(dias/365) − 1). É só uma comparação, nada é gravado na planilha.
-   Configuração (Armazém, chave "invest"): { taxa: % a.a., meta: valor-alvo do patrimônio }. A chave do provedor de cotações fica SÓ neste aparelho (localStorage 'inv-chave').
-
-   EVOLUÇÃO (Etapa 6): mais duas fontes Automáticas.
-     "Operações" (id 'operacoes'): data, ativo, tipo (Compra | Venda), quantidade, preço. É o seu histórico de negociações: com ele e os preços do passado
-                 dá para RECONSTRUIR quanto a carteira valia em datas antigas (só dos ativos que têm operações).
-     "Histórico" (id 'historico'): data, ativo, classe, quantidade, preço, valor. Uma linha por ativo por FECHAMENTO (o botão "Registrar fechamento" do bloco
-                 Evolução grava o valor de hoje). É o que mostra a evolução real e alimenta o resumo anual.
-   Os preços do passado vêm do Apps Script (ação 'historico', v-generico-5 ou mais novo; plano gratuito do brapi: só ~3 meses). O que o plano não alcança fica
-   como LACUNA (nunca se inventa número).
-   Como usar:
-     Invest.CAMPOS_OPERACOES / CAMPOS_HISTORICO     o modelo das duas fontes novas
-     Invest.operacoes(registros)                    [{ iso, ativo, tipo: 'compra'|'venda', quantidade, preco }]
-     Invest.quantidadeEm(ops, ativo, iso)           quantidade que você tinha do ativo naquele dia (compras − vendas até lá)
-     Invest.precoEm(serie, iso)                     último fechamento de [{ d, c }] até a data (ou null se a série ainda não começava)
-     Invest.fimsDeMes(deIso, ateIso)                os últimos dias de cada mês entre as datas (e a data final)
-     Invest.reconstruir(ops, series, classes, datas)  { datas, ativos: [{ ativo, classe, valores }], total, incompleto: [bool] }  (valores null = sem preço = lacuna)
-     Invest.fechamentos(registrosHistorico)         [{ iso, total, porClasse: { classe: valor }, itens }] em ordem de data
-     Invest.anual(lancamentos, fechamentos, { classeDe, variaveis })   linhas por ano: { ano, receita, gasto, aporte, patrimonio, variacao, rendFixa, rendVariavel }
-     Invest.classes(registrosPosicoes)              { ativo: classe }
-     Invest.criarFontes()                           cria também 'operacoes' e 'historico' (as que ainda não existirem)
-     Invest.CAMPOS_POSICOES / CAMPOS_METAS          o modelo das duas fontes
-     Invest.criarFontes()                           cria as duas fontes (se ainda não existirem) e devolve { posicoes, metas }
-     Invest.config()  Invest.definirConfig({ taxa, meta })      Invest.chave()  Invest.definirChave('…')
-     Invest.carteira(registrosPosicoes, lancamentos, { taxa, hoje })   → { itens: [{ ativo, classe, linha, quantidade, precoMedio, preco, saldo, atualizado, atual, investido, resultado, resultadoPct, fixa, zerado }],
-                                                          total: { atual, investido, resultado, resultadoPct, fixa } }
-     Invest.atualizarCdi(desde, hoje)               busca o CDI diário; a carteira usa nos saldos que têm "% do CDI"
-     Invest.alocacao(itens, registrosMetas, { meta })  → { classes: [{ classe, atual, pct, ideal, diferenca, falta }], patrimonio, meta, faltaMeta, pctMeta }
-     Invest.rendimentoFixa(aportes, taxa, hoje)     soma do rendimento hipotético de [{ iso, valor }]
-     Invest.paraNumero(texto)
-   Carregue depois de financeiro.js. */
-const Invest = (() => {
-  const CAMPOS_POSICOES = [
-    { chave: 'ativo', cabecalho: 'Ativo', tipo: 'texto', obrigatorio: true },
-    { chave: 'classe', cabecalho: 'Classe', tipo: 'categoria' },
-    { chave: 'quantidade', cabecalho: 'Quantidade', tipo: 'numero' },
-    { chave: 'precoMedio', cabecalho: 'Preço médio', tipo: 'numero' },
-    { chave: 'preco', cabecalho: 'Preço atual', tipo: 'numero' },
-    { chave: 'saldo', cabecalho: 'Saldo atual', tipo: 'numero' },
-    { chave: 'atualizado', cabecalho: 'Atualizado em', tipo: 'data' },
-    { chave: 'cdi', cabecalho: '% do CDI', tipo: 'numero', opcional: true }
-  ];
-  const CAMPOS_METAS = [
-    { chave: 'classe', cabecalho: 'Classe', tipo: 'categoria', obrigatorio: true },
-    { chave: 'ideal', cabecalho: 'Ideal', tipo: 'numero' }
-  ];
-  const CAMPOS_OPERACOES = [
-    { chave: 'data', cabecalho: 'Data', tipo: 'data', obrigatorio: true },
-    { chave: 'ativo', cabecalho: 'Ativo', tipo: 'texto', obrigatorio: true },
-    { chave: 'tipo', cabecalho: 'Tipo', tipo: 'categoria' },
-    { chave: 'quantidade', cabecalho: 'Quantidade', tipo: 'numero', obrigatorio: true },
-    { chave: 'preco', cabecalho: 'Preço', tipo: 'numero' }
-  ];
-  const CAMPOS_HISTORICO = [
-    { chave: 'data', cabecalho: 'Data', tipo: 'data', obrigatorio: true },
-    { chave: 'ativo', cabecalho: 'Ativo', tipo: 'texto', obrigatorio: true },
-    { chave: 'classe', cabecalho: 'Classe', tipo: 'categoria' },
-    { chave: 'quantidade', cabecalho: 'Quantidade', tipo: 'numero' },
-    { chave: 'preco', cabecalho: 'Preço', tipo: 'numero' },
-    { chave: 'valor', cabecalho: 'Valor', tipo: 'numero', obrigatorio: true }
-  ];
-  const norm = s => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-  const num = v => { const n = typeof v === 'number' ? v : (v == null || v === '' ? NaN : Number(v)); return Number.isFinite(n) ? n : null; };
-  const paraNumero = t => (typeof Financeiro !== 'undefined' ? Financeiro.paraNumero(t) : Number(String(t).replace(',', '.')));
-  const dias = (de, ate) => { const a = new Date(de + 'T12:00:00'), b = new Date(ate + 'T12:00:00'); return Math.max(0, Math.round((b - a) / 86400000)); };
-
-  /* ---------- as contas ---------- */
-  function rendimentoFixa(aportes, taxa, hoje) {
-    const r = num(taxa); if (r == null || r < 0) return 0;
-    return aportes.reduce((s, a) => s + a.valor * (Math.pow(1 + r / 100, dias(a.iso, hoje) / 365) - 1), 0);
-  }
-  /* CDI diário do Banco Central (série 12, sem chave). Guardado neste aparelho e buscado no máximo uma vez por dia. */
-  const lerCdi = () => { try { return JSON.parse(localStorage.getItem('inv-cdi')) || null; } catch (e) { return null; } };
-  const br = iso => iso.split('-').reverse().join('/');
-  async function atualizarCdi(desde, hoje) {
-    const c = lerCdi(); if (c && c.em === hoje && c.de <= desde) return;
-    const r = await fetch('https://api.bcb.gov.br/dados/serie/bcdata.sgs.12/dados?formato=json&dataInicial=' + br(desde) + '&dataFinal=' + br(hoje));
-    if (!r.ok && r.status !== 404) throw new Error('o Banco Central respondeu ' + r.status);     // 404 = sem dia útil no período
-    const v = r.ok ? (await r.json()).map(x => [String(x.data).split('/').reverse().join('-'), Number(x.valor)]).filter(x => Number.isFinite(x[1])) : [];
-    try { localStorage.setItem('inv-cdi', JSON.stringify({ em: hoje, de: desde, v })); } catch (e) { /* sem localStorage */ }
-  }
-  // quanto 1 real virou de `desde` (saldo conferido nesse dia) até `hoje`, rendendo `pct` % do CDI
-  const fatorCdi = (serie, pct, desde, hoje) => (serie || []).reduce((f, [d, v]) => (d >= desde && d < hoje ? f * (1 + v / 100 * pct / 100) : f), 1);
-  function carteira(registros, lancamentos, op = {}) {
-    const hoje = op.hoje || (typeof Financeiro !== 'undefined' ? Financeiro.hojeIso() : new Date().toISOString().slice(0, 10));
-    const aportes = lancamentos ? Financeiro.aportes(lancamentos, hoje) : [];   // lancamentos = { contas, lanc } de Financeiro.ler
-    const serie = op.cdi || (lerCdi() || {}).v;
-    const itens = (registros || []).map(r => {
-      const ativo = String(r.ativo == null ? '' : r.ativo).trim(); if (!ativo) return null;
-      const qtd = num(r.quantidade), pm = num(r.precoMedio), preco = num(r.preco), saldo = num(r.saldo);
-      const meus = aportes.filter(a => norm(a.destino) === norm(ativo));
-      const somaAportes = meus.reduce((s, a) => s + a.valor, 0);
-      let atual = null, investido = null;
-      if (qtd != null && qtd > 0 && preco != null) { atual = qtd * preco; investido = pm != null ? qtd * pm : (meus.length ? somaAportes : null); }
-      else if (qtd != null && qtd > 0 && saldo != null) { atual = saldo; investido = pm != null ? qtd * pm : (meus.length ? somaAportes : null); }
-      else if (saldo != null) { const pct = num(r.cdi), de = r.atualizado && r.atualizado.iso;
-        atual = pct > 0 && de ? Math.round(saldo * fatorCdi(serie, pct, de, hoje) * 100) / 100 : saldo; investido = meus.length ? somaAportes : null; }
-      else if (qtd != null && qtd > 0 && pm != null) { atual = qtd * pm; investido = atual; }                         // sem cotação ainda: vale o que pagou
-      const resultado = atual != null && investido != null ? atual - investido : null;
-      const it = { ativo, classe: String(r.classe == null ? '' : r.classe).trim(), linha: r.linha == null ? null : r.linha, quantidade: qtd, precoMedio: pm, preco, saldo, cdi: num(r.cdi),
-        atualizado: r.atualizado && r.atualizado.iso ? r.atualizado.iso : '', atual, investido, resultado, resultadoPct: resultado != null && investido ? resultado / investido : null,
-        fixa: meus.length ? rendimentoFixa(meus, op.taxa, hoje) : null, zerado: !(atual > 0) };
-      return it;
-    }).filter(Boolean);
-    const soma = (f) => itens.reduce((s, i) => s + (f(i) || 0), 0), vivos = itens.filter(i => !i.zerado);
-    const comInv = vivos.filter(i => i.investido != null && i.atual != null);
-    const inv = comInv.reduce((s, i) => s + i.investido, 0), res = comInv.reduce((s, i) => s + i.resultado, 0);
-    return { itens, total: { atual: soma(i => i.atual), investido: inv, resultado: res, resultadoPct: inv ? res / inv : null, fixa: itens.some(i => i.fixa != null) ? soma(i => i.fixa) : null } };
-  }
-  function alocacao(itens, metas, op = {}) {
-    const grupos = new Map(), ideais = new Map();
-    (metas || []).forEach(m => { const c = String(m.classe == null ? '' : m.classe).trim(); if (c) ideais.set(c, (ideais.get(c) || 0) + (num(m.ideal) || 0)); });
-    itens.forEach(i => { if (!(i.atual > 0)) return; const c = i.classe || 'Sem classe'; grupos.set(c, (grupos.get(c) || 0) + i.atual); });
-    ideais.forEach((_, c) => { if (!grupos.has(c)) grupos.set(c, 0); });
-    const patrimonio = [...grupos.values()].reduce((a, b) => a + b, 0);
-    const classes = [...grupos.entries()].sort((a, b) => b[1] - a[1]).map(([classe, atual]) => {
-      const ideal = ideais.has(classe) ? ideais.get(classe) : null;
-      return { classe, atual, pct: patrimonio ? atual / patrimonio : 0, ideal, diferenca: ideal != null ? atual - ideal : null, falta: ideal != null ? Math.max(0, ideal - atual) : null };
-    });
-    const meta = num(op.meta) > 0 ? num(op.meta) : null;
-    return { classes, patrimonio, meta, faltaMeta: meta != null ? Math.max(0, meta - patrimonio) : null, pctMeta: meta != null ? Math.min(1, patrimonio / meta) : null };
+/* Investimentos: carteira de ativos e alocação por classe (js/containers/carteira.js e alocacao.js). Reaproveita .lc-chip e .lc-campo de lancamentos.css. */
+  .iv-vazio { display: grid; gap: .5rem; justify-items: start; padding: .6rem 0; font-size: .9rem; color: var(--soft); }
+  .iv-vazio p, .iv-aviso { margin: 0; font-size: .9rem; color: var(--soft); }
+  .iv-vazio[hidden], .iv-form[hidden], .iv-barra[hidden], .iv-aviso[hidden], .iv-meta[hidden] { display: none; }
+  .iv-form { display: grid; gap: .55rem; padding: .7rem; margin: .6rem 0; border: 1px solid var(--line); border-radius: calc(.6rem * var(--raio)); background: color-mix(in srgb, var(--ink) 3%, transparent); }
+  .iv-form input[type="text"], .iv-form input[type="date"], .iv-form select { width: 100%; min-width: 0; box-sizing: border-box; padding: .4rem .5rem; border: 1px solid var(--line); border-radius: calc(.4rem * var(--raio)); background: var(--card); font: inherit; font-size: .9rem; color: var(--ink); }
+  .iv-barra { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; margin: .7rem 0 .4rem; }
+  .iv-pills { display: flex; flex-wrap: wrap; gap: .3rem; flex: 1 1 12rem; }
+  .iv-pill { padding: .25rem .7rem; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--soft); font: inherit; font-size: .8rem; font-weight: 600; cursor: pointer; }
+  .iv-pill.ativa { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+  .iv-zer { display: flex; align-items: center; gap: .3rem; font-size: .8rem; color: var(--soft); }
+  .iv-ult { font-size: .75rem; color: var(--soft); }
+  .iv-msg { min-height: 0; margin: .3rem 0; font-size: .85rem; color: var(--soft); }
+  .iv-msg:empty { display: none; }
+  .iv-rolagem { overflow-x: auto; }
+  .iv-tabela { width: 100%; border-collapse: collapse; font-size: .88rem; font-variant-numeric: tabular-nums; }
+  .iv-tabela th, .iv-tabela td { padding: .5rem .55rem; border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent); text-align: left; white-space: nowrap; }
+  .iv-tabela thead th { font-size: .76rem; font-weight: 600; color: var(--soft); border-bottom: 1px solid var(--line); }
+  .iv-tabela .num { text-align: right; }
+  .iv-tabela td.ativo, .iv-tabela th.ativo { display: table-cell; font-weight: 600; }
+  .iv-tabela .ativo strong { display: block; } .iv-tabela .ativo small { display: block; font-size: .7rem; font-weight: 400; color: var(--soft); }
+  .iv-tabela tr.zerado td, .iv-tabela tr.zerado th { opacity: .45; }
+  .iv-tabela tfoot th, .iv-tabela tfoot td { font-weight: 700; border-top: 2px solid var(--ink); border-bottom: 0; }
+  .iv-tabela .sobe { color: color-mix(in srgb, var(--ok, #1d7a55) 85%, var(--ink)); font-weight: 600; }
+  .iv-tabela .desce { color: color-mix(in srgb, var(--erro) 80%, var(--ink)); font-weight: 600; }
+  .iv-tabela .nada { text-align: center; color: var(--soft); padding: 1rem; }
+  .iv-tabela td.acoes { text-align: right; } .iv-tabela td.acoes .mini { margin-left: .2rem; }
+  .iv-tabela .perigo { background: color-mix(in srgb, var(--erro) 15%, var(--card)); border-color: var(--erro); color: var(--erro); font-weight: 700; }
+  .iv-tabela td { vertical-align: top; }
+  .iv-tabela small { display: block; font-size: .72rem; font-weight: 400; color: var(--soft); }
+  .iv-tabela td.acoes .mini { padding: .25rem .55rem; min-width: 0; height: auto; font-size: .8rem; margin-left: .2rem; }
+  .iv-box .iv-chips .lc-chip:first-child { grid-column: 1 / -1; border: 0; background: none; padding: 0; }
+  .iv-box .iv-chips .lc-chip:first-child .valor { font-size: 2.1rem; font-weight: 800; }
+  .iv-meta { display: grid; gap: .35rem; margin-bottom: 1.2rem; }
+  .iv-meta p, .iv-classe p { margin: 0; }
+  .iv-meta-topo strong { font-size: 2.1rem; font-weight: 800; margin-right: .2rem; }
+  .iv-progresso, .iv-trilho { position: relative; height: .7rem; border-radius: 999px; background: color-mix(in srgb, var(--ink) 8%, transparent); }
+  .iv-progresso i, .iv-trilho i { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: var(--destaque, var(--ink)); }
+  .iv-trilho b { position: absolute; top: -.25rem; bottom: -.25rem; width: 3px; margin-left: -1.5px; background: var(--ink); box-shadow: 0 0 0 2px var(--card); }
+  .iv-classe { display: grid; gap: .4rem; padding: .8rem 0; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .iv-classe-topo, .iv-classe-pe { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .3rem 1rem; }
+  .iv-sub, .iv-classe small { font-size: .82rem; color: var(--soft); }
+  .iv-acaofalta { font-weight: 700; color: var(--destaque, var(--ink)); }
+  .iv-alvo { display: flex; align-items: center; gap: .4rem; }
+  .iv-alvo input.iv-ideal[type="text"] { width: 7rem; padding: .25rem .4rem; border: 1px solid var(--line); border-radius: calc(.4rem * var(--raio)); background: var(--card); font: inherit; text-align: right; color: var(--ink); }
+  .iv-tabela td.acoes { display: table-cell; margin: 0; }
+  .iv-aviso[hidden] { display: none; }
+  .iv-rolagem { overflow-x: auto; }
+  @media (max-width: 36rem) {
+    .iv-tabela thead, .iv-tabela .preco { display: none; }
+    .iv-tabela, .iv-tabela tbody, .iv-tabela tfoot { display: block; }
+    .iv-tabela tr { display: grid; grid-template-columns: 1fr 1fr; padding: .6rem 0; border-bottom: 1px solid var(--line); }
+    .iv-tabela th, .iv-tabela td, .iv-tabela td.ativo { display: block; border: 0; padding: .15rem 0; white-space: normal; }
+    .iv-tabela .ativo, .iv-tabela .acoes, .iv-tabela .nada { grid-column: 1 / -1; }
+    .iv-tabela td.atual { text-align: left; }
+    .iv-tabela tfoot th { grid-column: 1 / -1; }
+    .iv-tabela tfoot .acoes { display: none; }
   }
 
-  /* ---------- investido × fundos ----------
-     "Fundo" é o que você guarda para gastar depois: a posição cuja classe ou nome tem uma das palavras de `termos` (palavra inteira; "imobiliário" só conta
-     se o próprio termo disser). Conta de investimento do Diário com esse nome, sem posição correspondente, também entra em fundos.
-     `investido` é o valor ATUAL das posições que não são fundo; sem nenhuma posição com valor, volta para aportes − retiradas. */
-  function separarFundos(itens, m, termos, ate) {
-    const lista = String(termos || '').split(',').map(norm).filter(Boolean);
-    const tem = (texto, t) => (' ' + norm(texto).replace(/[^a-z0-9]+/g, ' ') + ' ').includes(' ' + t.replace(/[^a-z0-9]+/g, ' ') + ' ');
-    const ehFundo = (...textos) => lista.some(t => textos.some(x => tem(x, t)) && (t.includes('imobili') || !textos.some(x => norm(x).includes('imobili'))));
-    const vivos = (itens || []).filter(i => i.atual > 0), deFundo = vivos.filter(i => ehFundo(i.ativo, i.classe)), outros = vivos.filter(i => !ehFundo(i.ativo, i.classe));
-    let fundos = deFundo.reduce((s, i) => s + i.atual, 0), qtdFundos = deFundo.length, investido = outros.reduce((s, i) => s + i.atual, 0);
-    const comCusto = outros.filter(i => i.investido != null), custo = comCusto.reduce((s, i) => s + i.investido, 0), resultado = comCusto.reduce((s, i) => s + i.resultado, 0);
-    if (m) {
-      const jaContados = new Set((itens || []).map(i => norm(i.ativo)).concat(deFundo.map(i => norm(i.classe))));
-      const saldos = Contabil.saldos(m.contas, m.lanc, { ate });
-      m.contas.filter(k => k.tipo === 'Ativo' && k.grupo === 'Investimento' && ehFundo(k.nome) && !jaContados.has(norm(k.nome))).forEach(k => { fundos += saldos[k.nome]; qtdFundos++; });
-    }
-    const porAportes = !vivos.length;
-    if (porAportes && m) investido = Financeiro.aportes(m, ate).filter(a => !ehFundo(a.destino)).reduce((s, a) => s + a.valor, 0);
-    return { investido, fundos, qtdFundos, porAportes, resultado: comCusto.length ? resultado : null, resultadoPct: custo ? resultado / custo : null,
-      atualizado: outros.map(i => i.atualizado).filter(Boolean).sort().pop() || '' };
-  }
+  /* ---------- aba Investimentos ---------- */
+  .iv-carteira { display: grid; gap: calc(1rem * var(--pad)); }
+  .iv-carteira > [hidden] { display: none; }
+  .ct-area > .iv-carteira { order: -1 !important; }
+  .iv-topo p { margin: 0; }
+  .iv-rotulo, .iv-ref { font-size: .85rem; color: var(--soft); }
+  .iv-total .valor { font-size: clamp(2.1rem, 9vw, 2.8rem); font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .iv-resultado { font-size: .92rem; }
+  .iv-carteira .sobe { color: color-mix(in srgb, var(--ok, #1d7a55) 85%, var(--ink)); font-weight: 600; }
+  .iv-carteira .desce { color: color-mix(in srgb, var(--erro) 80%, var(--ink)); font-weight: 600; }
+  .iv-pe { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-top: .5rem; }
+  .iv-pe .iv-ref { flex: 1 1 11rem; }
+  .iv-cot { width: 12rem; min-height: 2.6rem; white-space: nowrap; }
+  .iv-nav { display: flex; gap: .25rem; margin-top: .8rem; padding: .25rem; border: 1px solid var(--line); border-radius: 999px; }
+  .iv-nav:empty { display: none; }
+  .iv-aba { flex: 1; min-height: 2.6rem; border: 0; border-radius: 999px; background: transparent; color: var(--soft); font: inherit; font-size: .9rem; font-weight: 700; cursor: pointer; }
+  .iv-aba.ativa { background: var(--ink); color: var(--bg); }
+  .iv-lista .iv-barra { margin-top: 0; }
+  .iv-ativos { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  .iv-ativos th, .iv-ativos td { padding: .55rem .4rem; text-align: left; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  .iv-ativos .num { text-align: right; white-space: nowrap; }
+  .iv-ativos thead th { font-size: .76rem; color: var(--soft); font-weight: 600; }
+  .iv-ativos small, .iv-folha small { display: block; font-size: .76rem; font-weight: 400; color: var(--soft); }
+  .iv-grupo th { padding-top: 1rem; font-size: .82rem; color: var(--soft); }
+  .iv-grupo th > span:first-child::before { content: ""; display: inline-block; width: .7rem; height: .7rem; margin-right: .4rem; border-radius: 3px; background: var(--iv-cor); }
+  .iv-grupo th > span:last-child { float: right; }
+  .iv-item { cursor: pointer; }
+  .iv-item td:first-child { box-shadow: inset 4px 0 0 var(--iv-cor); padding-left: .7rem; }
+  .iv-item:hover, .iv-item.escolhido { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+  .iv-item.zerado td { opacity: .45; }
+  .iv-abrir { display: block; width: 100%; min-height: 2.8rem; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+  .iv-ativos .atual { font-weight: 700; }
+  .iv-ativos tfoot th, .iv-ativos tfoot td { font-weight: 700; border-top: 2px solid var(--ink); border-bottom: 0; }
+  .iv-ativos .nada { text-align: center; color: var(--soft); padding: 1rem; }
+  .iv-acoes { position: sticky; bottom: 0; z-index: 3; display: flex; gap: .5rem; padding: .6rem 0 calc(.6rem + env(safe-area-inset-bottom, 0px)); background: var(--bg); }
+  .iv-acoes .mini, .iv-acoes .lc-salvar { min-height: 3rem; }
+  .iv-acoes .lc-salvar { flex: 1; font-size: 1rem; }
+  .iv-sombra { position: fixed; inset: 0; z-index: 30; background: rgba(0, 0, 0, .55); }
+  .iv-folha { position: fixed; left: 0; right: 0; bottom: 0; z-index: 31; max-height: 85vh; overflow-y: auto; margin: 0 auto; max-width: 34rem; border-top: 5px solid var(--iv-cor); border-radius: calc(1.4rem * var(--raio)) calc(1.4rem * var(--raio)) 0 0; padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); }
+  .iv-folha dl { display: grid; grid-template-columns: 1fr auto; gap: .45rem 1rem; margin: .5rem 0 1rem; font-size: .92rem; }
+  .iv-folha dt { color: var(--soft); } .iv-folha dd { margin: 0; text-align: right; font-weight: 600; }
+  .iv-folha-acoes, .iv-par { display: flex; gap: .5rem; } .iv-folha-acoes { flex-direction: column; }
+  .iv-par > * { flex: 1; }
+  .iv-folha-acoes button { min-height: 2.8rem; }
+  .iv-folha .iv-apagar { color: var(--erro); }
+  .iv-folha .iv-apagar.perigo { border-color: var(--erro); background: color-mix(in srgb, var(--erro) 15%, var(--card)); font-weight: 700; }
+  .iv-classe .iv-trilho i { background: var(--iv-cor, var(--destaque, var(--ink))); }
 
-  // uma cor por classe, igual na Carteira e na Alocação
-  function cores(itens) {
-    const paleta = ['#D99A1E', '#4C82E8', '#C45FAE', '#2A9D8F', '#D9623B', '#7C6FD6'];
-    return Object.fromEntries([...new Set((itens || []).map(x => x.classe || 'Sem classe'))].sort().map((c, n) => [c, paleta[n % paleta.length]]));
+  /* telas menores: uma aba por vez, sem as colunas extras */
+  @media (max-width: 71.99rem) {
+    .painel-estudo:not(.el-editando) .ct-area[data-vista="carteira"] > :is(.iv-aloc, .iv-evol),
+    .painel-estudo:not(.el-editando) .ct-area[data-vista="alocacao"] > .iv-evol,
+    .painel-estudo:not(.el-editando) .ct-area[data-vista="evolucao"] > .iv-aloc,
+    .painel-estudo:not(.el-editando) .ct-area:is([data-vista="alocacao"], [data-vista="evolucao"]) > .iv-carteira > :is(.iv-lista, .iv-acoes) { display: none; }
   }
+  @media (max-width: 44rem) { .iv-ativos .extra, .iv-ativos thead { display: none; } }
+  @media (min-width: 44.01rem) { .iv-ativos .iv-abrir small { display: none; } }
 
-  /* ---------- evolução: operações, preços do passado, fechamentos ---------- */
-  const p2 = n => String(n).padStart(2, '0');
-  const isoDe = d => d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
-  function operacoes(registros) {
-    return (registros || []).map(r => {
-      const iso = r.data && r.data.iso ? r.data.iso : '', ativo = String(r.ativo == null ? '' : r.ativo).trim(), q = num(r.quantidade), t = norm(r.tipo);
-      if (!iso || !ativo || q == null) return null;
-      return { iso, ativo, tipo: /^v/.test(t) ? 'venda' : 'compra', quantidade: Math.abs(q), preco: num(r.preco) };
-    }).filter(Boolean).sort((a, b) => a.iso < b.iso ? -1 : a.iso > b.iso ? 1 : 0);
+  /* tela larga: tudo junto, com a alocação (ou o ativo escolhido) à direita */
+  @media (min-width: 72rem) {
+    .iv-nav { display: none; }
+    .painel-estudo:not(.el-editando) .ct-area[data-vista]:not(.livre) { grid-template-columns: minmax(0, 2fr) minmax(20rem, 1fr); grid-template-rows: auto auto auto 1fr; }
+    .painel-estudo:not(.el-editando) .ct-area[data-vista]:not(.livre) > .iv-carteira { display: contents; }
+    .painel-estudo:not(.el-editando) .ct-area[data-vista]:not(.livre) .iv-topo { grid-column: 1 / -1; grid-row: 1; background: none; border-color: transparent; box-shadow: none; }
+    .iv-topo .iv-resumo { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem; }
+    .iv-botoes .lc-salvar { padding-inline: 1.6rem; }
+    .painel-estudo:not(.el-editando) .ct-area[data-vista]:not(.livre) .iv-lista { grid-column: 1; grid-row: 2; }
+    .painel-estudo:not(.el-editando) .ct-area[data-vista]:not(.livre) > .iv-evol { grid-column: 1; grid-row: 3; }
+    .painel-estudo:not(.el-editando) .ct-area[data-vista]:not(.livre) > .iv-aloc,
+    .painel-estudo:not(.el-editando) .ct-area[data-vista]:not(.livre) .iv-detalhe { grid-column: 2; grid-row: 2 / span 3; min-width: 0; }
+    .painel-estudo:not(.el-editando) .ct-area[data-detalhe]:not(.livre) > .iv-aloc { display: none; }
+    .iv-sombra { display: none; }
+    .iv-folha { position: static; max-height: none; border-radius: calc(1rem * var(--raio)); }
   }
-  const quantidadeEm = (ops, ativo, iso) => ops.filter(o => norm(o.ativo) === norm(ativo) && o.iso <= iso).reduce((s, o) => s + (o.tipo === 'venda' ? -o.quantidade : o.quantidade), 0);
-  function precoEm(serie, iso) {
-    let r = null; for (const p of serie || []) { if (p.d <= iso) r = p.c; else break; } return r;
-  }
-  function fimsDeMes(deIso, ateIso) {
-    if (!deIso || !ateIso || deIso > ateIso) return [];
-    const [a, m] = deIso.split('-').map(Number), out = []; let d = new Date(a, m - 1, 0);                    // último dia do mês anterior ao de início
-    for (let i = 0; i < 600; i++) { d = new Date(d.getFullYear(), d.getMonth() + 2, 0); const iso = isoDe(d); if (iso >= ateIso) break; out.push(iso); }
-    out.push(ateIso); return out;
-  }
-  function reconstruir(ops, series, classes, datas) {
-    const ativos = [...new Set(ops.map(o => o.ativo))];
-    const linhas = ativos.map(ativo => ({ ativo, classe: (classes && classes[ativo]) || '', valores: datas.map(iso => {
-      const q = quantidadeEm(ops, ativo, iso); if (!(q > 0)) return 0;
-      const p = precoEm((series || {})[ativo.toUpperCase()] || (series || {})[ativo], iso); return p == null ? null : q * p; }) }));
-    const total = datas.map((_, i) => linhas.reduce((s, l) => s + (l.valores[i] || 0), 0));
-    const incompleto = datas.map((_, i) => linhas.some(l => l.valores[i] === null));
-    return { datas, ativos: linhas, total, incompleto };
-  }
-  function fechamentos(registros) {
-    const m = new Map();
-    (registros || []).forEach(r => {
-      const iso = r.data && r.data.iso ? r.data.iso : '', valor = num(r.valor); if (!iso || valor == null) return;
-      if (!m.has(iso)) m.set(iso, { iso, total: 0, porClasse: {}, itens: [] });
-      const f = m.get(iso), classe = String(r.classe == null ? '' : r.classe).trim() || 'Sem classe';
-      f.total += valor; f.porClasse[classe] = (f.porClasse[classe] || 0) + valor; f.itens.push({ ativo: String(r.ativo || '').trim(), classe, valor, quantidade: num(r.quantidade) });
-    });
-    return [...m.values()].sort((a, b) => a.iso < b.iso ? -1 : 1);
-  }
-  const classes = registros => { const o = {}; (registros || []).forEach(r => { const a = String(r.ativo == null ? '' : r.ativo).trim(); if (a) o[a] = String(r.classe == null ? '' : r.classe).trim(); }); return o; };
-  function anual(lanc, fechs, op = {}) {
-    const variaveis = new Set((op.variaveis || []).map(norm)), ehVar = c => variaveis.has(norm(c));
-    const classeDe = op.classeDe || (() => '');
-    const anos = new Set(); ((lanc && lanc.lanc) || []).forEach(l => anos.add(Number(l.data.slice(0, 4)))); (fechs || []).forEach(f => anos.add(Number(f.iso.slice(0, 4))));
-    const ultimoAte = iso => { let r = null; (fechs || []).forEach(f => { if (f.iso <= iso) r = f; }); return r; };
-    const hoje = (typeof Financeiro !== 'undefined' ? Financeiro.hojeIso() : isoDe(new Date()));
-    return [...anos].filter(a => a > 1900).sort((a, b) => a - b).map(ano => {
-      const s = lanc ? Financeiro.somas(lanc, ano + '-01-01', ano + '-12-31') : { entradas: 0, saidas: 0 };   // receita e gasto na data da compra
-      const fimAno = ultimoAte(ano + '-12-31'), fimAnt = ultimoAte((ano - 1) + '-12-31');
-      const pat = fimAno && fimAno.iso.startsWith(String(ano)) ? fimAno.total : null, patAnt = fimAnt && fimAnt.iso.startsWith(String(ano - 1)) ? fimAnt.total : null;
-      const aportes = lanc ? Financeiro.aportes(lanc, hoje).filter(a => a.iso.startsWith(String(ano))) : [];
-      let rendFixa = null, rendVar = null;
-      if (pat != null && patAnt != null) {                      // rendimento = quanto a classe cresceu além do que você aportou nela
-        const cres = (grupo) => Object.keys(Object.assign({}, fimAno.porClasse, fimAnt.porClasse)).filter(c => grupo(c)).reduce((s, c) => s + (fimAno.porClasse[c] || 0) - (fimAnt.porClasse[c] || 0), 0);
-        const ap = grupo => aportes.filter(l => grupo(classeDe(l.destino))).reduce((s, l) => s + l.valor, 0);
-        rendFixa = cres(c => !ehVar(c)) - ap(c => !ehVar(c)); rendVar = cres(ehVar) - ap(ehVar);
-      }
-      return { ano, receita: s.entradas, gasto: s.saidas, aporte: aportes.reduce((s, l) => s + l.valor, 0), patrimonio: pat,
-        variacao: pat != null && patAnt ? (pat - patAnt) / patAnt : null, rendFixa, rendVariavel: rendVar };
-    });
-  }
-
-  /* ---------- desempenho num período: o que você pôs × o que rendeu ----------
-     Começo = último fechamento até `de` (se não houver, o primeiro dentro do período). Saldo com "% do CDI": o rendimento é ESTIMADO pelo CDI diário, mesmo sem
-     fechamento. Demais ativos: valor de hoje − valor do começo − aportes; sem fechamento ficam de fora (nunca se inventa número). pct = Dietz simples. */
-  function desempenho({ itens, fechs, ops, aportes, serie, de, hoje }) {
-    const antes = (fechs || []).filter(f => f.iso <= de).pop(), base = antes || (fechs || []).find(f => f.iso > de && f.iso < hoje) || null;
-    const inicio = base ? base.iso : de, temCdi = (serie || []).some(([d]) => d >= inicio && d < hoje);
-    const nomes = new Map(); (itens || []).filter(x => !x.zerado).concat(base ? base.itens : []).forEach(x => nomes.set(norm(x.ativo), x.ativo));
-    const soma = (l, f) => l.reduce((s, x) => s + f(x), 0), pct = (r, v0, ap) => { const d = v0 + Math.max(0, ap) / 2; return d > 0 ? r / d : null; };
-    const linhas = [], fora = [];
-    nomes.forEach((ativo, k) => {
-      const i = (itens || []).find(x => norm(x.ativo) === k), fim = i && !i.zerado ? i.atual : 0;
-      const doBase = base ? base.itens.filter(x => norm(x.ativo) === k) : [];
-      let v0 = soma(doBase, x => x.valor), ap, estimado = false;
-      const meus = (aportes || []).filter(a => norm(a.destino) === k && a.iso > inicio && a.iso <= hoje);
-      if (i && i.cdi > 0 && i.quantidade == null && temCdi && fim > 0) {
-        const fator = d => fatorCdi(serie, i.cdi, d, hoje);
-        if (!doBase.length) v0 = Math.max(0, (fim - soma(meus, a => a.valor * fator(a.iso))) / fator(inicio));
-        ap = fim - v0 - v0 * (fator(inicio) - 1) - soma(meus, a => a.valor * (fator(a.iso) - 1)); estimado = true;
-      } else if (!base) { fora.push(ativo); return; }
-      else {
-        const q1 = i && !i.zerado ? i.quantidade : null, q0 = doBase.length ? doBase[0].quantidade : 0;
-        const feitas = (ops || []).filter(o => norm(o.ativo) === k && o.iso > inicio && o.iso <= hoje), sinal = o => (o.tipo === 'venda' ? -1 : 1);
-        if (q0 != null && (q1 != null || (!fim && q0 > 0))) {                 // negociado: compras e vendas; o que as operações não explicam vale o preço de hoje
-          const resto = (q1 || 0) - q0 - soma(feitas, o => sinal(o) * o.quantidade);
-          const preco = !q1 ? v0 / q0 : (!q0 && i.precoMedio != null ? i.precoMedio : i.preco || i.precoMedio || 0);
-          ap = soma(feitas, o => sinal(o) * o.quantidade * (o.preco || preco)) + resto * preco;
-        } else ap = meus.length ? soma(meus, a => a.valor) : (!doBase.length ? fim : (!fim ? -v0 : 0));
-      }
-      const rend = fim - v0 - ap;
-      linhas.push({ ativo, inicio: v0, fim, aportes: ap, rendimento: rend, pct: pct(rend, v0, ap), estimado, semCdi: !!(i && i.quantidade == null && !(i.cdi > 0)) });
-    });
-    const t = { inicio: soma(linhas, l => l.inicio), fim: soma(linhas, l => l.fim), aportes: soma(linhas, l => l.aportes), rendimento: soma(linhas, l => l.rendimento) };
-    t.pct = pct(t.rendimento, t.inicio, t.aportes);
-    return { inicio, comFechamento: !!base, linhas: linhas.sort((a, b) => b.rendimento - a.rendimento), fora, total: t, cdi: temCdi ? fatorCdi(serie, 100, inicio, hoje) - 1 : null };
-  }
-  const serieCdi = () => (lerCdi() || {}).v || [];
-
-  /* ---------- configuração e fontes ---------- */
-  const limpar = v => ({ taxa: num(v && v.taxa) != null && num(v.taxa) >= 0 ? num(v.taxa) : 0, meta: num(v && v.meta) != null && num(v.meta) > 0 ? num(v.meta) : 0, variaveis: Array.isArray(v && v.variaveis) ? v.variaveis.map(x => String(x).trim()).filter(Boolean).slice(0, 20) : [] });
-  let cfg = limpar(typeof Armazem !== 'undefined' ? Armazem.obter('invest', null) : null);
-  if (typeof Armazem !== 'undefined') Armazem.usar('invest', () => { cfg = limpar(Armazem.obter('invest', null)); Util.avisar('invest-mudou'); });
-  const config = () => Object.assign({}, cfg);
-  function definirConfig(p) { cfg = limpar(Object.assign({}, cfg, p)); Armazem.guardar('invest', cfg); Util.avisar('invest-mudou'); }
-  const chave = () => { try { return localStorage.getItem('inv-chave') || ''; } catch (e) { return ''; } };
-  const definirChave = v => { try { localStorage.setItem('inv-chave', String(v || '').trim()); } catch (e) { /* sem localStorage */ } };
-  function criarFontes() {
-    const f = { posicoes: Fontes.obter('posicoes') || Fontes.criar({ id: 'posicoes', nome: 'Posições', modo: 'auto', aba: 'Posições', campos: CAMPOS_POSICOES.map(c => Object.assign({}, c)) }),
-      operacoes: Fontes.obter('operacoes') || Fontes.criar({ id: 'operacoes', nome: 'Operações', modo: 'auto', aba: 'Operações', campos: CAMPOS_OPERACOES.map(c => Object.assign({}, c)) }),
-      historico: Fontes.obter('historico') || Fontes.criar({ id: 'historico', nome: 'Histórico', modo: 'auto', aba: 'Histórico', campos: CAMPOS_HISTORICO.map(c => Object.assign({}, c)) }),
-      metas: Fontes.obter('metas') || Fontes.criar({ id: 'metas', nome: 'Metas', modo: 'auto', aba: 'Metas', campos: CAMPOS_METAS.map(c => Object.assign({}, c)) }) };
-    return f;
-  }
-  function montarSecao(corpo) {
-    const h = Util.h, c = config();
-    const linha = (rot, valor, ph, aoMudar, dica) => { const l = h('label', 'fin-campo'), i = h('input'); i.type = 'text'; i.inputMode = 'decimal'; i.value = valor || ''; i.placeholder = ph; i.setAttribute('aria-label', rot); i.onchange = () => aoMudar(i.value); l.append(h('span', null, rot), i); if (dica) l.append(h('small', null, dica)); return l; };
-    corpo.append(
-      linha('Taxa de referência da renda fixa (% ao ano)', c.taxa ? String(c.taxa).replace('.', ',') : '', 'Ex.: 10,5', v => definirConfig({ taxa: paraNumero(v) }), 'Usada na coluna “Fixa”: quanto o mesmo dinheiro renderia na renda fixa.'),
-      linha('Classes de renda variável (separadas por vírgula)', c.variaveis.join(', '), 'Ex.: Ações, Fundos imobiliários', v => definirConfig({ variaveis: String(v).split(',') }), 'Usado no resumo anual: o que cresce nessas classes é “rendimento variável”; o resto, “fixa”.'),
-      linha('Meta de patrimônio', c.meta ? String(c.meta).replace('.', ',') : '', 'Ex.: 10000', v => definirConfig({ meta: paraNumero(v) }), 'Aparece como “Falta” e como barra de progresso.'));
-    const k = h('label', 'fin-campo'), i = h('input'); i.type = 'password'; i.autocomplete = 'off'; i.value = chave(); i.placeholder = 'Opcional'; i.setAttribute('aria-label', 'Chave do provedor de cotações'); i.onchange = () => definirChave(i.value);
-    k.append(h('span', null, 'Chave do provedor de cotações (só neste aparelho)'), i, h('small', null, 'Sem chave, funcionam só alguns ativos de teste do provedor. A chave nunca vai para a planilha.')); corpo.append(k);
-  }
-  return { CAMPOS_POSICOES, CAMPOS_METAS, CAMPOS_OPERACOES, CAMPOS_HISTORICO, operacoes, quantidadeEm, precoEm, fimsDeMes, reconstruir, fechamentos, classes, anual, criarFontes, config, definirConfig, chave, definirChave, carteira, alocacao, rendimentoFixa, separarFundos, desempenho, serieCdi, cores, atualizarCdi, fatorCdi, paraNumero, montarSecao };
-})();
+  .iv-botoes { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
+  .iv-botoes > button { min-height: 2.8rem; }
+  .iv-form h3, .iv-sub { margin: .2rem 0; font-size: .95rem; }
+  .iv-evol .iv-sub { margin-top: 1.1rem; }
+  .iv-rendeu { display: grid; gap: .15rem; margin: .8rem 0; }
+  .iv-rendeu strong { font-size: 2rem; font-variant-numeric: tabular-nums; }
+  .iv-evol .sobe { color: color-mix(in srgb, var(--ok, #1d7a55) 85%, var(--ink)); }
+  .iv-evol .desce { color: color-mix(in srgb, var(--erro) 80%, var(--ink)); }
+  .iv-conta { display: grid; grid-template-columns: 1fr auto; margin: 0; font-variant-numeric: tabular-nums; }
+  .iv-conta dt, .iv-conta dd { margin: 0; padding: .45rem 0; border-bottom: 1px solid var(--line); }
+  .iv-conta dd { text-align: right; font-weight: 700; }
+  .iv-rend { list-style: none; margin: 0; padding: 0; font-variant-numeric: tabular-nums; }
+  .iv-rend li { display: flex; justify-content: space-between; gap: 1rem; padding: .5rem 0; border-bottom: 1px solid var(--line); }
+  .iv-rend li > span:last-child { text-align: right; font-weight: 700; }
+  .iv-rend small { display: block; font-size: .76rem; font-weight: 400; color: var(--soft); }
+  .iv-topo[hidden] { display: none; }
+  .iv-resultado small { display: block; margin-top: .15rem; font-size: .78rem; font-weight: 400; color: var(--soft); }
+  .iv-msg-lista:empty, .iv-topo .iv-msg:empty { display: none; }
+  .iv-lista .acoes-topo { display: flex; align-items: center; gap: .4rem; }
+  .iv-topo .iv-botoes { justify-content: flex-start; margin-top: .6rem; }
+  .iv-novo > button { white-space: nowrap; }

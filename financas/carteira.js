@@ -23,12 +23,13 @@ Containers.registrar('carteira', ctx => {
   const raiz = h('div', 'iv-carteira');
   raiz.innerHTML = `
     <section class="box iv-box iv-topo">
-      <div class="box-topo"><h2 class="iv-titulo"></h2><div class="acoes-topo"><button type="button" class="mini iv-engrenagem" title="Configurar a carteira" aria-label="Configurar a carteira">⚙</button></div></div>
       <div class="iv-resumo"></div>
       <p class="iv-msg" aria-live="polite"></p>
       <div class="iv-nav" role="group" aria-label="O que ver"></div>
     </section>
     <section class="box iv-box iv-lista">
+      <div class="box-topo"><h2 class="iv-titulo"></h2><div class="acoes-topo"><span class="iv-novo"></span><button type="button" class="mini iv-engrenagem" title="Configurar a carteira" aria-label="Configurar a carteira">⚙</button></div></div>
+      <p class="iv-aviso iv-msg-lista" aria-live="polite"></p>
       <div class="iv-vazio" hidden></div>
       <div class="iv-barra" hidden></div>
       <div class="iv-form" hidden></div>
@@ -119,7 +120,11 @@ Containers.registrar('carteira', ctx => {
     const vazio = q('.iv-vazio'), resumo = q('.iv-resumo'), nav = q('.iv-nav'), tab = q('.iv-ativos'), barra = q('.iv-barra'), acoesBarra = q('.iv-acoes');
     [vazio, resumo, nav, tab, barra, acoesBarra, detalhe].forEach(e => e.replaceChildren());
     vazio.hidden = barra.hidden = form.hidden = compra.hidden = acoesBarra.hidden = detalhe.hidden = true;
-    q('.iv-msg').textContent = msg;
+    // o aviso da coluna que falta na planilha é sobre a lista: não fica no topo
+    const semColuna = /% do CDI/.test(msg), lugarNovo = q('.iv-novo');
+    q('.iv-msg').textContent = semColuna ? '' : msg;
+    q('.iv-msg-lista').textContent = semColuna ? 'Para usar o “% do CDI”, escreva esse nome no cabeçalho de uma coluna vazia da aba “' + ((Fontes.obter(fonteId()) || {}).aba || 'Posições') + '” da planilha.' : '';
+    lugarNovo.replaceChildren(); topo.hidden = true;
     const id = fonteId(), f = id ? Fontes.obter(id) : null;
     if (!id || !f) {
       vazio.hidden = false; vazio.append(h('p', null, id ? 'A fonte escolhida não existe mais. Escolha outra no ⚙.' : 'Para começar, crie as fontes dos investimentos (posições e metas). Depois, no ⚙ → Fonte de dados, use “Criar aba no Google Sheets”.'));
@@ -128,7 +133,7 @@ Containers.registrar('carteira', ctx => {
     }
     const auto = f.modo === 'auto';
     if (auto) { form.hidden = !abrirForm; compra.hidden = !abrirCompra; } else { vazio.hidden = false; vazio.append(h('p', null, 'Fonte “Minha aba”: só leitura. Para lançar pelo site, use uma fonte Automática.')); }
-    const d = dados(); if (!d) { q('.iv-msg').textContent = msg || (carregando ? 'Carregando…' : 'Ainda sem dados.'); return marcarArea(false); }
+    const d = dados(); if (!d) { topo.hidden = false; q('.iv-msg').textContent = msg || (carregando ? 'Carregando…' : 'Ainda sem dados.'); return marcarArea(false); }
     const t = d.total, cores = Invest.cores(d.itens), corDe = i => cores[i.classe || 'Sem classe'];
     const din = v => v == null ? '–' : Moeda.valor(v);
     const res = v => { const e = h('span'); if (v == null) e.textContent = '–'; else e.append(v > 0 ? '▲ ' : v < 0 ? '▼ ' : '', Moeda.valor(Math.abs(v))); return e; };
@@ -136,12 +141,15 @@ Containers.registrar('carteira', ctx => {
 
     // topo: patrimônio, resultado, referência e cotações
     const total = h('div', 'iv-total'); total.append(Moeda.valor(t.atual));
+    topo.hidden = false;
     const num = h('div', 'iv-num'); num.append(linha('iv-rotulo', 'Patrimônio na carteira'), total); resumo.append(num);
-    if (t.resultadoPct != null) num.append(linha('iv-resultado ' + corVar(t.resultado), res(t.resultado), ' (' + fPct.format(Math.abs(t.resultadoPct)) + ') sobre ', Moeda.valor(t.investido), ' aplicados' + (d.itens.some(i => !i.zerado && i.investido == null) ? ' (só ativos com custo informado)' : '')));
     const ult = d.itens.map(i => i.atualizado).filter(Boolean).sort().pop();
-    const ref = linha('iv-ref'); if (t.fixa != null) ref.append('Rendimento hipotético na renda fixa: ', Moeda.valor(t.fixa), ' (' + Invest.config().taxa + '% ao ano)'); if (ult) ref.append((t.fixa != null ? ' · ' : '') + 'atualizado em ' + dataDe(ult));
+    const sub = linha('iv-resultado');
+    if (t.resultadoPct != null) { const e = h('span', corVar(t.resultado)); e.append(res(t.resultado), ' (' + fPct.format(Math.abs(t.resultadoPct)) + ') desde a compra'); sub.append(e); }
+    if (ult) sub.append(h('small', null, 'atualizado em ' + dataDe(ult)));
+    num.append(sub);
     const bCot = botaoDe('mini iv-cot', '↻ Atualizar cotações', cotacoes); bCot.disabled = ocupado || !auto;
-    const pe = h('div', 'iv-pe'), botoes = h('div', 'iv-botoes'); botoes.append(bCot); pe.append(ref, botoes); resumo.append(pe);
+    const botoes = h('div', 'iv-botoes'); botoes.append(bCot); resumo.append(botoes);
     [['carteira', 'Carteira'], ['alocacao', 'Alocação'], ['evolucao', 'Evolução']].forEach(([k, rot]) => {
       const b = botaoDe('iv-aba' + (vista === k ? ' ativa' : ''), rot, () => { vista = k; escolhido = ''; render(); }); b.setAttribute('aria-pressed', String(vista === k)); nav.append(b);
     });
@@ -150,7 +158,8 @@ Containers.registrar('carteira', ctx => {
     const bNovo = botaoDe('mini', '+ Cadastrar ativo', novoAtivo), bCompra = botaoDe('lc-salvar', '+ Registrar compra', abrirCompraForm);
     bNovo.disabled = bCompra.disabled = ocupado || !auto;
     const livre = auto && !abrirForm && !abrirCompra;
-    if (larga.matches) { if (livre) botoes.append(bNovo, bCompra); } else { acoesBarra.append(bNovo, bCompra); acoesBarra.hidden = !livre; }
+    if (livre) lugarNovo.append(bNovo);
+    if (larga.matches) { if (livre) botoes.append(bCompra); } else { acoesBarra.append(bCompra); acoesBarra.hidden = !livre; }
     q('.iv-titulo-form').textContent = editando ? 'Editar ' + editando.ativo : 'Cadastrar um ativo que você já tem';
     q('.iv-dica-form').hidden = !!editando;
 
