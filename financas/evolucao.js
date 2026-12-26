@@ -5,10 +5,11 @@
    - "Reconstruído": usa suas OPERAÇÕES (compras e vendas com data e quantidade) e os preços do passado (botão "Buscar preços do passado", ação 'historico' do Apps Script
      v-generico-5) para estimar o valor no fim de cada mês, por ativo. Só ativos com operações. O plano gratuito do brapi alcança ~3 meses: onde não há preço o gráfico
      deixa LACUNA e o aviso diz até quando o plano alcança. Nunca inventa número. A chave do provedor fica só neste aparelho (Configurações → Investimentos).
-   Configuração: { titulo, fonte: 'historico', operacoes: 'operacoes', posicoes: 'posicoes', modo: 'fechamentos' | 'reconstruido' }. Valores com .valor (ocultar valores).
+   No alto, o desempenho no período (1 mês a 12 meses): começo, aportes, rendimento, comparação com o CDI e quanto rendeu cada ativo (Invest.desempenho).
+   Configuração: { titulo, periodo: '1m' | '3m' | '6m' | 'ano' | '12m', fonte: 'historico', operacoes: 'operacoes', posicoes: 'posicoes', modo: 'fechamentos' | 'reconstruido' }. Valores com .valor (ocultar valores).
    Criado pela tela com "+ Contêiner". Estilo: css/invest.css (iv-*). Carregue depois de carteira.js. */
 Containers.registrar('evolucao', ctx => {
-  const h = Util.h, PADRAO = { titulo: 'Evolução da carteira', fonte: '', operacoes: '', posicoes: '', modo: 'fechamentos' };
+  const h = Util.h, PADRAO = { titulo: 'Evolução da carteira', fonte: '', operacoes: '', posicoes: '', modo: 'fechamentos', periodo: '3m' };
   const c = () => Object.assign({}, PADRAO, ctx.def());
   const pega = (v, id) => v || (Fontes.obter(id) ? id : '');
   const histId = () => pega(c().fonte, 'historico'), opId = () => pega(c().operacoes, 'operacoes'), posId = () => pega(c().posicoes, 'posicoes');
@@ -19,17 +20,56 @@ Containers.registrar('evolucao', ctx => {
   const raiz = h('section', 'box iv-box iv-evol');
   raiz.innerHTML = `
     <div class="box-topo"><h2 class="iv-titulo"></h2><div class="acoes-topo"><button type="button" class="mini iv-engrenagem" title="Configurar a evolução" aria-label="Configurar a evolução">⚙</button></div></div>
+    <div class="iv-desempenho"></div>
+    <h3 class="iv-sub">Patrimônio ao longo do tempo</h3>
     <div class="iv-barra"><div class="iv-pills"></div><span class="iv-ult"></span><span class="iv-acao"></span></div>
     <p class="iv-aviso" hidden></p>
     <div class="iv-grafico"></div>
     <p class="iv-msg" aria-live="polite"></p>`;
   const q = s => raiz.querySelector(s);
-  const aviso = t => { const a = q('.iv-aviso'); a.hidden = !t; a.textContent = t || ''; };
+  const aviso = t => { const a = q(':scope > .iv-aviso'); a.hidden = !t; a.textContent = t || ''; };
 
   function dadosFechamentos() { const r = histId() && Fontes.registrosEmCache(histId()); return r ? Invest.fechamentos(r.registros) : null; }
+  const fP = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 2 });
+  // primeiro dia do período escolhido
+  function comecoDe(p, hoje) {
+    const [a, m, d] = hoje.split('-').map(Number); if (p === 'ano') return (a - 1) + '-12-31';
+    const meses = parseInt(p, 10) || 3, ultimo = new Date(a, m - meses, 0).getDate(), x = new Date(a, m - 1 - meses, Math.min(d, ultimo));
+    return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+  }
+  function carteiraAtual() { const r = posId() && Fontes.registrosEmCache(posId()); return r ? Invest.carteira(r.registros, Financeiro.emCache(), { taxa: Invest.config().taxa }).itens : null; }
+  function desempenho() {
+    const caixa = q('.iv-desempenho'); caixa.replaceChildren(); const itens = carteiraAtual(); if (!itens || !itens.some(i => !i.zerado)) return;
+    const pills = h('div', 'iv-pills'); pills.setAttribute('role', 'group'); pills.setAttribute('aria-label', 'Período');
+    [['1m', '1 mês'], ['3m', '3 meses'], ['6m', '6 meses'], ['ano', 'No ano'], ['12m', '12 meses']].forEach(([k, t]) => { const b = h('button', 'iv-pill' + (c().periodo === k ? ' ativa' : ''), t); b.type = 'button'; b.setAttribute('aria-pressed', String(c().periodo === k)); b.onclick = () => { ctx.ajustar({ periodo: k }); render(); buscarCdi(); }; pills.append(b); });
+    caixa.append(pills);
+    const hoje = Financeiro.hojeIso(), m = Financeiro.emCache(), rh = histId() && Fontes.registrosEmCache(histId()), ro = opId() && Fontes.registrosEmCache(opId());
+    const r = Invest.desempenho({ itens, fechs: rh ? Invest.fechamentos(rh.registros) : [], ops: ro ? Invest.operacoes(ro.registros) : [], aportes: m ? Financeiro.aportes(m, hoje) : [], serie: Invest.serieCdi(), de: comecoDe(c().periodo, hoje), hoje });
+    if (!r.linhas.length) { caixa.append(h('p', 'iv-aviso', 'Para medir este período falta um ponto de partida: use “+ Registrar fechamento” e, a partir do dia seguinte, o rendimento aparece aqui. Saldos com “% do CDI” são estimados assim que o CDI for carregado.')); return; }
+    const cor = v => v > 0.004 ? 'sobe' : v < -0.004 ? 'desce' : '';
+    const com = v => { const e = h('span'); e.append(v > 0.004 ? '▲ ' : v < -0.004 ? '▼ ' : '', Moeda.valor(Math.abs(v))); return e; };
+    const destaque = h('div', 'iv-rendeu'), grande = h('strong', cor(r.total.rendimento)); grande.append(com(r.total.rendimento));
+    const nota = h('span', 'iv-aviso', (r.total.pct == null ? '' : fP.format(r.total.pct) + ' no período') + (r.cdi == null ? '' : ' · CDI: ' + fP.format(r.cdi)) + (r.total.pct != null && r.cdi > 0 && r.total.pct > 0 ? ' · ' + Math.round(r.total.pct / r.cdi * 100) + '% do CDI' : ''));
+    destaque.append(h('span', 'iv-aviso', 'Rendeu desde ' + fData.format(dataDe(r.inicio))), grande, nota); caixa.append(destaque);
+    const conta = h('dl', 'iv-conta');
+    [['Você tinha', Moeda.valor(r.total.inicio)], [r.total.aportes < -0.004 ? 'Você retirou' : 'Você aportou', Moeda.valor(Math.abs(r.total.aportes))], ['Rendimento', com(r.total.rendimento)], ['Hoje', Moeda.valor(r.total.fim)]].forEach(([t, v]) => { const dd = h('dd'); dd.append(v); conta.append(h('dt', null, t), dd); });
+    caixa.append(conta, h('h3', 'iv-sub', 'Quanto rendeu cada ativo'));
+    const lista = h('ul', 'iv-rend');
+    r.linhas.forEach(l => { const li = h('li'), nome = h('span'), val = h('span', cor(l.rendimento)); nome.append(h('strong', null, l.ativo)); if (l.estimado) nome.append(h('small', null, 'estimado pelo CDI')); else if (l.semCdi) nome.append(h('small', null, 'sem “% do CDI”: conta só a mudança do saldo')); val.append(com(l.rendimento)); if (l.pct != null) val.append(h('small', null, fP.format(l.pct))); li.append(nome, val); lista.append(li); });
+    caixa.append(lista);
+    if (r.fora.length) caixa.append(h('p', 'iv-aviso', 'Fora da conta, por não haver fechamento no período: ' + r.fora.join(', ') + '.'));
+    if (r.linhas.some(l => l.estimado) && !r.comFechamento) caixa.append(h('p', 'iv-aviso', 'A estimativa supõe que o saldo atual, menos os aportes anotados no Diário, ficou aplicado o período todo.'));
+  }
+  // o CDI vem do Banco Central; sem ele, os saldos ficam sem estimativa
+  async function buscarCdi() {
+    const hoje = Financeiro.hojeIso(), rh = histId() && Fontes.registrosEmCache(histId()), de = comecoDe(c().periodo, hoje);
+    const antes = rh ? Invest.fechamentos(rh.registros).filter(f => f.iso <= de).pop() : null;
+    try { await Invest.atualizarCdi(antes ? antes.iso : de, hoje); render(); } catch (e) { /* sem CDI agora */ }
+  }
   function render() {
+    desempenho();
     q('.iv-titulo').textContent = c().titulo; q('.iv-msg').textContent = msg; aviso('');
-    const pills = q('.iv-pills'); pills.replaceChildren();
+    const pills = q('.iv-barra > .iv-pills'); pills.replaceChildren();
     [['fechamentos', 'Fechamentos'], ['reconstruido', 'Reconstruído']].forEach(([k, t]) => { const b = h('button', 'iv-pill' + (c().modo === k ? ' ativa' : ''), t); b.type = 'button'; b.setAttribute('aria-pressed', String(c().modo === k)); b.onclick = () => { ctx.ajustar({ modo: k }); pedindo = false; msg = ''; render(); if (k === 'fechamentos') carregar(); else carregarOps(); }; pills.append(b); });
     const acao = q('.iv-acao'); acao.replaceChildren(); const area = q('.iv-grafico');
     if (!Fontes.obter('historico') || !Fontes.obter('operacoes')) {                          // quem criou só as fontes da Etapa 5 precisa destas duas
@@ -43,9 +83,11 @@ Containers.registrar('evolucao', ctx => {
       const grava = Fontes.obter(histId()).modo === 'auto' && posId();
       if (grava) { const b = h('button', 'mini' + (pedindo ? ' perigo' : ''), pedindo ? 'Registrar agora?' : '+ Registrar fechamento'); b.type = 'button'; b.disabled = ocupado; b.onclick = registrar; acao.append(b); }
       if (!f.length) { aviso('Nenhum fechamento ainda. Use “+ Registrar fechamento” para guardar o valor de hoje; a evolução aparece a partir do segundo.'); area.replaceChildren(); grafico = null; return; }
+      const atual = carteiraAtual(), hojeIso = Financeiro.hojeIso();   // o valor de hoje entra como última coluna
+      if (atual && f[f.length - 1].iso < hojeIso) { const porClasse = {}; atual.filter(i => !i.zerado).forEach(i => { const k = i.classe || 'Sem classe'; porClasse[k] = (porClasse[k] || 0) + i.atual; }); f.push({ iso: hojeIso, porClasse, hoje: true }); }
       const classes = [...new Set(f.flatMap(x => Object.keys(x.porClasse)))];
-      d = { tipo: 'empilhadas', rotulos: f.map(x => fMes.format(dataDe(x.iso)) + (f.filter(y => y.iso.slice(0, 7) === x.iso.slice(0, 7)).length > 1 ? ' ' + x.iso.slice(8) : '')), series: classes.map(cl => ({ nome: cl, valores: f.map(x => x.porClasse[cl] || 0) })), formato: 'moeda', valores: f.length <= 12, titulo: 'Evolução do patrimônio' };
-      const ult = f[f.length - 1]; q('.iv-ult').textContent = 'Último: ' + fData.format(dataDe(ult.iso)); extra = '';
+      d = { tipo: 'empilhadas', rotulos: f.map(x => x.hoje ? 'hoje' : fMes.format(dataDe(x.iso)) + (f.filter(y => y.iso.slice(0, 7) === x.iso.slice(0, 7)).length > 1 ? ' ' + x.iso.slice(8) : '')), series: classes.map(cl => ({ nome: cl, valores: f.map(x => x.porClasse[cl] || 0) })), formato: 'moeda', valores: f.length <= 12, titulo: 'Evolução do patrimônio' };
+      const ult = f.filter(x => !x.hoje).pop(); q('.iv-ult').textContent = 'Último: ' + fData.format(dataDe(ult.iso)); extra = '';
     } else {
       const r = opId() && Fontes.registrosEmCache(opId());
       if (!opId() || !Fontes.obter(opId())) { aviso('Crie a fonte “Operações” (Carteira → “Criar as fontes dos investimentos”) e cole nela suas compras e vendas (data, ativo, tipo, quantidade, preço).'); area.replaceChildren(); grafico = null; return; }
@@ -65,7 +107,7 @@ Containers.registrar('evolucao', ctx => {
   }
   const erroTxt = e => /internet|conexão/i.test((e && e.message) || '') ? 'Sem conexão: nada foi alterado.' : (e && e.message) || 'erro desconhecido';
   async function carregar(forcar) {
-    try { if (histId()) await Fontes.ler(histId(), { forcar: !!forcar }); if (posId()) await Fontes.ler(posId(), {}); msg = ''; } catch (err) { msg = 'Não consegui ler: ' + erroTxt(err); } render();
+    try { if (histId()) await Fontes.ler(histId(), { forcar: !!forcar }); if (posId()) await Fontes.ler(posId(), {}); if (opId()) await Fontes.ler(opId(), {}); await Financeiro.ler(false); msg = ''; } catch (err) { msg = 'Não consegui ler: ' + erroTxt(err); } render(); await buscarCdi();
   }
   async function carregarOps() { try { if (opId()) await Fontes.ler(opId(), {}); if (posId()) await Fontes.ler(posId(), {}); msg = ''; } catch (err) { msg = 'Não consegui ler: ' + erroTxt(err); } render(); }
   function registrar() {

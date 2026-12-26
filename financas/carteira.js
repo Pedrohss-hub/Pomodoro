@@ -19,6 +19,7 @@ Containers.registrar('carteira', ctx => {
   const fPct1 = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 });
   const fData = new Intl.DateTimeFormat(undefined, { day: '2-digit', month: '2-digit', year: 'numeric' });
   const dataDe = iso => { const [a, m, d] = iso.split('-').map(Number); return fData.format(new Date(a, m - 1, d)); };
+  const larga = window.matchMedia('(min-width: 72rem)');   // em tela larga os botões ficam no topo; no celular, fixos embaixo
   const raiz = h('div', 'iv-carteira');
   raiz.innerHTML = `
     <section class="box iv-box iv-topo">
@@ -47,7 +48,8 @@ Containers.registrar('carteira', ctx => {
   const bSalvar = h('button', 'lc-salvar', 'Adicionar ativo'), bCancelar = h('button', 'mini', 'Cancelar'); bSalvar.type = bCancelar.type = 'button'; bCancelar.hidden = true;
   const form = q('.iv-form'), l1 = h('div', 'lc-linha'), l2 = h('div', 'lc-linha'), ac = h('div', 'lc-acoes');
   l1.append(campo('Ativo', fAtivo), campo('Classe', fClasse), campo('Quantidade', fQtdI)); l2.append(campo('Preço médio', fPm), campo('Preço atual', fPreco), campo('Saldo atual (renda fixa)', fSaldo), campo('% do CDI (renda fixa)', fCdi)); ac.append(bSalvar, bCancelar);
-  form.append(l1, l2, ac, dlClasse);
+  const titulo = (cls, t, dica, dcls) => [h('h3', cls, t), h('p', 'iv-aviso ' + dcls, dica)];
+  form.append(...titulo('iv-titulo-form', '', 'Só anota na carteira: nenhum dinheiro sai das suas contas.', 'iv-dica-form'), l1, l2, ac, dlClasse);
 
   /* formulário de compra */
   const cAtivo = inp('Ativo comprado', 'Ex.: ITUB4'), cClasse = inp('Classe da compra', 'Ex.: Ações'), cQtd = inp('Quantidade comprada', '0', { inputMode: 'decimal' }), cPreco = inp('Preço pago por unidade', '0,00', { inputMode: 'decimal' });
@@ -58,7 +60,7 @@ Containers.registrar('carteira', ctx => {
   const bComprar = h('button', 'lc-salvar', 'Registrar compra'), bFechar = h('button', 'mini', 'Cancelar'); bComprar.type = bFechar.type = 'button';
   const compra = q('.iv-compra'), m1 = h('div', 'lc-linha'), m2 = h('div', 'lc-linha'), mac = h('div', 'lc-acoes');
   m1.append(campo('Ativo', cAtivo), campo('Classe', cClasse), campo('Quantidade', cQtd), campo('Preço por unidade', cPreco)); m2.append(campo('Data', cData), campo('Saiu de', cDe), campo('Para', cPara)); mac.append(bComprar, bFechar);
-  compra.append(m1, m2, mac, dlAtivo);
+  compra.append(...titulo('', 'Registrar uma compra nova', 'Soma à posição, recalcula o preço médio e lança no Diário o dinheiro que saiu.', ''), m1, m2, mac, dlAtivo);
   // as contas vêm do seu Diário (grupos "Dinheiro" e "Investimento"): nenhum nome é fixo
   function encherContas(sel, grupo, guardada) {
     const m = Financeiro.emCache(), nomes = ((m && m.contas) || []).filter(k => k.tipo === 'Ativo' && k.grupo === grupo && k.ativa).map(k => k.nome);
@@ -80,10 +82,10 @@ Containers.registrar('carteira', ctx => {
     executar('Registrando compra…', async () => {
       if (atual) {
         const q0 = atual.quantidade || 0, pm0 = atual.precoMedio != null ? atual.precoMedio : p;
-        await Fontes.atualizar(fonteId(), atual.linha, { quantidade: Math.round((q0 + n) * 1e6) / 1e6, precoMedio: Math.round((q0 * pm0 + n * p) / (q0 + n) * 1e6) / 1e6 });
+        await Fontes.atualizar(fonteId(), atual.linha, { quantidade: Math.round((q0 + n) * 1e6) / 1e6, precoMedio: Math.round((q0 * pm0 + n * p) / (q0 + n) * 1e6) / 1e6 }, { manterCache: true });
       } else {
         const reg = { ativo, quantidade: n, precoMedio: p }; if (cClasse.value.trim()) reg.classe = cClasse.value.trim();
-        await Fontes.gravar(fonteId(), reg);
+        await Fontes.gravar(fonteId(), reg, { manterCache: true });
       }
       if (de && para) Financeiro.enviar([{ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), data, descricao: 'Compra ' + ativo, valor: Math.round(n * p * 100) / 100, de, para }]);
       abrirCompra = false; jaCotou = false;
@@ -134,19 +136,23 @@ Containers.registrar('carteira', ctx => {
 
     // topo: patrimônio, resultado, referência e cotações
     const total = h('div', 'iv-total'); total.append(Moeda.valor(t.atual));
-    resumo.append(linha('iv-rotulo', 'Patrimônio na carteira'), total);
-    if (t.resultadoPct != null) resumo.append(linha('iv-resultado ' + corVar(t.resultado), res(t.resultado), ' (' + fPct.format(Math.abs(t.resultadoPct)) + ') sobre ', Moeda.valor(t.investido), ' aplicados'));
+    const num = h('div', 'iv-num'); num.append(linha('iv-rotulo', 'Patrimônio na carteira'), total); resumo.append(num);
+    if (t.resultadoPct != null) num.append(linha('iv-resultado ' + corVar(t.resultado), res(t.resultado), ' (' + fPct.format(Math.abs(t.resultadoPct)) + ') sobre ', Moeda.valor(t.investido), ' aplicados' + (d.itens.some(i => !i.zerado && i.investido == null) ? ' (só ativos com custo informado)' : '')));
     const ult = d.itens.map(i => i.atualizado).filter(Boolean).sort().pop();
-    const ref = linha('iv-ref'); if (t.fixa != null) ref.append('Na renda fixa renderia ', Moeda.valor(t.fixa), ' (' + Invest.config().taxa + '% ao ano)'); if (ult) ref.append((t.fixa != null ? ' · ' : '') + 'atualizado em ' + dataDe(ult));
+    const ref = linha('iv-ref'); if (t.fixa != null) ref.append('Rendimento hipotético na renda fixa: ', Moeda.valor(t.fixa), ' (' + Invest.config().taxa + '% ao ano)'); if (ult) ref.append((t.fixa != null ? ' · ' : '') + 'atualizado em ' + dataDe(ult));
     const bCot = botaoDe('mini iv-cot', '↻ Atualizar cotações', cotacoes); bCot.disabled = ocupado || !auto;
-    const pe = h('div', 'iv-pe'); pe.append(ref, bCot); resumo.append(pe);
+    const pe = h('div', 'iv-pe'), botoes = h('div', 'iv-botoes'); botoes.append(bCot); pe.append(ref, botoes); resumo.append(pe);
     [['carteira', 'Carteira'], ['alocacao', 'Alocação'], ['evolucao', 'Evolução']].forEach(([k, rot]) => {
       const b = botaoDe('iv-aba' + (vista === k ? ' ativa' : ''), rot, () => { vista = k; escolhido = ''; render(); }); b.setAttribute('aria-pressed', String(vista === k)); nav.append(b);
     });
 
     // barra de compra
-    const bNovo = botaoDe('mini', '+ Ativo', novoAtivo), bCompra = botaoDe('lc-salvar', '+ Registrar compra', abrirCompraForm);
-    bNovo.disabled = bCompra.disabled = ocupado || !auto; acoesBarra.append(bNovo, bCompra); acoesBarra.hidden = !auto || abrirForm || abrirCompra;
+    const bNovo = botaoDe('mini', '+ Cadastrar ativo', novoAtivo), bCompra = botaoDe('lc-salvar', '+ Registrar compra', abrirCompraForm);
+    bNovo.disabled = bCompra.disabled = ocupado || !auto;
+    const livre = auto && !abrirForm && !abrirCompra;
+    if (larga.matches) { if (livre) botoes.append(bNovo, bCompra); } else { acoesBarra.append(bNovo, bCompra); acoesBarra.hidden = !livre; }
+    q('.iv-titulo-form').textContent = editando ? 'Editar ' + editando.ativo : 'Cadastrar um ativo que você já tem';
+    q('.iv-dica-form').hidden = !!editando;
 
     // filtros
     barra.hidden = false;
@@ -180,7 +186,7 @@ Containers.registrar('carteira', ctx => {
       });
       tab.append(corpo);
     });
-    if (!vis.length) { const corpo = h('tbody'), tr = h('tr'), td = h('td', 'nada'); td.colSpan = 6; td.textContent = d.itens.length ? 'Nenhum ativo com esse filtro.' : 'Nenhum ativo ainda. Use “+ Ativo”.'; tr.append(td); corpo.append(tr); tab.append(corpo); }
+    if (!vis.length) { const corpo = h('tbody'), tr = h('tr'), td = h('td', 'nada'); td.colSpan = 6; td.textContent = d.itens.length ? 'Nenhum ativo com esse filtro.' : 'Nenhum ativo ainda. Use “+ Cadastrar ativo”.'; tr.append(td); corpo.append(tr); tab.append(corpo); }
     else {
       const vv = vis.filter(i => !i.zerado), comInv = vv.filter(i => i.investido != null && i.atual != null), tInv = comInv.reduce((s, i) => s + i.investido, 0), tRes = comInv.reduce((s, i) => s + i.resultado, 0);
       const rod = h('tfoot'), tr = h('tr'), rotulo = h('th', 'nome', c().classe ? 'Total de ' + c().classe : 'Total'); rotulo.scope = 'row';
@@ -242,7 +248,7 @@ Containers.registrar('carteira', ctx => {
     render();
   }
   const numOu = v => { const t = String(v).trim(); if (t === '') return ''; const n = Invest.paraNumero(t); return Number.isFinite(n) ? n : NaN; };
-  function limparForm() { [fAtivo, fClasse, fQtdI, fPm, fPreco, fSaldo, fCdi].forEach(e => { e.value = ''; }); bSalvar.textContent = 'Adicionar ativo'; bCancelar.hidden = true; }
+  function limparForm() { [fAtivo, fClasse, fQtdI, fPm, fPreco, fSaldo, fCdi].forEach(e => { e.value = ''; }); bSalvar.textContent = 'Adicionar ativo'; bCancelar.hidden = false; }
   function editar(i) { editando = i; fAtivo.value = i.ativo; fClasse.value = i.classe; fQtdI.value = i.quantidade == null ? '' : String(i.quantidade).replace('.', ','); fPm.value = i.precoMedio == null ? '' : String(i.precoMedio).replace('.', ','); fPreco.value = i.preco == null ? '' : String(i.preco).replace('.', ','); fSaldo.value = i.saldo == null ? '' : String(i.saldo).replace('.', ','); fCdi.value = i.cdi == null ? '' : String(i.cdi).replace('.', ','); abrirCompra = false; escolhido = ''; vista = 'carteira'; bSalvar.textContent = 'Salvar alterações'; bCancelar.hidden = false; abrirForm = true; render(); fAtivo.focus(); }
   function salvar() {
     const ativo = fAtivo.value.trim(); if (!ativo) { msg = 'Informe o ativo.'; return render(); }
@@ -250,7 +256,7 @@ Containers.registrar('carteira', ctx => {
     if (Object.values(v).some(x => typeof x === 'number' && Number.isNaN(x))) { msg = 'Confira os números: use só dígitos, vírgula ou ponto.'; return render(); }
     const hoje = Financeiro.hojeIso(), tocouPreco = v.preco !== '' && (!editando || Number(editando.preco) !== v.preco); const tocouSaldo = v.saldo !== '' && (!editando || Number(editando.saldo) !== v.saldo || (v.cdi !== '' && !editando.cdi)); if (tocouPreco || tocouSaldo) v.atualizado = hoje;
     const e = editando;
-    executar('Salvando…', async () => { if (e) await Fontes.atualizar(fonteId(), e.linha, v); else { const reg = {}; Object.entries(v).forEach(([k, x]) => { if (x !== '') reg[k] = x; }); await Fontes.gravar(fonteId(), reg); } editando = null; abrirForm = false; limparForm(); });
+    executar('Salvando…', async () => { if (e) await Fontes.atualizar(fonteId(), e.linha, v, { manterCache: true }); else { const reg = {}; Object.entries(v).forEach(([k, x]) => { if (x !== '') reg[k] = x; }); await Fontes.gravar(fonteId(), reg, { manterCache: true }); } editando = null; abrirForm = false; limparForm(); });
   }
   function apagar(i) {
     if (apagando !== i.linha) { apagando = i.linha; clearTimeout(timer); timer = setTimeout(() => { apagando = null; render(); }, 4000); render(); const b = detalhe.querySelector('.iv-apagar'); if (b) b.focus(); return; }
@@ -264,7 +270,7 @@ Containers.registrar('carteira', ctx => {
       const r = await Sheets.chamar('cotacoes', { provedor: 'brapi', tickers: alvo.map(i => i.ativo), chave: Invest.chave() });
       if (!r || !r.ok) throw new Error(/desconhecida/i.test((r && r.erro) || '') ? 'O script da planilha é antigo: cole o apps-script.gs novo (v-generico-4) e publique uma nova versão da implantação.' : (r && r.erro) || 'a planilha não respondeu');
       let n = 0; const hoje = Financeiro.hojeIso();
-      for (const i of alvo) { const p = r.precos && r.precos[String(i.ativo).toUpperCase()]; if (typeof p === 'number') { await Fontes.atualizar(fonteId(), i.linha, { preco: p, atualizado: hoje }); n++; } }
+      for (const i of alvo) { const p = r.precos && r.precos[String(i.ativo).toUpperCase()]; if (typeof p === 'number') { await Fontes.atualizar(fonteId(), i.linha, { preco: p, atualizado: hoje }, { manterCache: true }); n++; } }
       const falhas = Object.entries(r.erros || {}).map(([k, m]) => k + ' (' + m + ')');
       if (!n && falhas.length) throw new Error('Não consegui nenhuma cotação: ' + falhas.join('; '));
       return n + (n === 1 ? ' cotação atualizada' : ' cotações atualizadas') + (falhas.length ? '. Não consegui: ' + falhas.join('; ') : '.');
@@ -273,6 +279,7 @@ Containers.registrar('carteira', ctx => {
   bSalvar.onclick = salvar; bCancelar.onclick = () => { editando = null; abrirForm = false; limparForm(); render(); };
   [fAtivo, fClasse, fQtdI, fPm, fPreco, fSaldo, fCdi].forEach(e => e.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); salvar(); } }));
 
+  larga.addEventListener('change', () => { if (raiz.isConnected) render(); });
   raiz.addEventListener('keydown', ev => { if (ev.key === 'Escape' && escolhido) fechar(); });
   const mudar = (k, v) => { ctx.ajustar({ [k]: v }); render(); Painel.titulo(c().titulo); };
   const CAMPOS = [{ chave: 'titulo', rotulo: 'Título', tipo: 'texto' },
