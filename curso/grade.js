@@ -212,25 +212,46 @@ EDM0685|Experimentação e Modelagem|1|2|EST`;
     return c;
   }
 
+  // conclusão do curso, em créditos-aula: obrigatórias + as 29 de optativa exigidas
+  const META_OPT = 29;
   function desenharResumo() {
     const box = $('#pl-resumo'); box.replaceChildren();
-    const stat = (v, r, cls) => { const s = el('div', 'pl-stat' + (cls ? ' ' + cls : '')); s.append(el('b', null, v), el('span', null, r)); box.append(s); };
-    const feitas = G.dis.filter(d => d.feita);
-    const sa = feitas.reduce((s, d) => s + d.aula, 0), st = feitas.reduce((s, d) => s + d.trab, 0);
-    const hf = feitas.reduce((s, d) => s + horas(d), 0);
-    const obr = G.dis.filter(d => d.tipo === 'obr');
+    const atual = atualEf(), obr = G.dis.filter(d => d.tipo === 'obr'), opt = G.dis.filter(d => d.tipo !== 'obr');
+    const soma = l => l.reduce((s, d) => s + d.aula, 0);
+    const em = d => d.feita ? 'feito' : d.periodo == null ? null : d.periodo === atual ? 'agora' : d.periodo > atual ? 'plano' : null;
+    const parte = e => soma(obr.filter(d => em(d) === e)), parteOpt = e => soma(opt.filter(d => em(d) === e));
+    const total = soma(obr) + META_OPT;
+    let sobra = META_OPT;                                               // optativa além das 29 não aumenta a porcentagem
+    const seg = {};
+    ['feito', 'agora', 'plano'].forEach(e => { const o = Math.min(sobra, parteOpt(e)); sobra -= o; seg[e] = parte(e) + o; });
+    const pct = v => total ? v / total * 100 : 0;
+
+    const partes = [['feito', 'Concluído', seg.feito], ['agora', 'Cursando', seg.agora], ['plano', 'Planejado', seg.plano]];
+    partes.push(['falta', 'Sem período', total - seg.feito - seg.agora - seg.plano]);
+    // anel: cada fatia começa onde a anterior terminou
+    const anel = el('div', 'pl-anel'), miolo = el('div');
+    let ini = 0;
+    anel.style.background = 'conic-gradient(' + partes.map(([k, , v]) => 'var(--p-' + k + ') ' + ini + '% ' + (ini += pct(v)) + '%').join(',') + ')';
+    anel.setAttribute('role', 'img'); anel.setAttribute('aria-label', Math.round(pct(seg.feito)) + '% do curso concluído');
+    miolo.append(el('b', null, Math.round(pct(seg.feito)) + '%'), el('span', null, 'concluído')); anel.append(miolo);
+
+    const tab = el('div', 'pl-prog-tab');
+    partes.forEach(([k, t, v]) => { const l = el('div', k); l.append(el('span', null, t), el('b', null, v + ' cr'), el('small', null, Math.round(pct(v)) + '%')); tab.append(l); });
+
+    const ult = G.dis.reduce((m, d) => d.periodo != null ? Math.max(m, d.periodo) : m, 0);
+    const fatos = el('div', 'pl-prog-fatos');
+    const fato = (t, v, cls) => { const l = el('div', cls); l.append(el('span', null, t), el('b', null, v)); fatos.append(l); };
+    fato('Término previsto', ult ? ult + 'º período' : '—', ult > IDEAL ? 'alerta' : null);
+    fato('Obrigatórias', obr.filter(d => d.feita).length + ' de ' + obr.length);
+    fato('Disciplinas concluídas', String(G.dis.filter(d => d.feita).length));
+    fato('Horas feitas', G.dis.filter(d => d.feita).reduce((s, d) => s + horas(d), 0) + ' h');
+    box.append(anel, tab, fatos);
+
     const soltasObr = obr.filter(d => !d.feita && d.periodo == null).length;
     const conflitos = G.dis.filter(d => d.periodo != null && !okPar(d, d.periodo)).length;
-    const atrasadas = G.dis.filter(d => d.periodo != null && d.periodo < atualEf() && !d.feita).length;
-    const ult = G.dis.reduce((m, d) => d.periodo != null ? Math.max(m, d.periodo) : m, 0);
-
-    stat(feitas.length + ' concluídas', credStr(sa, st) + ' · ' + hf + ' h');
-    stat(obr.filter(d => d.feita).length + '/' + obr.length, 'obrigatórias concluídas');
-    stat(String(G.dis.filter(d => !d.feita && d.periodo != null && d.periodo >= atualEf()).length), 'planejadas a cursar');
-    stat(ult ? ult + 'º período' : '—', ult === 0 ? 'término previsto' : ult <= IDEAL ? 'término previsto · dentro do ideal (' + IDEAL + ')' : 'término previsto · acima do ideal (' + IDEAL + '), limite ' + MAXP, ult > IDEAL ? 'alerta' : (ult ? 'ok' : ''));
-    if (atrasadas) stat(String(atrasadas), 'pendentes em períodos passados', 'alerta');
-    if (soltasObr) stat(String(soltasObr), 'obrigatórias sem período', 'alerta');
-    if (conflitos) stat(String(conflitos), 'conflito(s) de semestre I/P', 'alerta');
+    const atrasadas = G.dis.filter(d => d.periodo != null && d.periodo < atual && !d.feita).length;
+    const avisos = [atrasadas && atrasadas + ' pendente(s) em períodos passados', soltasObr && soltasObr + ' obrigatória(s) sem período', conflitos && conflitos + ' conflito(s) de semestre ímpar/par'].filter(Boolean);
+    if (avisos.length) box.append(el('p', 'pl-prog-aviso', '! ' + avisos.join(' · ')));
   }
 
   // Contador das optativas exigidas (só créditos-aula; uma disciplina "planejada" é a que tem período ou já foi concluída)
@@ -248,43 +269,46 @@ EDM0685|Experimentação e Modelagem|1|2|EST`;
     const esc = [um, dois];
     const apFeito = esc.reduce((s, b) => s + Math.min(8, b.feito), 0), apPlan = esc.reduce((s, b) => s + Math.min(8, b.plan), 0);
 
+    // um requisito = título, situação, quanto já tem e barra (concluído forte, planejado claro)
     function card(titulo, plano, feito, meta, unid, sub, opts = {}) {
-      const c = el('div', 'pl-req' + (plano >= meta ? ' ok' : '') + (opts.largo ? ' largo' : ''));
+      const estado = feito >= meta ? 'feito' : plano >= meta ? 'plano' : 'falta';
+      const c = el('div', 'pl-req ' + estado + (opts.largo ? ' largo' : ''));
       if (opts.bloco) c.dataset.bloco = opts.bloco;
-      c.append(el('div', 't', titulo));
-      const v = el('div', 'v' + (opts.max && plano > opts.max ? ' passou' : ''), plano + '/' + meta + ' ' + unid);
-      c.append(v);
+      const l1 = el('div', 'l1'), passou = opts.max && plano > opts.max;
+      l1.append(el('span', 't', titulo), el('span', 'selo', passou ? 'passou de ' + opts.max : estado === 'feito' ? '✓ concluído' : estado === 'plano' ? 'planejado' : 'falta planejar'), el('b', 'v', plano + '/' + meta + ' ' + unid));
       const barra = el('div', 'pl-barra');
       const p = el('i', 'plan'); p.style.width = Math.min(100, plano / meta * 100) + '%';
       const f = el('i', 'feito'); f.style.width = Math.min(100, feito / meta * 100) + '%';
-      barra.append(p, f); c.append(barra);
-      c.append(el('div', 's', sub));
-      if (opts.extra) c.append(opts.extra);
+      barra.append(p, f); c.append(l1, barra, el('div', 's', sub));
+      c.title = sub;
       box.append(c);
     }
 
     const chips = el('div', 'pl-chips');
     bl.forEach(b => {
-      const x = el('button', (esc.includes(b) ? 'esc' : '') + (b.plan >= 8 ? ' cheio' : ''), BL[b.k][1].replace('Bloco ', '') + ' · ' + b.plan + '/8');
+      const x = el('button', (esc.includes(b) ? 'esc' : '') + (b.plan >= 8 ? ' cheio' : ''));
+      const m = el('span', 'm'), i = el('i'); i.style.width = Math.min(100, b.plan / 8 * 100) + '%'; m.append(i);
+      x.append(el('span', null, rotuloBloco(b.k)), m, el('b', null, b.plan + '/8'));
       x.type = 'button'; x.dataset.filtro = b.k; x.title = nomeBloco(b.k) + ' — clique para ver as disciplinas do bloco';
       chips.append(x);
     });
-    card('Aprofundamento (2 blocos de 8 cr, um deles I ou II)', apPlan, apFeito, 16, 'cr',
-      apFeito + ' cr concluídos · contando ' + rotuloBloco(um.k) + ' e ' + rotuloBloco(dois.k), { largo: true, extra: chips });
+    card('Aprofundamento', apPlan, apFeito, 16, 'cr',
+      '2 blocos de 8 cr, um deles I ou II · contando ' + rotuloBloco(um.k) + ' e ' + rotuloBloco(dois.k), { largo: true });
 
     const cont = (k, titulo) => {
       const l = doBloco(k);
       card(titulo, l.filter(plan).length, l.filter(d => d.feita).length, 1, l.length === 1 ? 'disc.' : 'disc.', l.filter(d => d.feita).length + ' concluída(s) · ' + l.length + ' opções', { bloco: k });
     };
-    cont('IEE', 'Intro. aos Estudos da Educação');
+    cont('IEE', 'Estudos da Educação');
     cont('PSI', 'Psicologia da Educação');
     cont('EST', 'Optativa de Estágio');
 
     const liv = opt.filter(d => d.tipo === 'liv');
     card('Optativas livres', soma(liv.filter(plan)), soma(liv.filter(d => d.feita)), 8, 'cr', soma(liv.filter(d => d.feita)) + ' cr concluídos');
-    $('#pl-reqs-sum').textContent = 'Optativas necessárias · ' + soma(opt.filter(plan)) + '/29 cr planejados';
-    card('Total de optativas (meta 29 a 32 cr)', soma(opt.filter(plan)), soma(opt.filter(d => d.feita)), 29, 'cr',
-      soma(opt.filter(d => d.feita)) + ' cr concluídos' + (soma(opt.filter(plan)) > 32 ? ' · passou de 32' : ''), { max: 32 });
+    $('#pl-reqs-sum').textContent = 'Optativas necessárias';
+    const tp = soma(opt.filter(plan));
+    $('#pl-reqs-sum').append(el('span', null, tp + ' de 29 cr planejados' + (tp > 32 ? ' · passou do máximo (32)' : '')));
+    box.append(chips);                                                  // os 7 blocos numa faixa, embaixo
   }
 
   // média suja do período, ponderada pelos créditos: o que passou e o que reprovou nele

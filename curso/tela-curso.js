@@ -9,11 +9,11 @@
     <p class="dica" style="margin-bottom:1rem">Arraste um cartão (no celular, pela alça ⋮⋮) para o período. Toque nele para editar ou mudar o período.</p>
     <div class="pl-resumo" id="pl-resumo"></div>
 
-    <details class="pl-reqs-box">
-      <summary id="pl-reqs-sum">Optativas necessárias</summary><div class="cx-corpo">
+    <section class="pl-reqs-box">
+      <h3 id="pl-reqs-sum">Optativas necessárias</h3>
       <div class="pl-reqs" id="pl-reqs"></div>
-      <p class="dica" style="margin-top:.6rem">Contam só os créditos-aula, e só de disciplinas com período ou concluídas. Preencha créditos e blocos de cada disciplina para o contador ficar certo. Clique num bloco para ver as disciplinas dele.</p>
-    </div></details>
+      <p class="dica">Contam os créditos-aula de disciplinas concluídas ou com período. Clique num item para ver as disciplinas dele.</p>
+    </section>
 
     <div class="pl-layout">
       <aside class="box pl-banco-box" id="pl-banco-box" data-zona="banco">
