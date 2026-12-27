@@ -164,7 +164,7 @@ EDM0685|Experimentação e Modelagem|1|2|EST`;
   Armazem.adotar('grade', LS.get('grade-v2', null));
   let G = (() => {
     const s = Armazem.obter('grade', null) || LS.get('grade-v2', null) || LS.get('grade-v1', null);
-    if (s && Array.isArray(s.dis)) return { dis: s.dis.map(normalizar), atual: s.atual || null, recolher: s.recolher !== false };
+    if (s && Array.isArray(s.dis)) return { dis: s.dis.map(normalizar), atual: s.atual || null, recolher: s.recolher !== false, oficial: s.oficial || {} };
     return { dis: seed(), atual: null, recolher: true };
   })();
   let filtro = 'todas', fb = 'todos', busca = '';
@@ -185,6 +185,8 @@ EDM0685|Experimentação e Modelagem|1|2|EST`;
     const conflito = d.periodo != null && !okPar(d, d.periodo);
     const atrasada = d.periodo != null && d.periodo < atualEf() && !d.feita;
     if (conflito) c.classList.add('aviso');
+    const falta = !d.feita && PreReq.faltas(G.dis).get(d.id);          // cadastro antigo ou reprovação no pré-requisito
+    if (falta) c.classList.add('aviso');
     if (atrasada) c.classList.add('atrasada');
     c.title = [d.codigo, d.nome, CURTO[d.tipo], d.blocos.map(rotuloBloco).join(', '), horas(d) ? horas(d) + ' h' : '', atrasada ? 'pendente em período passado' : '']
       .filter(Boolean).join(' · ') + ' — clique para editar';
@@ -208,24 +210,38 @@ EDM0685|Experimentação e Modelagem|1|2|EST`;
     if (noBanco) rod.append(el('span', 'pl-tag', CURTO[d.tipo]));        // no quadro a cor da borda já diz o tipo
     if (d.par !== 'any' && (conflito || noBanco)) rod.append(el('span', 'pl-tag' + (conflito ? ' erro' : ''), d.par === 'impar' ? 'só I' : 'só P'));
     if (noBanco) d.blocos.forEach(k => rod.append(el('span', null, rotuloBloco(k))));
-    c.append(l1, nome, rod);
+    const hx = PreReq.horas(d.codigo), tags = el('div', 'pl-horas');
+    [['estagio', 'estágio'], ['extensao', 'AEX']].forEach(([k, t]) => { if (hx[k]) tags.append(el('span', k, t + ' ' + hx[k] + 'h')); });
+    if (falta) c.title = 'Falta antes: ' + falta.join(', ') + '\n' + c.title;
+    c.append(l1, nome, rod, tags);
     return c;
   }
 
-  // conclusão do curso, em créditos-aula: obrigatórias + as 29 de optativa exigidas
-  const META_OPT = 29;
+  // Evolução do curso como no Júpiter: carga horária exigida em cada coluna (currículo do curso)
+  const EVOLUCAO = [['obr', 'Obrigatórias', 2670], ['ele', 'Eletivas', 570], ['liv', 'Livres', 120], ['est', 'Estágio', 400], ['aac', 'AAC', 60], ['aex', 'AEX', 342]];
+  // o que o planejador consegue somar sozinho (AAC não está nas disciplinas)
+  function calculado(k) {
+    const feitas = G.dis.filter(d => d.feita);
+    if (k === 'est') return feitas.reduce((s, d) => s + PreReq.horas(d.codigo).estagio, 0);
+    if (k === 'aex') return feitas.reduce((s, d) => s + PreReq.horas(d.codigo).extensao, 0);
+    return feitas.filter(d => d.tipo === k).reduce((s, d) => s + horas(d), 0);
+  }
+  const feitoEm = k => { const v = (G.oficial || {})[k]; return v != null ? v : calculado(k); };   // o número do Júpiter vale mais
+
   function desenharResumo() {
     const box = $('#pl-resumo'); box.replaceChildren();
-    const atual = atualEf(), obr = G.dis.filter(d => d.tipo === 'obr'), opt = G.dis.filter(d => d.tipo !== 'obr');
-    const soma = l => l.reduce((s, d) => s + d.aula, 0);
-    const em = d => d.feita ? 'feito' : d.periodo == null ? null : d.periodo === atual ? 'agora' : d.periodo > atual ? 'plano' : null;
-    const parte = e => soma(obr.filter(d => em(d) === e)), parteOpt = e => soma(opt.filter(d => em(d) === e));
-    const total = soma(obr) + META_OPT;
-    let sobra = META_OPT;                                               // optativa além das 29 não aumenta a porcentagem
-    const seg = {};
-    ['feito', 'agora', 'plano'].forEach(e => { const o = Math.min(sobra, parteOpt(e)); sobra -= o; seg[e] = parte(e) + o; });
+    const atual = atualEf(), discs = EVOLUCAO.slice(0, 3);             // o anel conta as disciplinas: obrigatórias, eletivas e livres
+    const total = discs.reduce((s, x) => s + x[2], 0), seg = { feito: 0, agora: 0, plano: 0 };
+    discs.forEach(([k, , meta]) => {
+      const feito = Math.min(meta, feitoEm(k));
+      let sobra = meta - feito;
+      seg.feito += feito;
+      [['agora', d => d.periodo === atual], ['plano', d => d.periodo > atual]].forEach(([e, f]) => {
+        const v = Math.min(sobra, G.dis.filter(d => d.tipo === k && !d.feita && d.periodo != null && f(d)).reduce((s, d) => s + horas(d), 0));
+        seg[e] += v; sobra -= v;
+      });
+    });
     const pct = v => total ? v / total * 100 : 0;
-
     const partes = [['feito', 'Concluído', seg.feito], ['agora', 'Cursando', seg.agora], ['plano', 'Planejado', seg.plano]];
     partes.push(['falta', 'Sem período', total - seg.feito - seg.agora - seg.plano]);
     // anel: cada fatia começa onde a anterior terminou
@@ -236,21 +252,41 @@ EDM0685|Experimentação e Modelagem|1|2|EST`;
     miolo.append(el('b', null, Math.round(pct(seg.feito)) + '%'), el('span', null, 'concluído')); anel.append(miolo);
 
     const tab = el('div', 'pl-prog-tab');
-    partes.forEach(([k, t, v]) => { const l = el('div', k); l.append(el('span', null, t), el('b', null, v + ' cr'), el('small', null, Math.round(pct(v)) + '%')); tab.append(l); });
+    partes.forEach(([k, t, v]) => { const l = el('div', k); l.append(el('span', null, t), el('b', null, v + ' h'), el('small', null, Math.round(pct(v)) + '%')); tab.append(l); });
 
     const ult = G.dis.reduce((m, d) => d.periodo != null ? Math.max(m, d.periodo) : m, 0);
     const fatos = el('div', 'pl-prog-fatos');
     const fato = (t, v, cls) => { const l = el('div', cls); l.append(el('span', null, t), el('b', null, v)); fatos.append(l); };
-    fato('Término previsto', ult ? ult + 'º período' : '—', ult > IDEAL ? 'alerta' : null);
-    fato('Obrigatórias', obr.filter(d => d.feita).length + ' de ' + obr.length);
-    fato('Disciplinas concluídas', String(G.dis.filter(d => d.feita).length));
-    fato('Horas feitas', G.dis.filter(d => d.feita).reduce((s, d) => s + horas(d), 0) + ' h');
+    fato('Término previsto', ult ? ult + 'º período' : '—');
+    if (ult > IDEAL) fatos.lastChild.querySelector('b').append(el('small', 'pl-alem', ' +' + (ult - IDEAL) + ' que o ideal'));   // só informa, sem cor de erro
+    fato('Disciplinas concluídas', G.dis.filter(d => d.feita).length + '/' + G.dis.filter(d => d.feita || d.periodo != null).length);   // de todas as do seu plano
     box.append(anel, tab, fatos);
 
-    const soltasObr = obr.filter(d => !d.feita && d.periodo == null).length;
+    // seis quadros iguais; o "feito" pode ser corrigido com o número do Júpiter (vazio = o site soma)
+    const evol = el('div', 'pl-evol');
+    EVOLUCAO.forEach(([k, nome, meta]) => {
+      const feito = feitoEm(k), digitado = (G.oficial || {})[k] != null;
+      const q = el('label', 'pl-evol-q' + (feito >= meta ? ' ok' : '')), linha = el('div');
+      const campo = el('input'); campo.type = 'number'; campo.min = '0'; campo.value = String(feito); campo.setAttribute('aria-label', nome + ': horas feitas');
+      campo.title = digitado ? 'Digitado por você. Apague para o site somar.' : 'Somado pelo site. Digite o número do Júpiter para corrigir.';
+      campo.onchange = () => {
+        G.oficial = G.oficial || {};
+        const v = campo.value.trim() === '' ? NaN : Number(campo.value);
+        if (v >= 0) G.oficial[k] = v; else delete G.oficial[k];
+        salvar(); desenharResumo();
+      };
+      linha.append(campo, el('span', null, '/ ' + meta + ' h'));
+      const barra = el('div', 'm'), i = el('i'); i.style.width = Math.min(100, feito / meta * 100) + '%'; barra.append(i);
+      q.append(el('b', null, nome), linha, barra, el('small', null, feito >= meta ? '✓ concluído' : 'faltam ' + (meta - feito) + ' h'));
+      evol.append(q);
+    });
+    box.append(evol);
+
+    const soltasObr = G.dis.filter(d => d.tipo === 'obr' && !d.feita && d.periodo == null).length;
     const conflitos = G.dis.filter(d => d.periodo != null && !okPar(d, d.periodo)).length;
     const atrasadas = G.dis.filter(d => d.periodo != null && d.periodo < atual && !d.feita).length;
-    const avisos = [atrasadas && atrasadas + ' pendente(s) em períodos passados', soltasObr && soltasObr + ' obrigatória(s) sem período', conflitos && conflitos + ' conflito(s) de semestre ímpar/par'].filter(Boolean);
+    const semPre = [...PreReq.faltas(G.dis).keys()].filter(id => !achar(id).feita).length;
+    const avisos = [semPre && semPre + ' sem o pré-requisito antes', atrasadas && atrasadas + ' pendente(s) em períodos passados', soltasObr && soltasObr + ' obrigatória(s) sem período', conflitos && conflitos + ' conflito(s) de semestre ímpar/par'].filter(Boolean);
     if (avisos.length) box.append(el('p', 'pl-prog-aviso', '! ' + avisos.join(' · ')));
   }
 
@@ -400,6 +436,7 @@ EDM0685|Experimentação e Modelagem|1|2|EST`;
     lista: () => G.dis, atual: () => atualEf(), salvar: () => { salvar(); desenhar(); },
     quadro: () => desenharQuadro(),
     definirAtual: p => { G.atual = p; salvar(); desenhar(); },
+    trava: (id, mudancas) => PreReq.trava(G.dis, id, mudancas),
     nova: (nome, periodo) => { G.dis.push(normalizar({ nome, periodo, tipo: 'ele', aula: 4 })); salvar(); desenhar(); }
   };
 
@@ -482,6 +519,8 @@ EDM0685|Experimentação e Modelagem|1|2|EST`;
   function soltar(id, zona) {
     const d = achar(id);
     if (!d) return;
+    const m = PreReq.trava(G.dis, id, { periodo: zona.dataset.zona === 'banco' ? null : Number(zona.dataset.per) });
+    if (m) { avisar(m); return; }
     if (zona.dataset.zona === 'banco') { refazer(d, null); d.periodo = null; }
     else {
       const p = Number(zona.dataset.per);
@@ -598,6 +637,8 @@ EDM0685|Experimentação e Modelagem|1|2|EST`;
     const txt = $('#f-nota').value.trim().replace(',', '.'), nota = txt === '' ? null : Number(txt);
     if (nota != null && !(nota >= 0 && nota <= 10)) return erro('A nota vai de 0 a 10.');
     const d = editId ? achar(editId) : null, antes = d ? d.nota : null;
+    const m = PreReq.trava(G.dis, editId || 'nova', { codigo: v.codigo, periodo: v.periodo });
+    if (m) return erro(m);
     if (d) refazer(d, v.periodo);
     const arquivou = d && antes != null && d.nota == null;
     if (!(arquivou && nota === antes)) { v.nota = nota; if (nota != null) v.feita = nota >= 5 && !(d && d.rf); }
@@ -674,6 +715,8 @@ EDM0685|Experimentação e Modelagem|1|2|EST`;
       t.value = c === 'par' ? d.par : (d.periodo == null ? '' : String(d.periodo));
       return;
     }
+    const m = c === 'periodo' || c === 'codigo' ? PreReq.trava(G.dis, d.id, { [c]: v }) : '';
+    if (m) { tabMsg(m); t.value = c === 'codigo' ? d.codigo : (d.periodo == null ? '' : String(d.periodo)); return; }
     tabMsg('');
     d[c] = v;
     if (c === 'codigo' || c === 'aula' || c === 'trab') t.value = v;
@@ -709,7 +752,7 @@ EDM0685|Experimentação e Modelagem|1|2|EST`;
   const clonar = o => JSON.parse(JSON.stringify(o));
   const tirar = k => { try { localStorage.removeItem(k); } catch { } };
   const padraoSalvo = () => { const s = LS.get(PADRAO_KEY, null); return s && Array.isArray(s.dis) ? s : null; };
-  const estadoDe = s => ({ dis: s.dis.map(normalizar), atual: s.atual || null, recolher: s.recolher !== false });
+  const estadoDe = s => ({ dis: s.dis.map(normalizar), atual: s.atual || null, recolher: s.recolher !== false, oficial: s.oficial || {} });
   const estadoFabrica = () => ({ dis: seed(), atual: null, recolher: true });
   function infoPadrao() {
     const s = padraoSalvo();

@@ -232,6 +232,8 @@ Containers.registrar('horario', ctx => {
     const g = d && Grade.lista().find(x => x.id === d.gid);
     if (g) {
       if (!confirm('Tirar ' + (g.nome || g.codigo) + ' deste período? Volta para “Sem período”; horários e notas ficam guardados.')) return;
+      const m = Grade.trava(g.id, { periodo: null });
+      if (m) { alert(m); return; }
       g.periodo = null; dlg.close(); Grade.salvar(); return;
     }
     if (!d || !confirm('Excluir ' + (d.nome || d.codigo || 'esta disciplina') + '? As notas e horários dela também saem daqui (nada muda no Sheets).')) return;

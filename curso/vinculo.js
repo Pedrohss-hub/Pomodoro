@@ -109,7 +109,11 @@ const Vinculo = (() => {
     q('.vin-lista').replaceChildren(...achadas.map(d => {
       const b = h('button', 'vin-item'); b.type = 'button';
       b.append(h('b', null, d.codigo), h('span', null, d.nome || '(sem nome)'), h('small', null, d.periodo ? 'no ' + d.periodo + 'º' : ''));
-      b.onclick = () => { dlg.close(); d.periodo = periodo; G.salvar(); };
+      b.onclick = () => {
+        const m = G.trava(d.id, { periodo });
+        if (m) { q('.vin-onde').textContent = m; return; }
+        dlg.close(); d.periodo = periodo; G.salvar();
+      };
       return b;
     }));
     if (t) {
