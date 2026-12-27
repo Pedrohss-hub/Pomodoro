@@ -278,8 +278,6 @@ const Invest = (() => {
       linha('Taxa de referência da renda fixa (% ao ano)', c.taxa ? String(c.taxa).replace('.', ',') : '', 'Ex.: 10,5', v => definirConfig({ taxa: paraNumero(v) }), 'Usada na coluna “Fixa”: quanto o mesmo dinheiro renderia na renda fixa.'),
       linha('Classes de renda variável (separadas por vírgula)', c.variaveis.join(', '), 'Ex.: Ações, Fundos imobiliários', v => definirConfig({ variaveis: String(v).split(',') }), 'Usado no resumo anual: o que cresce nessas classes é “rendimento variável”; o resto, “fixa”.'),
       linha('Meta de patrimônio', c.meta ? String(c.meta).replace('.', ',') : '', 'Ex.: 10000', v => definirConfig({ meta: paraNumero(v) }), 'Aparece como “Falta” e como barra de progresso.'));
-    const k = h('label', 'fin-campo'), i = h('input'); i.type = 'password'; i.autocomplete = 'off'; i.value = chave(); i.placeholder = 'Opcional'; i.setAttribute('aria-label', 'Chave do provedor de cotações'); i.onchange = () => definirChave(i.value);
-    k.append(h('span', null, 'Chave do provedor de cotações (só neste aparelho)'), i, h('small', null, 'Sem chave, funcionam só alguns ativos de teste do provedor. A chave nunca vai para a planilha.')); corpo.append(k);
   }
   return { CAMPOS_POSICOES, CAMPOS_METAS, CAMPOS_OPERACOES, CAMPOS_HISTORICO, operacoes, quantidadeEm, precoEm, fimsDeMes, reconstruir, fechamentos, classes, anual, criarFontes, config, definirConfig, chave, definirChave, carteira, alocacao, rendimentoFixa, separarFundos, desempenho, serieCdi, cores, atualizarCdi, fatorCdi, paraNumero, montarSecao };
 })();
