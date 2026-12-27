@@ -148,7 +148,10 @@
   .iv-rend small { display: block; font-size: .76rem; font-weight: 400; color: var(--soft); }
   .iv-topo[hidden] { display: none; }
   .iv-resultado small { display: block; margin-top: .15rem; font-size: .78rem; font-weight: 400; color: var(--soft); }
-  .iv-msg-lista:empty, .iv-topo .iv-msg:empty { display: none; }
+  .iv-msg-lista:empty { display: none; }
+  /* a linha do aviso fica sempre reservada: a mensagem aparece sem empurrar nada */
+  .iv-topo .iv-msg { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; height: 2.6em; margin: .3rem 0 0; line-height: 1.3; }
+  @media (min-width: 72rem) { .iv-topo .iv-msg { -webkit-line-clamp: 1; height: 1.3em; text-align: right; } }
   .iv-lista .acoes-topo { display: flex; align-items: center; gap: .4rem; }
   .iv-topo .iv-botoes { justify-content: flex-start; margin-top: .6rem; }
   .iv-novo > button { white-space: nowrap; }

@@ -122,7 +122,7 @@ Containers.registrar('carteira', ctx => {
     vazio.hidden = barra.hidden = form.hidden = compra.hidden = acoesBarra.hidden = detalhe.hidden = true;
     // o aviso da coluna que falta na planilha é sobre a lista: não fica no topo
     const semColuna = /% do CDI/.test(msg), lugarNovo = q('.iv-novo');
-    q('.iv-msg').textContent = semColuna ? '' : msg;
+    q('.iv-msg').textContent = q('.iv-msg').title = semColuna ? '' : msg;
     q('.iv-msg-lista').textContent = semColuna ? 'Para usar o “% do CDI”, escreva esse nome no cabeçalho de uma coluna vazia da aba “' + ((Fontes.obter(fonteId()) || {}).aba || 'Posições') + '” da planilha.' : '';
     lugarNovo.replaceChildren(); topo.hidden = true;
     const id = fonteId(), f = id ? Fontes.obter(id) : null;
@@ -280,9 +280,11 @@ Containers.registrar('carteira', ctx => {
       if (!r || !r.ok) throw new Error(/desconhecida/i.test((r && r.erro) || '') ? 'O script da planilha é antigo: cole o apps-script.gs novo (v-generico-4) e publique uma nova versão da implantação.' : (r && r.erro) || 'a planilha não respondeu');
       let n = 0; const hoje = Financeiro.hojeIso();
       for (const i of alvo) { const p = r.precos && r.precos[String(i.ativo).toUpperCase()]; if (typeof p === 'number') { await Fontes.atualizar(fonteId(), i.linha, { preco: p, atualizado: hoje }, { manterCache: true }); n++; } }
-      const falhas = Object.entries(r.erros || {}).map(([k, m]) => k + ' (' + m + ')');
-      if (!n && falhas.length) throw new Error('Não consegui nenhuma cotação: ' + falhas.join('; '));
-      return n + (n === 1 ? ' cotação atualizada' : ' cotações atualizadas') + (falhas.length ? '. Não consegui: ' + falhas.join('; ') : '.');
+      // sem chave o provedor só cota alguns ativos: os outros ficam com o preço que a planilha tiver (ex.: fórmula GOOGLEFINANCE), relido ao final
+      const daPlanilha = [], falhas = [];
+      Object.entries(r.erros || {}).forEach(([k, m]) => { const i = alvo.find(x => String(x.ativo).toUpperCase() === k.toUpperCase()); if (i && i.preco != null && /chave|permiss/i.test(m)) daPlanilha.push(k); else falhas.push(k + ' (' + m + ')'); });
+      if (!n && falhas.length && !daPlanilha.length) throw new Error('Não consegui nenhuma cotação: ' + falhas.join('; '));
+      return n + (n === 1 ? ' atualizada.' : ' atualizadas.') + (daPlanilha.length ? ' ' + daPlanilha.join(', ') + ': preço da planilha.' : '') + (falhas.length ? ' Falhou: ' + falhas.join('; ') : '');
     });
   }
   bSalvar.onclick = salvar; bCancelar.onclick = () => { editando = null; abrirForm = false; limparForm(); render(); };
