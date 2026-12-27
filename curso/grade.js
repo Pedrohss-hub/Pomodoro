@@ -164,7 +164,7 @@ EDM0685|Experimentação e Modelagem|1|2|EST`;
   Armazem.adotar('grade', LS.get('grade-v2', null));
   let G = (() => {
     const s = Armazem.obter('grade', null) || LS.get('grade-v2', null) || LS.get('grade-v1', null);
-    if (s && Array.isArray(s.dis)) return { dis: s.dis.map(normalizar), atual: s.atual || null, recolher: s.recolher !== false, oficial: s.oficial || {} };
+    if (s && Array.isArray(s.dis)) return { dis: s.dis.map(normalizar), atual: s.atual || null, recolher: s.recolher !== false, oficial: s.oficial || {}, certificados: s.certificados || [] };
     return { dis: seed(), atual: null, recolher: true };
   })();
   let filtro = 'todas', fb = 'todos', busca = '';
@@ -219,27 +219,70 @@ EDM0685|Experimentação e Modelagem|1|2|EST`;
 
   // Evolução do curso como no Júpiter: carga horária exigida em cada coluna (currículo do curso)
   const EVOLUCAO = [['obr', 'Obrigatórias', 2670], ['ele', 'Eletivas', 570], ['liv', 'Livres', 120], ['est', 'Estágio', 400], ['aac', 'AAC', 60], ['aex', 'AEX', 342]];
-  // o que o planejador consegue somar sozinho (AAC não está nas disciplinas)
-  function calculado(k) {
-    const feitas = G.dis.filter(d => d.feita);
-    if (k === 'est') return feitas.reduce((s, d) => s + PreReq.horas(d.codigo).estagio, 0);
-    if (k === 'aex') return feitas.reduce((s, d) => s + PreReq.horas(d.codigo).extensao, 0);
-    return feitas.filter(d => d.tipo === k).reduce((s, d) => s + horas(d), 0);
+  const certs = k => (G.certificados || []).filter(c => c.tipo === k);
+  const somaCerts = k => certs(k).reduce((s, c) => s + c.horas, 0);
+  // quanto uma lista de disciplinas vale em cada coluna (AAC só vem de certificado)
+  function valeEm(k, lista) {
+    if (k === 'aac') return 0;
+    if (k === 'est') return lista.reduce((s, d) => s + PreReq.horas(d.codigo).estagio, 0);
+    if (k === 'aex') return lista.reduce((s, d) => s + PreReq.horas(d.codigo).extensao, 0);
+    return lista.filter(d => d.tipo === k).reduce((s, d) => s + horas(d), 0);
   }
-  const feitoEm = k => { const v = (G.oficial || {})[k]; return v != null ? v : calculado(k); };   // o número do Júpiter vale mais
+  // o que o site soma sozinho: concluídas + certificados. Se você digitou o número do Júpiter, ele vale como base
+  const calculado = k => valeEm(k, G.dis.filter(d => d.feita)) + somaCerts(k);
+  const feitoEm = k => { const v = (G.oficial || {})[k]; return v != null ? v + somaCerts(k) : calculado(k); };
+
+  /* ---------- certificados de AAC e AEX (janela por cima da página) ---------- */
+  const dlgCert = Util.dialogo('dlg-cert', `
+    <div class="dlg-corpo">
+      <div class="dlg-topo"><h2></h2><button type="button" class="fechar">Fechar</button></div>
+      <div class="cert-lista"></div>
+      <div class="cert-form">
+        <input type="text" class="cert-nome" placeholder="Atividade" aria-label="Atividade" autocomplete="off">
+        <input type="number" class="cert-horas" placeholder="Horas" aria-label="Horas" min="1">
+        <input type="date" class="cert-data" aria-label="Data">
+        <button type="button" class="mini cert-ok">Dar baixa</button>
+      </div>
+      <p class="dica cert-erro" role="alert"></p>
+    </div>`);
+  const qc = s => dlgCert.querySelector(s);
+  let certTipo = 'aac';
+  function listarCerts() {
+    const l = certs(certTipo);
+    qc('.cert-lista').replaceChildren(...(l.length ? l.map(c => {
+      const linha = el('div', 'cert-linha'), t = el('div');
+      t.append(el('span', null, c.nome), el('small', null, c.data ? c.data.split('-').reverse().join('/') : ''));
+      const x = el('button', 'cert-x', '✕'); x.type = 'button'; x.setAttribute('aria-label', 'Apagar ' + c.nome);
+      x.onclick = () => {
+        if (!confirm('Apagar o certificado “' + c.nome + '”?')) return;
+        G.certificados = G.certificados.filter(y => y.id !== c.id); salvar(); desenharResumo(); listarCerts();
+      };
+      linha.append(t, el('b', null, c.horas + ' h'), x);
+      return linha;
+    }) : [el('p', 'dica', 'Nenhum certificado ainda.')]));
+  }
+  function abrirCerts(k) {
+    certTipo = k; qc('h2').textContent = 'Certificados de ' + k.toUpperCase(); qc('.cert-erro').textContent = '';
+    listarCerts(); dlgCert.showModal();
+  }
+  qc('.cert-ok').onclick = () => {
+    const nome = qc('.cert-nome').value.trim(), h = Number(qc('.cert-horas').value);
+    if (!nome || !(h > 0)) { qc('.cert-erro').textContent = 'Preencha a atividade e as horas.'; return; }
+    G.certificados = (G.certificados || []).concat({ id: novoId(), tipo: certTipo, nome, horas: h, data: qc('.cert-data').value });
+    qc('.cert-nome').value = qc('.cert-horas').value = qc('.cert-data').value = qc('.cert-erro').textContent = '';
+    salvar(); desenharResumo(); listarCerts();
+  };
 
   function desenharResumo() {
     const box = $('#pl-resumo'); box.replaceChildren();
-    const atual = atualEf(), discs = EVOLUCAO.slice(0, 3);             // o anel conta as disciplinas: obrigatórias, eletivas e livres
-    const total = discs.reduce((s, x) => s + x[2], 0), seg = { feito: 0, agora: 0, plano: 0 };
-    discs.forEach(([k, , meta]) => {
-      const feito = Math.min(meta, feitoEm(k));
-      let sobra = meta - feito;
-      seg.feito += feito;
-      [['agora', d => d.periodo === atual], ['plano', d => d.periodo > atual]].forEach(([e, f]) => {
-        const v = Math.min(sobra, G.dis.filter(d => d.tipo === k && !d.feita && d.periodo != null && f(d)).reduce((s, d) => s + horas(d), 0));
-        seg[e] += v; sobra -= v;
-      });
+    const atual = atualEf(), seg = { feito: 0, agora: 0, plano: 0 };
+    const total = EVOLUCAO.reduce((s, x) => s + x[2], 0);              // o anel soma as seis exigências
+    const agora = G.dis.filter(d => !d.feita && d.periodo === atual), depois = G.dis.filter(d => !d.feita && d.periodo != null && d.periodo > atual);
+    const col = EVOLUCAO.map(([k, nome, meta]) => {
+      const feito = feitoEm(k), resta = Math.max(0, meta - feito);
+      const a = Math.min(resta, valeEm(k, agora)), p = Math.min(resta - a, valeEm(k, depois));
+      seg.feito += Math.min(meta, feito); seg.agora += a; seg.plano += p;
+      return { k, nome, meta, feito, plano: a + p, resta: resta - a - p };
     });
     const pct = v => total ? v / total * 100 : 0;
     const partes = [['feito', 'Concluído', seg.feito], ['agora', 'Cursando', seg.agora], ['plano', 'Planejado', seg.plano]];
@@ -262,22 +305,34 @@ EDM0685|Experimentação e Modelagem|1|2|EST`;
     fato('Disciplinas concluídas', G.dis.filter(d => d.feita).length + '/' + G.dis.filter(d => d.feita || d.periodo != null).length);   // de todas as do seu plano
     box.append(anel, tab, fatos);
 
-    // seis quadros iguais; o "feito" pode ser corrigido com o número do Júpiter (vazio = o site soma)
+    // seis quadros iguais; o "feito" pode ser corrigido com o número do Júpiter
     const evol = el('div', 'pl-evol');
-    EVOLUCAO.forEach(([k, nome, meta]) => {
-      const feito = feitoEm(k), digitado = (G.oficial || {})[k] != null;
-      const q = el('label', 'pl-evol-q' + (feito >= meta ? ' ok' : '')), linha = el('div');
-      const campo = el('input'); campo.type = 'number'; campo.min = '0'; campo.value = String(feito); campo.setAttribute('aria-label', nome + ': horas feitas');
-      campo.title = digitado ? 'Digitado por você. Apague para o site somar.' : 'Somado pelo site. Digite o número do Júpiter para corrigir.';
+    col.forEach(({ k, nome, meta, feito, plano, resta }) => {
+      const comPlano = ['obr', 'ele', 'liv', 'est'].includes(k), digitado = (G.oficial || {})[k] != null;
+      const q = el('div', 'pl-evol-q' + (comPlano && resta ? ' falta' : ''));
+      const cab = el('div', 'pl-evol-cab'); cab.append(el('b', null, nome));
+      if (k === 'aac' || k === 'aex') {
+        const mais = el('button', 'pl-evol-ic', '＋'); mais.type = 'button'; mais.title = 'Certificados de ' + nome; mais.setAttribute('aria-label', mais.title);
+        mais.onclick = () => abrirCerts(k); cab.append(mais);
+      }
+      const linha = el('div', 'pl-evol-num'), campo = el('input'); campo.type = 'number'; campo.min = '0'; campo.value = String(feito);
+      campo.setAttribute('aria-label', nome + ': horas feitas'); campo.title = 'Toque para digitar o número do Júpiter';
       campo.onchange = () => {
         G.oficial = G.oficial || {};
         const v = campo.value.trim() === '' ? NaN : Number(campo.value);
-        if (v >= 0) G.oficial[k] = v; else delete G.oficial[k];
+        if (v >= 0) G.oficial[k] = v - somaCerts(k); else delete G.oficial[k];
         salvar(); desenharResumo();
       };
       linha.append(campo, el('span', null, '/ ' + meta + ' h'));
-      const barra = el('div', 'm'), i = el('i'); i.style.width = Math.min(100, feito / meta * 100) + '%'; barra.append(i);
-      q.append(el('b', null, nome), linha, barra, el('small', null, feito >= meta ? '✓ concluído' : 'faltam ' + (meta - feito) + ' h'));
+      if (digitado) {
+        const volta = el('button', 'pl-evol-ic', '↺'); volta.type = 'button'; volta.title = 'Voltar a somar sozinho'; volta.setAttribute('aria-label', volta.title);
+        volta.onclick = () => { delete G.oficial[k]; salvar(); desenharResumo(); };
+        linha.append(volta);
+      }
+      const barra = el('div', 'm'), f = el('i'), p = el('i', 'plan');
+      f.style.width = Math.min(100, feito / meta * 100) + '%'; p.style.width = plano / meta * 100 + '%'; barra.append(f, p);
+      const info = comPlano ? (resta ? resta + ' h não planejadas' : '✓ tudo planejado') : k === 'aex' ? resta + ' h por conta própria' : '';
+      q.append(cab, linha, barra, el('small', null, info));
       evol.append(q);
     });
     box.append(evol);
@@ -752,7 +807,7 @@ EDM0685|Experimentação e Modelagem|1|2|EST`;
   const clonar = o => JSON.parse(JSON.stringify(o));
   const tirar = k => { try { localStorage.removeItem(k); } catch { } };
   const padraoSalvo = () => { const s = LS.get(PADRAO_KEY, null); return s && Array.isArray(s.dis) ? s : null; };
-  const estadoDe = s => ({ dis: s.dis.map(normalizar), atual: s.atual || null, recolher: s.recolher !== false, oficial: s.oficial || {} });
+  const estadoDe = s => ({ dis: s.dis.map(normalizar), atual: s.atual || null, recolher: s.recolher !== false, oficial: s.oficial || {}, certificados: s.certificados || [] });
   const estadoFabrica = () => ({ dis: seed(), atual: null, recolher: true });
   function infoPadrao() {
     const s = padraoSalvo();

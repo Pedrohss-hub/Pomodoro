@@ -228,3 +228,25 @@
 
 /* término além do ideal: só um aviso discreto */
 .pl-alem { font-weight: 400; font-size: .72rem; color: var(--soft); }
+
+/* quadros da evolução: borda amarela quando há horas sem plano; ícones discretos */
+.pl-evol-q.falta { border: 2px solid #e0b100; padding: calc(.55rem - 1px) calc(.65rem - 1px); }
+.pl-evol-q.falta small { color: color-mix(in srgb, #a07c00 75%, var(--ink)); font-weight: 600; }
+.pl-evol-q small { min-height: 1.1em; }
+.pl-evol-cab { display: flex; justify-content: space-between; align-items: center; height: 1.1rem; }
+.pl-evol-cab b { font-weight: 600; color: var(--soft); }
+.pl-evol-ic { border: 0; padding: 0 .15rem; background: none; color: var(--soft); font: inherit; font-size: .95rem; line-height: 1; cursor: pointer; }
+.pl-evol-ic:hover { color: var(--destaque); }
+.pl-evol-q .m { display: flex; }
+.pl-evol-q .m i.plan { background: color-mix(in srgb, var(--destaque) 24%, var(--card)); }
+.pl-evol-q input { width: 3.6rem; }
+
+/* janela de certificados */
+.dlg-cert .cert-linha { display: flex; align-items: center; gap: .75rem; padding: .45rem 0; border-bottom: 1px solid var(--line); }
+.dlg-cert .cert-linha div { flex: 1; min-width: 0; display: grid; }
+.dlg-cert .cert-linha small { color: var(--soft); }
+.dlg-cert .cert-x { border: 0; background: none; color: var(--soft); cursor: pointer; }
+.dlg-cert .cert-form { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) auto; gap: .5rem; margin-top: .75rem; }
+.dlg-cert .cert-nome { grid-column: 1 / -1; }
+.dlg-cert .cert-form input { min-width: 0; width: 100%; box-sizing: border-box; }
+.dlg-cert .cert-erro:empty { display: none; }
