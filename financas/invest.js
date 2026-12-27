@@ -220,39 +220,58 @@ const Invest = (() => {
   }
 
   /* ---------- desempenho num período: o que você pôs × o que rendeu ----------
-     Começo = último fechamento até `de` (se não houver, o primeiro dentro do período). Saldo com "% do CDI": o rendimento é ESTIMADO pelo CDI diário, mesmo sem
-     fechamento. Demais ativos: valor de hoje − valor do começo − aportes; sem fechamento ficam de fora (nunca se inventa número). pct = Dietz simples. */
-  function desempenho({ itens, fechs, ops, aportes, serie, de, hoje }) {
+     Começo = último fechamento até `de` (se não houver, o primeiro dentro do período).
+     TOTAL: rendimento = valor de hoje − valor do começo − (aportes − retiradas do Diário). Retirada nunca vira prejuízo.
+     Por ativo: só quem tem quantidade (compras e vendas aparecem na mudança de quantidade entre fechamentos). Saldos (renda fixa e guardados) ficam JUNTOS numa
+     linha, porque o Diário costuma usar uma conta só e não diz de qual saiu o dinheiro; com "% do CDI" há também uma estimativa por ativo (`cdiDe`).
+     pct = Dietz simples (começando do zero: sobre o que foi aportado). */
+  function desempenho({ itens, fechs, aportes, serie, de, hoje }) {
     const antes = (fechs || []).filter(f => f.iso <= de).pop(), base = antes || (fechs || []).find(f => f.iso > de && f.iso < hoje) || null;
     const inicio = base ? base.iso : de, temCdi = (serie || []).some(([d]) => d >= inicio && d < hoje);
-    const nomes = new Map(); (itens || []).filter(x => !x.zerado).concat(base ? base.itens : []).forEach(x => nomes.set(norm(x.ativo), x.ativo));
-    const soma = (l, f) => l.reduce((s, x) => s + f(x), 0), pct = (r, v0, ap) => { const d = v0 + Math.max(0, ap) / 2; return d > 0 ? r / d : null; };
-    const linhas = [], fora = [];
+    const soma = (l, f) => l.reduce((s, x) => s + f(x), 0), pct = (r, v0, ap) => { const d = v0 > 0 ? v0 + Math.max(0, ap) / 2 : ap; return d > 0 ? r / d : null; };
+    const vivos = (itens || []).filter(x => !x.zerado);
+    const passos = base ? [base].concat(fechs.filter(f => f.iso > base.iso && f.iso < hoje), [{ iso: hoje, itens: vivos.map(x => ({ ativo: x.ativo, valor: x.atual, quantidade: x.quantidade })) }]) : [];
+    const de1 = (f, k) => f.itens.find(x => norm(x.ativo) === k), nomes = new Map();
+    passos.forEach(f => f.itens.forEach(x => nomes.set(norm(x.ativo), x.ativo)));
+    const linhas = [], saldos = [];
     nomes.forEach((ativo, k) => {
-      const i = (itens || []).find(x => norm(x.ativo) === k), fim = i && !i.zerado ? i.atual : 0;
-      const doBase = base ? base.itens.filter(x => norm(x.ativo) === k) : [];
-      let v0 = soma(doBase, x => x.valor), ap, estimado = false;
-      const meus = (aportes || []).filter(a => norm(a.destino) === k && a.iso > inicio && a.iso <= hoje);
-      if (i && i.cdi > 0 && i.quantidade == null && temCdi && fim > 0) {
-        const fator = d => fatorCdi(serie, i.cdi, d, hoje);
-        if (!doBase.length) v0 = Math.max(0, (fim - soma(meus, a => a.valor * fator(a.iso))) / fator(inicio));
-        ap = fim - v0 - v0 * (fator(inicio) - 1) - soma(meus, a => a.valor * (fator(a.iso) - 1)); estimado = true;
-      } else if (!base) { fora.push(ativo); return; }
-      else {
-        const q1 = i && !i.zerado ? i.quantidade : null, q0 = doBase.length ? doBase[0].quantidade : 0;
-        const feitas = (ops || []).filter(o => norm(o.ativo) === k && o.iso > inicio && o.iso <= hoje), sinal = o => (o.tipo === 'venda' ? -1 : 1);
-        if (q0 != null && (q1 != null || (!fim && q0 > 0))) {                 // negociado: compras e vendas; o que as operações não explicam vale o preço de hoje
-          const resto = (q1 || 0) - q0 - soma(feitas, o => sinal(o) * o.quantidade);
-          const preco = !q1 ? v0 / q0 : (!q0 && i.precoMedio != null ? i.precoMedio : i.preco || i.precoMedio || 0);
-          ap = soma(feitas, o => sinal(o) * o.quantidade * (o.preco || preco)) + resto * preco;
-        } else ap = meus.length ? soma(meus, a => a.valor) : (!doBase.length ? fim : (!fim ? -v0 : 0));
-      }
-      const rend = fim - v0 - ap;
-      linhas.push({ ativo, inicio: v0, fim, aportes: ap, rendimento: rend, pct: pct(rend, v0, ap), estimado, semCdi: !!(i && i.quantidade == null && !(i.cdi > 0)) });
+      const pontos = passos.map(f => de1(f, k)), v0 = pontos[0] ? pontos[0].valor : 0, fim = pontos[pontos.length - 1] ? pontos[pontos.length - 1].valor : 0;
+      if (!pontos.some(p => p && p.quantidade > 0)) { saldos.push({ ativo, v0, fim, pontos }); return; }
+      let ap = 0, q = (pontos[0] && pontos[0].quantidade) || 0, preco = q ? v0 / q : 0;
+      pontos.slice(1).forEach(p => { const q1 = (p && p.quantidade) || 0, p1 = q1 ? p.valor / q1 : preco; ap += (q1 - q) * p1; q = q1; preco = p1; });
+      // comprado todo dentro do período e sem venda: o custo exato é quantidade × preço médio
+      const atual = vivos.find(x => norm(x.ativo) === k), qs = pontos.map(p => (p && p.quantidade) || 0);
+      if (!qs[0] && atual && atual.precoMedio != null && atual.quantidade > 0 && qs.every((x, n) => !n || x >= qs[n - 1])) ap = atual.quantidade * atual.precoMedio;
+      if (!v0 && !fim && Math.abs(ap) < 0.005) return;                        // comprado e vendido pelo mesmo valor dentro do período: nada a mostrar
+      linhas.push({ ativo, inicio: v0, fim, aportes: ap, rendimento: fim - v0 - ap, pct: pct(fim - v0 - ap, v0, ap) });
     });
-    const t = { inicio: soma(linhas, l => l.inicio), fim: soma(linhas, l => l.fim), aportes: soma(linhas, l => l.aportes), rendimento: soma(linhas, l => l.rendimento) };
-    t.pct = pct(t.rendimento, t.inicio, t.aportes);
-    return { inicio, comFechamento: !!base, linhas: linhas.sort((a, b) => b.rendimento - a.rendimento), fora, total: t, cdi: temCdi ? fatorCdi(serie, 100, inicio, hoje) - 1 : null };
+    const t = { inicio: soma(base ? base.itens : [], x => x.valor), fim: base ? soma(vivos, x => x.atual) : 0 };
+    t.aportes = soma((aportes || []).filter(a => a.iso > inicio && a.iso <= hoje), a => a.valor);
+    t.rendimento = t.fim - t.inicio - t.aportes; t.pct = pct(t.rendimento, t.inicio, t.aportes);
+    let guardados = null;
+    if (saldos.length) {
+      const v0 = soma(saldos, x => x.v0), fim = soma(saldos, x => x.fim), rend = t.rendimento - soma(linhas, l => l.rendimento), ap = fim - v0 - rend;
+      const cdiDe = [];
+      if (temCdi) saldos.forEach(x => {
+        const i = vivos.find(y => norm(y.ativo) === norm(x.ativo)); if (!i || !(i.cdi > 0)) return;
+        // rende sobre o saldo que havia em cada trecho entre fechamentos
+        cdiDe.push({ ativo: x.ativo, rendimento: soma(x.pontos.slice(0, -1).map((p, n) => (p ? p.valor : 0) * (fatorCdi(serie, i.cdi, passos[n].iso, passos[n + 1].iso) - 1)), v => v) });
+      });
+      guardados = { nomes: saldos.map(x => x.ativo), inicio: v0, fim, rendimento: rend, pct: pct(rend, v0, ap), cdiDe };
+    }
+    return { inicio, comFechamento: !!base, linhas: linhas.sort((a, b) => b.rendimento - a.rendimento), guardados, total: t, cdi: temCdi ? fatorCdi(serie, 100, inicio, hoje) - 1 : null };
+  }
+  // um ponto por mês (o último fechamento do mês; o mês atual usa o valor de hoje), com o que entrou e o que rendeu desde o ponto anterior
+  function mensal({ fechs, atual, aportes, hoje }) {
+    const meses = new Map(); (fechs || []).forEach(f => meses.set(f.iso.slice(0, 7), { iso: f.iso, porClasse: f.porClasse }));
+    if (atual && atual.length) { const porClasse = {}; atual.filter(i => !i.zerado).forEach(i => { const k = i.classe || 'Sem classe'; porClasse[k] = (porClasse[k] || 0) + i.atual; }); meses.set(hoje.slice(0, 7), { iso: hoje, porClasse, hoje: true }); }
+    const lista = [...meses.values()].sort((a, b) => (a.iso < b.iso ? -1 : 1));
+    lista.forEach((p, n) => {
+      p.total = Object.values(p.porClasse).reduce((s, v) => s + v, 0); if (!n) return;
+      p.aportes = (aportes || []).filter(a => a.iso > lista[n - 1].iso && a.iso <= p.iso).reduce((s, a) => s + a.valor, 0);
+      p.rendimento = p.total - lista[n - 1].total - p.aportes;
+    });
+    return lista;
   }
   const serieCdi = () => (lerCdi() || {}).v || [];
 
@@ -279,5 +298,5 @@ const Invest = (() => {
       linha('Classes de renda variável (separadas por vírgula)', c.variaveis.join(', '), 'Ex.: Ações, Fundos imobiliários', v => definirConfig({ variaveis: String(v).split(',') }), 'Usado no resumo anual: o que cresce nessas classes é “rendimento variável”; o resto, “fixa”.'),
       linha('Meta de patrimônio', c.meta ? String(c.meta).replace('.', ',') : '', 'Ex.: 10000', v => definirConfig({ meta: paraNumero(v) }), 'Aparece como “Falta” e como barra de progresso.'));
   }
-  return { CAMPOS_POSICOES, CAMPOS_METAS, CAMPOS_OPERACOES, CAMPOS_HISTORICO, operacoes, quantidadeEm, precoEm, fimsDeMes, reconstruir, fechamentos, classes, anual, criarFontes, config, definirConfig, chave, definirChave, carteira, alocacao, rendimentoFixa, separarFundos, desempenho, serieCdi, cores, atualizarCdi, fatorCdi, paraNumero, montarSecao };
+  return { CAMPOS_POSICOES, CAMPOS_METAS, CAMPOS_OPERACOES, CAMPOS_HISTORICO, operacoes, quantidadeEm, precoEm, fimsDeMes, reconstruir, fechamentos, classes, anual, criarFontes, config, definirConfig, chave, definirChave, carteira, alocacao, rendimentoFixa, separarFundos, desempenho, mensal, serieCdi, cores, atualizarCdi, fatorCdi, paraNumero, montarSecao };
 })();

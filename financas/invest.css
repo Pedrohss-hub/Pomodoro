@@ -155,3 +155,20 @@
   .iv-lista .acoes-topo { display: flex; align-items: center; gap: .4rem; }
   .iv-topo .iv-botoes { justify-content: flex-start; margin-top: .6rem; }
   .iv-novo > button { white-space: nowrap; }
+  .iv-meses { position: relative; }
+  .iv-legenda { display: flex; flex-wrap: wrap; gap: .3rem 1rem; margin: .4rem 0; font-size: .8rem; }
+  .iv-legenda span::before, .iv-dica .cl > span::before { content: ""; display: inline-block; width: .65rem; height: .65rem; margin-right: .35rem; border-radius: 3px; background: var(--iv-cor); }
+  .iv-colunas { display: flex; gap: .35rem; overflow-x: auto; padding: .3rem 0; }
+  .iv-col { flex: 1 0 3.6rem; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: .3rem; height: 15rem; padding: .2rem 0; border: 0; border-radius: .5rem; background: none; color: var(--ink); font: inherit; cursor: pointer; }
+  .iv-col.ativa { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+  .iv-col-valor { font-size: .9rem; font-weight: 800; white-space: nowrap; }
+  .iv-pilha { display: flex; flex-direction: column-reverse; width: 70%; max-width: 2.6rem; min-height: 3px; border-radius: 5px 5px 0 0; overflow: hidden; }
+  .iv-pilha i { flex-basis: 0; }
+  .iv-col-mes { font-size: .72rem; color: var(--soft); white-space: nowrap; }
+  .iv-dica { position: absolute; top: 0; z-index: 5; width: 16rem; max-width: 100%; box-sizing: border-box; padding: .8rem; border: 1px solid var(--line); border-radius: .8rem; background: var(--card); box-shadow: 0 8px 28px rgba(0, 0, 0, .22); pointer-events: none; }
+  .iv-dica[hidden] { display: none; }
+  .iv-dica h4 { margin: 0; font-size: .85rem; font-weight: 600; color: var(--soft); }
+  .iv-dica > strong { display: block; margin: .1rem 0 .4rem; font-size: 1.7rem; }
+  .iv-dica p { display: flex; justify-content: space-between; gap: .6rem; margin: .2rem 0; font-size: .85rem; }
+  .iv-dica .sep { border-top: 1px solid var(--line); padding-top: .4rem; }
+  .iv-dica p.iv-alerta { display: block; font-size: .78rem; color: var(--soft); }
