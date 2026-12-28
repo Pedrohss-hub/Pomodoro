@@ -3,7 +3,7 @@
   .pj-box > .box-topo { margin: 0; }
   .pj-nav:empty, .pj-faixa:empty, .pj-pe:empty { display: none; }
   .pj-faixa { display: grid; gap: .55rem; }
-  .pj-miolo { flex: 1; min-height: 6rem; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; display: flex; flex-direction: column; padding: .2rem .75rem .6rem; border: 1px solid var(--line); border-radius: calc(.9rem * var(--raio)); }
+  .pj-miolo { flex: 1; min-height: 6rem; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; display: flex; flex-direction: column; padding: .75rem 1.1rem 1rem; border: 1px solid var(--line); border-radius: calc(.9rem * var(--raio)); }
   .pj-miolo > * { flex: none; }
   .pj-pe { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
   .pj-pe > button { flex: 1; min-height: 2.8rem; }
@@ -81,3 +81,18 @@
 
   .pj-box textarea { width: 100%; box-sizing: border-box; resize: vertical; padding: .45rem .55rem; border: 1px solid var(--line); border-radius: calc(.55rem * var(--raio)); background: var(--card); color: var(--ink); font: inherit; font-size: .9rem; }
   .pj-item-txt small.pj-motivo { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-style: italic; overflow-wrap: anywhere; }
+
+  /* categorias de prioridade */
+  .pj-cat { border-radius: calc(.6rem * var(--raio)); }
+  .pj-cat-topo { display: flex; align-items: center; gap: .4rem; padding-top: .5rem; border-bottom: 2px solid var(--line); }
+  .pj-cat-topo b { margin-left: auto; font-size: .82rem; }
+  .pj-alca { min-width: 2rem; min-height: 2.4rem; border: 0; background: none; color: var(--soft); font-size: 1.1rem; cursor: grab; touch-action: none; }
+  .pj-cat-nome { min-height: 2.4rem; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: .9rem; font-weight: 700; cursor: pointer; }
+  .pj-cat.arrastando { background: color-mix(in srgb, var(--ink) 8%, transparent); box-shadow: 0 6px 18px rgba(0, 0, 0, .18); }
+  .pj-cat .pj-item { padding-left: .4rem; }
+
+  /* plano do projeto: rótulo, valor e uma linha embaixo, como no protótipo */
+  .pj-plano { display: grid; grid-template-columns: minmax(0, 1.7fr) repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: end; }
+  .pj-box .pj-plano :is(input, select, output) { min-height: 2.2rem; padding: 0; border: 0; border-bottom: 2px solid var(--line); border-radius: 0; background: transparent; font-size: .88rem; font-weight: 700; text-overflow: ellipsis; }
+  .pj-box .pj-plano :is(input, select):focus-visible { border-bottom-color: var(--ink); }
+  @media (max-width: 30rem) { .pj-item-abrir { flex-wrap: wrap; row-gap: 0; } .pj-item-abrir .pj-quando { order: 3; flex-basis: 100%; } }

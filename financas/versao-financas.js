@@ -1,6 +1,6 @@
 /* Arquivos e versão da página Financeiro (lidos pelo sw.js). Mudou algo em financas/? Aumente a versão. */
 self.FINANCAS = {
-  versao: '12',
+  versao: '13',
   arquivos: [
     './financas/pagina-financas.js',
     './financas/contabil.js',

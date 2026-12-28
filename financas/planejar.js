@@ -2,7 +2,7 @@
    (Armazém, chave "containers"), não na planilha. As contas estão em planejar-contas.js. Estilo: planejar.css (pj-*).
    - 'previsao'  transporte: período, trajetos (usos por dia da semana), férias e feriados, saldo dos cartões → quanto recarregar; pode lançar como gasto previsto.
    - 'salario'   divisão do salário por categoria (Investimento, Fundos, Contas) e a sobra.
-   - 'compras'   lista comum + projetos (ex.: um computador): peças na ordem de compra, ligados a uma conta do Diário; o saldo dela mostra o progresso.
+   - 'compras'   lista por categorias de prioridade (arraste para mudar a ordem) + projetos (ex.: um computador): peças na ordem de compra, ligados a uma conta do Diário; o saldo dela mostra o progresso.
    - 'simulador' à vista × parcelado. */
 (() => {
   const h = Util.h, clone = o => JSON.parse(JSON.stringify(o));
@@ -186,14 +186,15 @@
 
   /* ========================= lista de compras e projetos ========================= */
   Containers.registrar('compras', ctx => {
-    const PADRAO = { titulo: 'Lista de compras', itens: [], projetos: [] }, c = () => Object.assign({}, PADRAO, ctx.def());
-    let itens = clone(c().itens), projetos = clone(c().projetos || []), aba = 'lista', filtro = 'pendentes', editando = null, editProj = null;
-    const m = molde(ctx, 'compras', c, 'Lista de compras · as mudanças valem na hora'), persistir = () => ctx.ajustar({ itens, projetos });
-    const PRIO = [['alta', 'Alta'], ['media', 'Média'], ['baixa', 'Baixa']], ordem = { alta: 0, media: 1, baixa: 2 };
-    const fechar = () => { editando = null; editProj = null; render(); };
+    const PADRAO = { titulo: 'Lista de compras', itens: [], projetos: [], prioridades: [{ id: 'alta', nome: 'Alta' }, { id: 'media', nome: 'Média' }, { id: 'baixa', nome: 'Baixa' }] }, c = () => Object.assign({}, PADRAO, ctx.def());
+    let itens = clone(c().itens), projetos = clone(c().projetos || []), aba = 'lista', editando = null, editProj = null, editCat = null, arrastando = false;
+    let prios = clone(c().prioridades);            // a ordem da lista é a ordem de prioridade: a de cima vale mais
+    const m = molde(ctx, 'compras', c, 'Lista de compras · as mudanças valem na hora'), persistir = () => ctx.ajustar({ itens, projetos, prioridades: prios });
+    const catDe = i => (prios.find(p => p.id === (i.prioridade || 'media')) || prios[prios.length - 1]).id;
+    const fechar = () => { editando = null; editProj = null; editCat = null; render(); };
     function editor(i, lista, novo, peca) {
       const fN = entrada(i.nome, { ph: peca ? 'Ex.: placa de vídeo' : 'O que comprar', max: 60 }), fP = entrada(i.preco, { num: true, ph: '0,00' }), fL = entrada(i.link, { ph: 'https://… (opcional)' });
-      const fG = entrada(i.grupo, { ph: 'Opcional', max: 30 }), fPr = escolha(PRIO, i.prioridade || 'media');
+      const fG = entrada(i.grupo, { ph: 'Opcional', max: 30 }), fPr = escolha(prios.map(p => [p.id, p.nome]), catDe(i));
       const fM = h('textarea'); fM.rows = 2; fM.maxLength = 300; fM.value = i.motivo || ''; fM.placeholder = 'Para que vai usar? O que acontece se não comprar agora?';
       const subir = peca && !novo && lista.indexOf(i) > 0 ? botao('mini', '↑ Comprar antes', () => { const n = lista.indexOf(i); lista.splice(n - 1, 0, lista.splice(n, 1)[0]); persistir(); fechar(); }) : null;
       return el('div', 'pj-editor', el('div', 'pj-linha', campo(peca ? 'Peça' : 'O que', fN, 'largo'), campo('Preço', fP)), el('div', 'pj-linha', campo('Por que preciso', fM, 'largo')), peca ? null : el('div', 'pj-linha', campo('Prioridade', fPr), campo('Grupo', fG, 'largo')), el('div', 'pj-linha', campo('Link', fL, 'largo')),
@@ -206,14 +207,39 @@
       if (editando === i) return editor(i, lista, false, peca);
       const ck = h('input'); ck.type = 'checkbox'; ck.checked = !!i.comprado; ck.setAttribute('aria-label', 'Comprado: ' + i.nome); ck.onchange = () => { i.comprado = ck.checked; persistir(); render(); };
       const b = botao('pj-item-abrir', null, () => { editando = i; render(); }, 'Editar ' + i.nome);
-      const det = peca ? [] : [(PRIO.find(p => p[0] === i.prioridade) || PRIO[1])[1], i.grupo].filter(Boolean);
-      b.append(el('span', 'pj-item-txt', h('b', null, i.nome), det.length ? h('small', null, det.join(' · ')) : null, i.motivo ? h('small', 'pj-motivo', i.motivo) : null), nota ? h('small', 'pj-quando', nota) : null, el('b', 'pj-item-valor', num(i.preco) == null ? '–' : dinheiro(num(i.preco))));
+      const det = peca ? [] : [i.grupo].filter(Boolean);
+      b.append(el('span', 'pj-item-txt', h('b', null, i.nome), det.length ? h('small', null, det.join(' · ')) : null, i.motivo ? h('small', 'pj-motivo', i.motivo) : null));
+      if (nota) b.append(h('small', 'pj-quando', nota));
+      b.append(el('b', 'pj-item-valor', num(i.preco) == null ? '–' : dinheiro(num(i.preco))));
       const a = i.link ? h('a', 'pj-link', '↗') : null; if (a) { a.href = i.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.setAttribute('aria-label', 'Abrir link de ' + i.nome); }
       return el('div', 'pj-item' + (i.comprado ? ' comprado' : ''), ck, b, a);
     }
+    function formCategoria(p, novo) {
+      const fN = entrada(p.nome, { ph: 'Ex.: urgente', max: 30, rotulo: 'Nome da categoria' });
+      return el('div', 'pj-editor', campo('Categoria de prioridade', fN), acoesEditor(() => { const nome = fN.value.trim(); if (!nome) return fN.focus(); p.nome = nome; if (novo) prios.push(p); persistir(); fechar(); }, fechar,
+        novo || prios.length < 2 ? null : () => { prios = prios.filter(x => x !== p); const destino = prios[prios.length - 1].id; itens.forEach(i => { if ((i.prioridade || 'media') === p.id) i.prioridade = destino; }); persistir(); fechar(); }));
+    }
+    function reordenar(ids) { prios = ids.map(id => prios.find(p => p.id === id)); persistir(); render(); }
+    // arrastar o bloco inteiro pela alça (mouse ou dedo); no teclado, setas para cima e para baixo
+    function alcaDe(bloco, p) {
+      const alca = botao('pj-alca', '⠿', null, 'Arrastar ' + p.nome + ' (ou use as setas)');
+      alca.onkeydown = ev => { const n = prios.indexOf(p), d = ev.key === 'ArrowUp' ? -1 : ev.key === 'ArrowDown' ? 1 : 0; if (!d || !prios[n + d]) return; ev.preventDefault(); const ids = prios.map(x => x.id); ids.splice(n + d, 0, ids.splice(n, 1)[0]); reordenar(ids); const a = m.miolo.querySelector('[data-cat="' + p.id + '"] .pj-alca'); if (a) a.focus(); };
+      alca.onpointerdown = ev => {
+        ev.preventDefault(); arrastando = true; bloco.classList.add('arrastando');
+        const mover = e => {
+          const r = m.miolo.getBoundingClientRect(); if (e.clientY < r.top + 30) m.miolo.scrollTop -= 12; else if (e.clientY > r.bottom - 30) m.miolo.scrollTop += 12;
+          const outros = [...m.miolo.querySelectorAll(':scope > .pj-cat')].filter(x => x !== bloco);
+          const antes = outros.find(x => { const b = x.getBoundingClientRect(); return e.clientY < b.top + b.height / 2; });
+          if (antes) m.miolo.insertBefore(bloco, antes); else if (outros.length) outros[outros.length - 1].after(bloco);
+        };
+        const soltar = () => { window.removeEventListener('pointermove', mover); window.removeEventListener('pointerup', soltar); window.removeEventListener('pointercancel', soltar); arrastando = false; reordenar([...m.miolo.querySelectorAll(':scope > .pj-cat')].map(x => x.dataset.cat)); };
+        window.addEventListener('pointermove', mover); window.addEventListener('pointerup', soltar); window.addEventListener('pointercancel', soltar);
+      };
+      return alca;
+    }
     function formProjeto(p, novo) {
       const fN = entrada(p.nome, { ph: 'Ex.: Meu computador', max: 30 }), fC = escolha([['', 'Escolher conta']].concat(contas().map(n => [n, n])), p.conta), fM = entrada(p.porMes, { num: true, ph: '0,00' });
-      return el('div', 'pj-editor', el('div', 'pj-linha', campo('Nome do projeto', fN, 'largo')), el('div', 'pj-linha', campo('Conta que guarda', fC, 'largo'), campo('Por mês', fM)),
+      return el('div', 'pj-editor', el('div', 'pj-linha', campo('Nome do projeto', fN, 'largo')), el('div', 'pj-plano', campo('Conta que guarda', fC), campo('Por mês', fM)),
         acoesEditor(() => { const nome = fN.value.trim(); if (!nome) return fN.focus(); Object.assign(p, { nome, conta: fC.value, porMes: numOu(fM.value) }); if (novo) { projetos.push(p); aba = p.id; } persistir(); fechar(); },
           fechar, novo ? null : () => { projetos = projetos.filter(x => x !== p); aba = 'lista'; persistir(); fechar(); }));
     }
@@ -222,7 +248,7 @@
       m.titulo();
       const p = projetos.find(x => x.id === aba); if (!p) aba = 'lista';
       const abas = segmentos([['lista', 'Lista']].concat(projetos.map(x => [x.id, x.nome]), [['novo', '+ Projeto']]), editProj && !projetos.includes(editProj) ? 'novo' : aba,
-        k => { editando = null; if (k === 'novo') editProj = { id: novoId(), nome: '', conta: '', porMes: '', itens: [] }; else { aba = k; editProj = null; } render(); }, 'Lista ou projeto');
+        k => { editando = null; editCat = null; if (k === 'novo') editProj = { id: novoId(), nome: '', conta: '', porMes: '', itens: [] }; else { aba = k; editProj = null; } render(); }, 'Lista ou projeto');
       m.faixa.replaceChildren(abas); m.miolo.replaceChildren(); m.pe.replaceChildren();
       const novoItem = peca => { editando = { id: novoId(), comprado: false, nome: '', preco: '', link: '' }; editProj = null; render(); const i = m.miolo.querySelector('.pj-editor input'); if (i) { i.closest('.pj-editor').scrollIntoView({ block: 'nearest' }); i.focus(); } };
       // item que ainda não está na lista: o editor vai no fim dela
@@ -230,12 +256,18 @@
       if (editProj) m.miolo.append(formProjeto(editProj, !projetos.includes(editProj)));
       if (!p) {
         const t = Planejar.totaisCompras(itens), pend = itens.filter(i => !i.comprado).length;
-        m.topo.replaceChildren(destaque('Falta comprar', dinheiro(t.pendente), [pend + (pend === 1 ? ' item' : ' itens') + ' · já comprado ', dinheiro(t.comprado)]));
-        m.faixa.append(segmentos([['pendentes', 'Falta'], ['comprados', 'Comprado'], ['todos', 'Tudo']], filtro, k => { filtro = k; render(); }, 'Filtro'));
-        const vis = itens.filter(i => filtro === 'todos' || (filtro === 'comprados') === !!i.comprado).sort((a, b) => (ordem[a.prioridade] ?? 1) - (ordem[b.prioridade] ?? 1) || String(a.nome).localeCompare(b.nome));
-        vis.forEach(i => m.miolo.append(linha(i, itens))); editorNovo(itens, false);
-        if (!vis.length && !editando) m.miolo.append(h('p', 'pj-aviso', itens.length ? 'Nada nesta lista.' : 'Nada por aqui ainda.'));
-        m.pe.append(botao('lc-salvar', '+ Adicionar item', () => novoItem(false)));
+        m.topo.replaceChildren(destaque('Falta comprar', dinheiro(t.pendente), pend + (pend === 1 ? ' item' : ' itens')));
+        prios.forEach(pr => {
+          const lista = itens.filter(i => catDe(i) === pr.id).sort((x, y) => !!x.comprado - !!y.comprado || String(x.nome).localeCompare(y.nome));
+          const bloco = el('div', 'pj-cat'); bloco.dataset.cat = pr.id;
+          bloco.append(el('div', 'pj-cat-topo', alcaDe(bloco, pr), botao('pj-cat-nome', pr.nome, () => { editCat = pr; editando = null; render(); }, 'Editar categoria ' + pr.nome), el('b', null, dinheiro(soma(lista.filter(i => !i.comprado), i => num(i.preco))))));
+          if (editCat === pr) bloco.append(formCategoria(pr));
+          lista.forEach(i => bloco.append(linha(i, itens)));
+          m.miolo.append(bloco);
+        });
+        editorNovo(itens, false);
+        if (editCat && !prios.includes(editCat)) m.miolo.append(formCategoria(editCat, true));
+        m.pe.append(botao('lc-salvar', '+ Adicionar item', () => novoItem(false)), botao('mini', '+ Categoria', () => { editCat = { id: novoId(), nome: '' }; editando = null; render(); const i = m.miolo.querySelector('.pj-editor input'); if (i) { i.closest('.pj-editor').scrollIntoView({ block: 'nearest' }); i.focus(); } }));
         return;
       }
       const meta = soma(p.itens, i => num(i.preco)), comprado = soma(p.itens.filter(i => i.comprado), i => num(i.preco)), saldo = saldoDe(p.conta), porMes = num(p.porMes) || 0;
@@ -245,7 +277,7 @@
       const fC = escolha([['', 'Escolher conta']].concat(contas().map(n => [n, n])), p.conta), fM = entrada(p.porMes, { num: true, ph: '0,00' });
       fC.onchange = () => { p.conta = fC.value; persistir(); render(); }; fM.onchange = () => { p.porMes = numOu(fM.value); persistir(); render(); };
       const n = meses(meta - comprado);
-      m.faixa.append(el('div', 'pj-linha pj-plano', campo('Conta que guarda', fC, 'largo'), campo('Por mês', fM), campo('Fica pronto em', h('output', null, !p.itens.length ? '–' : n === 0 ? 'já dá' : n == null ? '–' : n + (n === 1 ? ' mês' : ' meses')))),
+      m.faixa.append(el('div', 'pj-plano', campo('Conta que guarda', fC), campo('Por mês', fM), campo('Fica pronto em', h('output', null, !p.itens.length ? '–' : n === 0 ? 'já dá' : n == null ? '–' : n + (n === 1 ? ' mês' : ' meses')))),
         barra([[andado, '#C98A12']], 'Progresso do projeto'), el('div', 'pj-meta', h('b', null, fPct.format(andado) + ' guardado'), el('span', null, 'meta ', dinheiro(meta))));
       let acumulado = 0;
       p.itens.forEach(i => { let nota = 'comprada'; if (!i.comprado) { acumulado += num(i.preco) || 0; const k = meses(acumulado); nota = k === 0 ? 'já dá' : k == null ? '' : 'em ' + k + (k === 1 ? ' mês' : ' meses'); } m.miolo.append(linha(i, p.itens, nota, true)); });
@@ -255,7 +287,7 @@
       m.pe.append(botao('lc-salvar', '+ Peça', () => novoItem(true)), botao('mini', 'Editar projeto', () => { editProj = p; editando = null; render(); m.miolo.scrollTop = 0; }));
     }
     aoMudar(m.raiz, ['moeda-mudou', 'valores-ocultos'], render);
-    const ocupado = () => editando || editProj;
+    const ocupado = () => editando || editProj || editCat || arrastando;
     aoMudar(m.raiz, ['fonte-atualizada'], () => { if (!ocupado()) render(); });
     return { raiz: m.raiz, iniciar: render, aparecer() { if (!ocupado()) render(); else m.titulo(); lerContas(() => { if (!ocupado()) render(); }); } };
   });
