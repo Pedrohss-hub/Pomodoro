@@ -194,11 +194,12 @@
     function editor(i, lista, novo, peca) {
       const fN = entrada(i.nome, { ph: peca ? 'Ex.: placa de vídeo' : 'O que comprar', max: 60 }), fP = entrada(i.preco, { num: true, ph: '0,00' }), fL = entrada(i.link, { ph: 'https://… (opcional)' });
       const fG = entrada(i.grupo, { ph: 'Opcional', max: 30 }), fPr = escolha(PRIO, i.prioridade || 'media');
+      const fM = h('textarea'); fM.rows = 2; fM.maxLength = 300; fM.value = i.motivo || ''; fM.placeholder = 'Para que vai usar? O que acontece se não comprar agora?';
       const subir = peca && !novo && lista.indexOf(i) > 0 ? botao('mini', '↑ Comprar antes', () => { const n = lista.indexOf(i); lista.splice(n - 1, 0, lista.splice(n, 1)[0]); persistir(); fechar(); }) : null;
-      return el('div', 'pj-editor', el('div', 'pj-linha', campo(peca ? 'Peça' : 'O que', fN, 'largo'), campo('Preço', fP)), peca ? null : el('div', 'pj-linha', campo('Prioridade', fPr), campo('Grupo', fG, 'largo')), el('div', 'pj-linha', campo('Link', fL, 'largo')),
+      return el('div', 'pj-editor', el('div', 'pj-linha', campo(peca ? 'Peça' : 'O que', fN, 'largo'), campo('Preço', fP)), el('div', 'pj-linha', campo('Por que preciso', fM, 'largo')), peca ? null : el('div', 'pj-linha', campo('Prioridade', fPr), campo('Grupo', fG, 'largo')), el('div', 'pj-linha', campo('Link', fL, 'largo')),
         acoesEditor(() => { const nome = fN.value.trim(); if (!nome) return fN.focus(); let link = fL.value.trim();
           if (link) { try { if (!/^https?:$/.test(new URL(link).protocol)) link = ''; } catch (e) { link = ''; } }          // só links http(s)
-          Object.assign(i, { nome, preco: numOu(fP.value), link }, peca ? {} : { prioridade: fPr.value, grupo: fG.value.trim() }); if (novo) lista.push(i); persistir(); fechar(); },
+          Object.assign(i, { nome, preco: numOu(fP.value), link, motivo: fM.value.trim() }, peca ? {} : { prioridade: fPr.value, grupo: fG.value.trim() }); if (novo) lista.push(i); persistir(); fechar(); },
           fechar, novo ? null : () => { lista.splice(lista.indexOf(i), 1); persistir(); fechar(); }, subir));
     }
     function linha(i, lista, nota, peca) {
@@ -206,7 +207,7 @@
       const ck = h('input'); ck.type = 'checkbox'; ck.checked = !!i.comprado; ck.setAttribute('aria-label', 'Comprado: ' + i.nome); ck.onchange = () => { i.comprado = ck.checked; persistir(); render(); };
       const b = botao('pj-item-abrir', null, () => { editando = i; render(); }, 'Editar ' + i.nome);
       const det = peca ? [] : [(PRIO.find(p => p[0] === i.prioridade) || PRIO[1])[1], i.grupo].filter(Boolean);
-      b.append(el('span', 'pj-item-txt', h('b', null, i.nome), det.length ? h('small', null, det.join(' · ')) : null), nota ? h('small', 'pj-quando', nota) : null, el('b', 'pj-item-valor', num(i.preco) == null ? '–' : dinheiro(num(i.preco))));
+      b.append(el('span', 'pj-item-txt', h('b', null, i.nome), det.length ? h('small', null, det.join(' · ')) : null, i.motivo ? h('small', 'pj-motivo', i.motivo) : null), nota ? h('small', 'pj-quando', nota) : null, el('b', 'pj-item-valor', num(i.preco) == null ? '–' : dinheiro(num(i.preco))));
       const a = i.link ? h('a', 'pj-link', '↗') : null; if (a) { a.href = i.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.setAttribute('aria-label', 'Abrir link de ' + i.nome); }
       return el('div', 'pj-item' + (i.comprado ? ' comprado' : ''), ck, b, a);
     }
