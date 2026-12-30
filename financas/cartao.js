@@ -342,7 +342,8 @@ Containers.registrar('cartao', ctx => {
   function formFatura(tipo, f, aberto, hoje, ks) {
     const el = h('div', 'ca-painel ca-guardar-painel'), reservado = Financeiro.carteira(m).reservado, dinheiro = m.contas.filter(k => k.tipo === 'Ativo' && k.grupo === 'Dinheiro' && k.ativa).map(k => k.nome);
     const valor = entrada('text', fNum.format(tipo === 'paguei' ? aberto : Math.max(0, aberto - reservado))), data = entrada('date', hoje), cartao = escolha(ks.map(k => k.nome));
-    const de = escolha(tipo === 'paguei' && reservado > 0 ? ['Reservado fatura'].concat(dinheiro) : dinheiro);
+    const saldos = C.saldos(m.contas, m.lanc, { ate: hoje }), guardado = m.contas.filter(k => k.grupo === 'Reservado' && saldos[k.nome] > 0.004).map(k => k.nome);
+    const de = escolha(tipo === 'paguei' && reservado > 0 ? guardado.concat(dinheiro) : dinheiro);
     el.append(h('p', 'ca-gp-tit', tipo === 'reservei' ? 'Reservei dinheiro para esta fatura' : 'Paguei esta fatura'), campo('Valor', valor), campo('Data', data), campo(tipo === 'reservei' ? 'Separei de' : 'Saiu de', de));
     if (ks.length > 1) el.append(campo('Cartão', cartao));
     el.append(botao('Salvar', () => {
@@ -355,7 +356,7 @@ Containers.registrar('cartao', ctx => {
   function formPessoa(tipo, p, tudo) {
     const el = h('div', 'ca-painel'), dinheiro = m.contas.filter(k => k.tipo === 'Ativo' && k.grupo === 'Dinheiro' && k.ativa).map(k => k.nome);
     const devs = [['cartao', 'Cartão'], ['emprestimo', 'Empréstimo']].filter(([k]) => p[k].saldo > 0), rot = Object.fromEntries(devs);
-    const origem = h('select'), modo = h('select'), valor = entrada('text', ''), data = entrada('date', Financeiro.hojeIso()), conta = escolha(dinheiro), dica = h('p', 'ca-dica');
+    const origem = h('select'), modo = h('select'), valor = entrada('text', ''), data = entrada('date', Financeiro.hojeIso()), conta = escolha(dinheiro.concat(C.CONTA_RECEBIDO)), dica = h('p', 'ca-dica');
     devs.forEach(([k, r]) => origem.append(new Option(r + ' · deve ' + Moeda.formatar(p[k].saldo), k)));
     const contaDe = k => k === 'cartao' ? p.conta : p.contaEmp;
     const alvos = tipo === 'assumi' ? alvosDe(situacao(norm(p.nome))) : [], quale = h('select'), wQuale = campo('De qual', quale);   // liga o que assumi a uma fatura ou compra
@@ -367,6 +368,7 @@ Containers.registrar('cartao', ctx => {
       const k = origem.value; quale.value = ''; wQuale.hidden = !(tipo === 'assumi' && k === 'cartao' && alvos.length); valor.value = tudo ? fNum.format(p.saldo) : fNum.format(p[k].saldo); valor.readOnly = !!tudo;
       modo.replaceChildren(new Option('Ajudei: vira despesa minha e some da dívida', 'ajudei'));
       if (k === 'cartao') modo.append(new Option('Vira empréstimo: ela continua devendo', 'emprestimo'));
+      if (tipo === 'recebi') conta.value = k === 'cartao' && !tudo ? C.CONTA_RECEBIDO : p.cartao.saldo > 0 ? C.CONTA_RECEBIDO : dinheiro[0];
       dicar();
     };
     origem.onchange = atualizar; modo.onchange = dicar; origem.setAttribute('aria-label', 'Qual dívida'); modo.setAttribute('aria-label', 'O que fazer com o valor assumido');
@@ -398,7 +400,7 @@ Containers.registrar('cartao', ctx => {
     desenhar();
   }
   // grava uma ou mais linhas no Diário; cria as contas que ainda não existem: "Reservado fatura", "Assumidos" e "Empréstimo: Nome"
-  const contaNova = nome => nome === 'Assumidos' ? C.conta(nome, 'Despesa') : nome === 'Reservado fatura' ? C.conta(nome, 'Ativo', 'Reservado') : nome.startsWith(Financeiro.PREF_EMP) ? C.conta(nome, 'Ativo', 'A receber') : null;
+  const contaNova = nome => nome === C.CONTA_RECEBIDO ? C.conta(nome, 'Ativo', 'Reservado') : nome === 'Assumidos' ? C.conta(nome, 'Despesa') : nome === 'Reservado fatura' ? C.conta(nome, 'Ativo', 'Reservado') : nome.startsWith(Financeiro.PREF_EMP) ? C.conta(nome, 'Ativo', 'A receber') : null;
   // as linhas entram na fila: aparecem na hora e são gravadas uma por vez, em segundo plano (Financeiro.enviar)
   function gravar(linhas) {
     const faltam = new Map();

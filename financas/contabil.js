@@ -88,6 +88,8 @@ const Contabil = (() => {
 
   /* Pagamento com referência "fatura:AAAA-MM" (mês do vencimento) abate primeiro aquela fatura; a sobra e os pagamentos sem referência quitam as mais antigas. */
   const REF_FATURA = 'fatura:';
+  /* dinheiro que outra pessoa já pagou do que usou no meu cartão: não é "em carteira" (é da fatura) e também não conta como reserva para as MINHAS compras */
+  const CONTA_RECEBIDO = 'Recebido para a fatura';
   // pagamento estornado e o seu estorno se anulam: os dois ficam fora das faturas
   function anulados(lanc, nome) {
     const porId = new Map(lanc.map(l => [l.id, l])), fora = new Set();
@@ -162,7 +164,7 @@ const Contabil = (() => {
     }));
     abertos.sort((a, b) => a.v < b.v ? -1 : a.v > b.v ? 1 : 0);
     const s = emCentavos(contas, lanc, { ate });
-    let sobra = Math.max(0, contas.filter(c => reservada(mapa, c.nome)).reduce((t, c) => t + s.get(c.nome), 0));
+    let sobra = Math.max(0, contas.filter(c => reservada(mapa, c.nome) && c.nome !== CONTA_RECEBIDO).reduce((t, c) => t + s.get(c.nome), 0));
     const reservado = sobra, etiq = new Map();
     validos(lanc, ate).forEach(l => {
       if (!(l.referencia || '').startsWith(REF_RESERVA)) return;
@@ -215,6 +217,6 @@ const Contabil = (() => {
     return erros;
   }
 
-  return { TIPOS, GRUPOS, COLUNAS, conta, planoInicial, saldos, balanco, resultado, vencimentos, parcelar, faturas, cobertura, reservasDaCompra, REF_RESERVA, REF_FATURA, anulados, estorno, validar };
+  return { TIPOS, GRUPOS, COLUNAS, conta, planoInicial, saldos, balanco, resultado, vencimentos, parcelar, faturas, cobertura, reservasDaCompra, REF_RESERVA, REF_FATURA, CONTA_RECEBIDO, anulados, estorno, validar };
 })();
 if (typeof module !== 'undefined') module.exports = Contabil;

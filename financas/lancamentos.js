@@ -105,7 +105,10 @@ Containers.registrar('lancamentos', ctx => {
       let el, ler;
       if (typeof spec === 'function') {
         el = mk('select'); ativas.filter(spec).forEach(k => el.append(new Option(k.nome, k.nome))); if (inicial) el.value = inicial;
-        ler = () => ({ nome: el.value });
+        const recebe = op === 'Me pagaram' && rotulo !== 'De' && spec === dinheiro;        // pode guardar direto para a fatura
+        if (recebe && ![...el.options].some(x => x.value === C.CONTA_RECEBIDO)) el.append(new Option(C.CONTA_RECEBIDO, C.CONTA_RECEBIDO));
+        if (recebe && inicial) el.value = inicial;
+        ler = () => (el.value === C.CONTA_RECEBIDO && !achar(el.value) ? { nome: el.value, criar: C.conta(el.value, 'Ativo', 'Reservado') } : { nome: el.value });
       } else {
         const dl = h('datalist'); dl.id = 'lc-dl-' + ctx.id + rotulo; el = mk('input', null, { type: 'text', maxLength: 40, autocomplete: 'off', placeholder: spec === 'pessoa' ? 'Nome da pessoa' : 'Categoria' }); el.setAttribute('list', dl.id);
         const nomes = spec === 'pessoa' ? [...new Set(ativas.filter(k => k.grupo === 'A receber').map(k => Financeiro.pessoaDe(k.nome) || k.nome))] : ativas.filter(k => k.tipo === spec).map(k => k.nome);
@@ -122,18 +125,24 @@ Containers.registrar('lancamentos', ctx => {
       el.setAttribute('aria-label', rotulo); const w = rotulado(rotulo, el); el.addEventListener('change', atualizarAvisos); el.addEventListener('input', atualizarAvisos); linhaB.append(w); return { el, ler, w };
     };
     lados = { de: lado(o.rotDe || 'De', o.de, ini.de), para: lado(o.rotPara || 'Para', o.para, ini.para) };
-    atualizarAvisos();
+    destinoPadrao(); atualizarAvisos();
+  }
+  // pagamento de dívida de cartão já vai separado para a fatura; empréstimo volta para o Banco
+  function destinoPadrao() {
+    if (op !== 'Me pagaram' || editando || !lados) return;
+    const primeiro = [...lados.para.el.options].find(x => x.value !== C.CONTA_RECEBIDO);
+    lados.para.el.value = fOrig.value === 'cartao' ? C.CONTA_RECEBIDO : primeiro ? primeiro.value : C.CONTA_RECEBIDO;
   }
   const ehCartao = nome => { const k = achar(nome); return !!k && k.tipo === 'Passivo'; };
   // conta da pessoa: Emprestei vai para a dívida de empréstimo; Me pagaram e Assumi usam a dívida escolhida em "Qual dívida"
   const usaDivida = () => op === 'Me pagaram' || op === 'Assumi';
-  const contaDe = n => (op === 'Emprestei' || (usaDivida() && fOrig.value === 'emprestimo') ? PE : PC) + n;
+  const contaDe = n => ((op === 'Emprestei' && !ehCartao(lados.de.el.value)) || (usaDivida() && fOrig.value === 'emprestimo') ? PE : PC) + n;
   const dividaDe = nome => Financeiro.devidos(m).pessoas.find(x => norm(x.nome) === norm(nome));
   // já escolhe a dívida: a do cartão (a fatura mais antiga) e, se ela só deve empréstimo, a de empréstimo
   function escolherDivida() {
     const p = dividaDe(lados.de.el.value);
     if (p && !editando) fOrig.value = p.cartao.saldo > 0 || p.emprestimo.saldo <= 0 ? 'cartao' : 'emprestimo';
-    atualizarAvisos();
+    destinoPadrao(); atualizarAvisos();
   }
   function atualizarAvisos() {
     if (!lados) return;
@@ -147,9 +156,10 @@ Containers.registrar('lancamentos', ctx => {
       const so = p ? (fOrig.value === 'emprestimo' ? p.emprestimo.saldo : p.cartao.saldo) : 0;
       txt = p ? p.nome + ' deve ' + Moeda.formatar(p.saldo) + ' agora' + (dois ? ' (cartão ' + Moeda.formatar(p.cartao.saldo) + ' · empréstimo ' + Moeda.formatar(p.emprestimo.saldo) + ')' : '') + (dois || editando ? '. Esta linha mexe só na dívida do ' + (fOrig.value === 'emprestimo' ? 'empréstimo' : 'cartão') + ': ' + Moeda.formatar(so) + '.' : '.') : 'Ninguém com esse nome te deve nada agora.';
     }
+    if (op === 'Emprestei' && ehCartao(de)) txt = 'Usou o seu cartão: entra em “A receber”, não em empréstimo. ' + txt;
     aviso.textContent = txt; aviso.hidden = !txt;
   }
-  fData_.onchange = atualizarAvisos; fPrev.onchange = atualizarAvisos; fOrig.onchange = atualizarAvisos;
+  fData_.onchange = atualizarAvisos; fPrev.onchange = atualizarAvisos; fOrig.onchange = () => { destinoPadrao(); atualizarAvisos(); };
   const hoje = () => { fData_.value = Financeiro.hojeIso(); };
 
   /* ---------- desenho ---------- */
@@ -164,7 +174,7 @@ Containers.registrar('lancamentos', ctx => {
     const d = descrever(l), prev = Financeiro.previstoAgora(l) || l.previsto, el = h('div', 'lc-item' + (prev ? ' previsto' : '') + (l.pendente ? ' pendente' : ''));
     const cat = h('span', 'lc-cat'); let ic = '', cor = '';
     try { ic = Categorias.financeiro.icone(d.cat); cor = Categorias.financeiro.cor(d.cat) || ''; } catch (e) { /* sem categorias */ }
-    const ponto = h('i', 'lc-ponto'); if (cor) ponto.style.background = cor; cat.append(ponto, h('span', null, (ic ? ic + ' ' : '') + (d.cat || d.o)));
+    const ponto = h('i', 'lc-ponto'); if (cor) ponto.style.background = cor; cat.append(ponto, h('span', null, (ic ? ic + ' ' : '') + (d.cat || (d.o === 'Emprestei' && ehCartao(l.de) ? 'Usou meu cartão' : d.o))));
     const detalhes = [l.de + ' → ' + l.para, l.parcelas > 1 && l.parcelas + 'x', l.previsto && 'previsto', l.estorna && 'estorno'].filter(Boolean).join(' · ');
     const desc = h('span', 'lc-desc'); desc.append(h('span', 'lc-desc-t', l.descricao || '(sem descrição)'), h('small', null, detalhes));
     const val = h('span', 'lc-val ' + d.cls), v = Moeda.valor(l.valor); if (d.sinal) v.prepend(d.sinal + ' '); val.append(v);
