@@ -147,7 +147,7 @@ const Financeiro = (() => {
   }
   function carteira(m, ate) {
     const b = C.balanco(m.contas, m.lanc, ate || hojeIso());
-    return { total: b.carteira, investido: b.investido, reservado: b.reservado, aReceber: b.aReceber, aDevolver: b.aDevolver, patrimonio: b.ativo - b.passivo };
+    return { total: b.carteira, investido: b.investido, reservado: b.reservado, adiantado: b.adiantado, aReceber: b.aReceber, aDevolver: b.aDevolver, patrimonio: b.ativo - b.passivo };
   }
   // aportes (dinheiro → investimento, valor +) e retiradas (investimento → dinheiro, valor −), cada um com o ativo (a conta de investimento) em `destino`
   function aportes(m, ate) {

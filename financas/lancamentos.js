@@ -169,6 +169,7 @@ Containers.registrar('lancamentos', ctx => {
     chip('Entradas', s.entradas, 'entrada'); chip('Saídas', s.saidas, 'saida', s.previstas ? 'previsto: ' + Moeda.formatar(s.previstas) : '');
     chip('Saldo', s.saldo, s.saldo < 0 ? 'negativo' : 'entrada'); chip('A receber', cart.aReceber, 'receber');
     if (cart.reservado) chip('Reservado p/ fatura', cart.reservado, 'aporte');
+    if (cart.adiantado > 0) chip('Pago adiantado', cart.adiantado, 'aporte');
   }
   function linhaDe(l) {
     const d = descrever(l), prev = Financeiro.previstoAgora(l) || l.previsto, el = h('div', 'lc-item' + (prev ? ' previsto' : '') + (l.pendente ? ' pendente' : ''));

@@ -340,7 +340,7 @@ Containers.registrar('cartao', ctx => {
     return el;
   }
   function formFatura(tipo, f, aberto, hoje, ks) {
-    const el = h('div', 'ca-painel ca-guardar-painel'), reservado = Financeiro.carteira(m).reservado, dinheiro = m.contas.filter(k => k.tipo === 'Ativo' && k.grupo === 'Dinheiro' && k.ativa).map(k => k.nome);
+    const el = h('div', 'ca-painel ca-guardar-painel'), guardados = Financeiro.carteira(m), reservado = guardados.reservado + guardados.adiantado, dinheiro = m.contas.filter(k => k.tipo === 'Ativo' && k.grupo === 'Dinheiro' && k.ativa).map(k => k.nome);
     const valor = entrada('text', fNum.format(tipo === 'paguei' ? aberto : Math.max(0, aberto - reservado))), data = entrada('date', hoje), cartao = escolha(ks.map(k => k.nome));
     const saldos = C.saldos(m.contas, m.lanc, { ate: hoje }), guardado = m.contas.filter(k => k.grupo === 'Reservado' && saldos[k.nome] > 0.004).map(k => k.nome);
     const de = escolha(tipo === 'paguei' && reservado > 0 ? guardado.concat(dinheiro) : dinheiro);

@@ -31,7 +31,7 @@ Containers.registrar('resumofin', ctx => {
     const hoje = Financeiro.hojeIso(), ate = per.ate < hoje ? per.ate : hoje, cart = Financeiro.carteira(m, ate);
     const [ca, cm, cd] = ate.split('-').map(Number), fd = new Intl.DateTimeFormat(undefined, { day: '2-digit', month: '2-digit', year: 'numeric' });
     chipsInvestidos(m, hoje, fd);
-    chip('Em carteira', cart.total, null, cart.total < 0 ? 'negativo' : 'entrada', 'Banco e Dinheiro' + (cart.reservado ? ' (fora ' + Moeda.formatar(cart.reservado) + ' reservado p/ fatura)' : ''));
+    chip('Em carteira', cart.total, null, cart.total < 0 ? 'negativo' : 'entrada', 'Banco e Dinheiro' + (cart.reservado ? ' (fora ' + Moeda.formatar(cart.reservado) + ' reservado p/ fatura)' : '') + (cart.adiantado > 0 ? ' · à parte: ' + Moeda.formatar(cart.adiantado) + ' que já te pagaram' : ''));
     chip('Entradas', s.entradas, a.entradas, 'entrada'); chip('Saídas', s.saidas, a.saidas, 'saida', s.previstas ? 'previsto: ' + Moeda.formatar(s.previstas) + ' · ' + variacao(s.saidas, a.saidas) : '');
     chip('Saldo', s.saldo, a.saldo, s.saldo < 0 ? 'negativo' : 'entrada', '');
     if (cart.aDevolver > 0.005) chip('A devolver', cart.aDevolver, null, 'negativo', 'pagaram a mais');

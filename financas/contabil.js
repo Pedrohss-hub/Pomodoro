@@ -44,7 +44,7 @@ const Contabil = (() => {
   // balanço até `ate`; "a receber" negativo (pagaram a mais) vira dívida a devolver
   function balanco(contas, lanc, ate) {
     const s = emCentavos(contas, lanc, { ate });
-    const t = { ativo: 0, passivo: 0, receitas: 0, despesas: 0, inicial: 0, carteira: 0, investido: 0, aReceber: 0, aDevolver: 0, reservado: 0 };
+    const t = { ativo: 0, passivo: 0, receitas: 0, despesas: 0, inicial: 0, carteira: 0, investido: 0, aReceber: 0, aDevolver: 0, reservado: 0, adiantado: 0 };
     contas.forEach(c => {
       const v = s.get(c.nome);
       if (c.tipo === 'Ativo') {
@@ -53,7 +53,7 @@ const Contabil = (() => {
         if (c.grupo === 'Dinheiro') t.carteira += v;
         if (c.grupo === 'Investimento') t.investido += v;
         if (c.grupo === 'A receber') t.aReceber += v;
-        if (c.grupo === 'Reservado') t.reservado += v;
+        if (c.grupo === 'Reservado') t[c.nome === CONTA_RECEBIDO ? 'adiantado' : 'reservado'] += v;   // o que outros já pagaram não é a MINHA reserva
       } else t[{ Passivo: 'passivo', Receita: 'receitas', Despesa: 'despesas', 'Patrimônio': 'inicial' }[c.tipo]] += v;
     });
     Object.keys(t).forEach(k => { t[k] /= 100; });
