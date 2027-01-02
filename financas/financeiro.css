@@ -66,13 +66,36 @@
   .gx-ed-acoes { display: flex; flex-wrap: wrap; gap: .5rem; }
   .gx-ed-card .perigo { background: color-mix(in srgb, var(--erro) 15%, var(--card)); border-color: var(--erro); color: var(--erro); font-weight: 700; }
   .num-var { font-size: .78rem; font-weight: 600; color: var(--soft); }
-  .rf-periodo { margin: 0 0 .5rem; font-size: .85rem; font-weight: 600; text-transform: capitalize; color: var(--soft); }
   .rf-msg { min-height: 0; margin: .3rem 0 0; font-size: .85rem; color: var(--soft); }
   .rf-msg:empty { display: none; }
-  .rf-var { line-height: 1.25; }
   /* "Total investido": o número principal do resumo, em linha própria */
-  @media (max-width: 30rem) { .rf-chips > .lc-chip:last-child:nth-child(even) { grid-column: 1 / -1; } }
-  .rf-chips .lc-chip.investido { grid-column: 1 / -1; padding: .8rem 1rem; border-left: .4rem solid var(--ok, #1d7a55); }
-  .rf-chips .lc-chip.investido.negativo { border-left-color: var(--erro); }
-  .rf-chips .lc-chip.investido .valor { font-size: clamp(1.7rem, 7vw, 2.2rem); font-weight: 800; letter-spacing: -.02em; }
-  .rf-chips .lc-chip.investido .lc-chip-extra .valor { font: inherit; font-weight: 700; letter-spacing: 0; color: inherit; }
+
+  /* resumo: o que você tem (em cima) e o período comparado com o anterior (embaixo) */
+  .box.rs-box { display: flex; flex-direction: column; gap: .8rem; padding: 0; border: 0; background: none; box-shadow: none; container-type: inline-size; }
+  .rs-tem { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+  .rs-tem > .investido { grid-column: 1 / -1; }
+  .rs-fluxo { display: grid; gap: .8rem; }
+  @container (min-width: 44rem) { .rs-tem { grid-template-columns: 2fr 1fr 1fr; } .rs-tem > .investido { grid-column: auto; } .rs-fluxo { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .rs-cartao { display: flex; flex-direction: column; justify-content: center; gap: .35rem; min-width: 0; padding: 1rem 1.15rem; border: 1px solid var(--line); border-radius: calc(1rem * var(--raio)); background: var(--card); }
+  .rs-cartao > strong { font-size: clamp(1.3rem, 6vw, 1.75rem); font-weight: 800; line-height: 1.15; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .rs-cartao.investido > strong { font-size: clamp(2rem, 9vw, 2.6rem); letter-spacing: -.02em; }
+  .rs-cartao.carteira > strong { color: color-mix(in srgb, var(--ok, #1d7a55) 85%, var(--ink)); }
+  .rs-cartao.negativo > strong { color: color-mix(in srgb, var(--erro) 80%, var(--ink)); }
+  .rs-rot { font-size: .88rem; color: var(--soft); }
+  .rs-sub { font-size: .8rem; color: var(--soft); }
+  .rs-sub:empty { display: none; }
+  .rs-box .bom { color: color-mix(in srgb, var(--ok, #1d7a55) 85%, var(--ink)); }
+  .rs-box .ruim { color: color-mix(in srgb, var(--erro) 80%, var(--ink)); }
+  .rs-cab { display: flex; align-items: center; gap: .6rem; margin-top: .4rem; }
+  .rs-periodo { margin: 0; font-size: 1.05rem; text-transform: capitalize; }
+  .rs-comparado { margin-left: auto; font-size: .8rem; color: var(--soft); }
+  .rs-linha { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+  .rs-selo { padding: .15rem .6rem; border-radius: 999px; font-size: .8rem; font-weight: 700; white-space: nowrap; background: color-mix(in srgb, currentColor 13%, transparent); }
+  .rs-barra { display: grid; grid-template-columns: 2.4rem 1fr minmax(4.8rem, auto); align-items: center; gap: .6rem; font-size: .76rem; color: var(--soft); }
+  .rs-trilho { height: .6rem; border-radius: 999px; background: color-mix(in srgb, var(--ink) 11%, transparent); overflow: hidden; }
+  .rs-trilho i { display: block; height: 100%; border-radius: inherit; background: color-mix(in srgb, var(--ink) 35%, transparent); }
+  .rs-num { text-align: right; font-variant-numeric: tabular-nums; }
+  .rs-barra.agora { color: var(--ink); font-weight: 700; }
+  .rs-barra.agora i { background: var(--ink); }
+  .entrou .rs-barra.agora i { background: var(--ok, #1d7a55); }
+  .saiu .rs-barra.agora i { background: var(--erro); }
