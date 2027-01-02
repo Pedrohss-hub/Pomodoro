@@ -75,7 +75,14 @@ Containers.registrar('cartao', ctx => {
   // redesenhar não pode mexer na rolagem: segura a altura e volta para onde você estava (o celular pulava para cima)
   function guardandoRolagem(fazer) {
     const y = window.scrollY, h0 = raiz.offsetHeight; raiz.style.minHeight = h0 + 'px';
+    const dentro = ['.ca-lista', '.ca-painel-corpo'], topos = dentro.map(s2 => [...raiz.querySelectorAll(s2)].map(e => e.scrollTop));
     try { fazer(); } finally {
+      dentro.forEach((s2, n) => raiz.querySelectorAll(s2).forEach((e, k) => { e.scrollTop = topos[n][k] || 0; }));
+      const form = raiz.querySelector('.ca-lista .ca-guardar-painel, .ca-painel-corpo .ca-guardar-painel');
+      if (form) {                                 // rola só a lista (não a página) até o formulário aparecer
+        const caixa = form.closest('.ca-lista, .ca-painel-corpo'), a = form.getBoundingClientRect(), b = caixa.getBoundingClientRect();
+        if (a.bottom > b.bottom) caixa.scrollTop += Math.min(a.bottom - b.bottom, a.top - b.top); else if (a.top < b.top) caixa.scrollTop += a.top - b.top;
+      }
       const volta = () => { raiz.style.minHeight = ''; if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); };
       volta(); requestAnimationFrame(volta); setTimeout(volta, 150);
     }
@@ -112,7 +119,8 @@ Containers.registrar('cartao', ctx => {
     hero.append(mk('p', 'ca-hero-datas', datas.join(' · ')));
     const acao = mk('div', 'ca-hero-acao');
     if (f.total) { acao.append(mk('p', 'ca-hero-alerta', f.pago ? 'Pago ' + Moeda.formatar(f.pago) + ' · em aberto ' + Moeda.formatar(aberto) : 'Em aberto ' + Moeda.formatar(aberto)));
-      if (aberto > 0.005) acao.append(botao('Reservei', () => { painel = { tipo: 'reservei' }; reservando = null; desenhar(); }), botao('Paguei', () => { painel = { tipo: 'paguei' }; reservando = null; desenhar(); })); }
+      if (aberto > 0.005) acao.append(botao('Paguei', () => { painel = { tipo: 'paguei' }; reservando = null; desenhar(); })); }
+    acao.append(botao('Reservar dinheiro', () => { painel = { tipo: 'reservei' }; reservando = null; desenhar(); }));
     hero.append(acao);
     const cobre = blocoCobre(f); if (cobre) hero.append(cobre);
     const barra = mk('div', 'ca-barra'), b1 = h('i', 'minha'), b2 = h('i', 'outras'); b1.style.width = (tot ? f.minha / tot * 100 : 0) + '%'; b2.style.width = (tot ? f.outras / tot * 100 : 0) + '%'; barra.append(b1, b2);
@@ -325,17 +333,22 @@ Containers.registrar('cartao', ctx => {
     });
     const qtd = () => Math.max(1, Math.min(fila.length, Math.floor(Number(n.value)) || 1));
     const valor = () => Math.round(fila.slice(0, qtd()).reduce((t, x) => t + x.falta, 0) * 100) / 100;
-    const atualizar = () => { const k = qtd(); resumo.textContent = (fila.length > 1 ? k + ' de ' + fila.length + ' parcelas (da ' + (fila[0].ix + 1) + '/' + i.l.parcelas + ' em diante) · ' : '') + Moeda.formatar(valor()); };
+    const quanto = entrada('text', ''), maximo = Math.round(fila.reduce((t, x) => t + x.falta, 0) * 100) / 100; quanto.inputMode = 'decimal';
+    const atualizar = () => { const k = qtd(); quanto.value = fNum.format(valor()); resumo.textContent = (fila.length > 1 ? k + ' de ' + fila.length + ' parcelas (da ' + (fila[0].ix + 1) + '/' + i.l.parcelas + ' em diante) · ' : '') + 'pode trocar o valor para reservar só uma parte'; };
     const passo = (txt, delta, rot) => { const b = h('button', 'ca-passo-b', txt); b.type = 'button'; b.setAttribute('aria-label', rot); b.onclick = () => { n.value = Math.max(1, Math.min(fila.length, qtd() + delta)); atualizar(); }; return b; };
     n.oninput = atualizar; atualizar();
     el.append(h('strong', 'ca-gp-tit', 'Reservei o dinheiro desta compra'));
     if (fila.length > 1) el.append(mk('div', 'ca-gp-campo', mk('span', 'ca-gp-rot', 'Quantas parcelas'), mk('div', 'ca-passo', passo('−', -1, 'Uma parcela a menos'), n, passo('+', 1, 'Uma parcela a mais'))));
+    el.append(campo('Valor reservado', quanto));
     el.append(mk('div', 'ca-gp-campo', mk('span', 'ca-gp-rot', 'Quando reservei'), opcoes), campoData);
     if (dinheiro.length > 1) el.append(campo('Separei de', de));
     el.append(resumo, mk('div', 'ca-gp-acoes', botao('Confirmar', () => {
       const dt = opcao === 'compra' ? i.l.data : opcao === 'hoje' ? hoje : d.value;
-      if (!dt) { msg = 'Informe a data.'; return desenhar(); }
-      gravar([{ de: de.value, para: 'Reservado fatura', valor: valor(), data: dt, descricao: 'Reservei: ' + (i.l.descricao || 'compra') + (fila.length > 1 ? ' (' + qtd() + ' de ' + fila.length + ' parcelas)' : ''), referencia: Financeiro.REF_RESERVA + id }]);
+      const v = Financeiro.paraNumero(quanto.value), aviso = t => { msg = t; msgEl.textContent = t; };
+      if (!dt || !(v > 0)) return aviso('Informe o valor e a data.');
+      if (v > maximo + 0.004) return aviso('Passa do que falta nesta compra (' + Moeda.formatar(maximo) + ').');
+      const parte = Math.abs(v - valor()) > 0.004;
+      gravar([{ de: de.value, para: 'Reservado fatura', valor: v, data: dt, descricao: 'Reservei: ' + (i.l.descricao || 'compra') + (parte ? ' (parte)' : fila.length > 1 ? ' (' + qtd() + ' de ' + fila.length + ' parcelas)' : ''), referencia: Financeiro.REF_RESERVA + id }]);
     }, 'ca-gp-ok mini'), botao('Cancelar', () => { reservando = null; desenhar(); })));
     return el;
   }
